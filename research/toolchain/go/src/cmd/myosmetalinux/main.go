@@ -33,6 +33,29 @@ func hostMorestack()
 //go:linkname hostMakeslice runtime.makeslice
 func hostMakeslice(et unsafe.Pointer, length, capacity int) unsafe.Pointer
 
+//go:linkname runtimeGetItab runtime.getitab
+func runtimeGetItab(inter *abi.InterfaceType, typ *abi.Type, canfail bool) *abi.ITab
+
+type typeAssertionErrorMirror struct {
+	iface, concrete, asserted unsafe.Pointer
+	missingMethod           string
+}
+
+func tryGetItab(inter *abi.InterfaceType, typ *abi.Type) (it *abi.ITab, msg string) {
+	defer func() {
+		if r := recover(); r != nil {
+			v := reflect.ValueOf(r)
+			if v.Kind() == reflect.Pointer {
+				m := (*typeAssertionErrorMirror)(unsafe.Pointer(v.Pointer()))
+				msg = "missingMethod=" + m.missingMethod
+			} else {
+				msg = fmt.Sprint(r)
+			}
+		}
+	}()
+	return runtimeGetItab(inter, typ, false), ""
+}
+
 var hostGCBits02 = [8]byte{0x02}
 var hostGCBits04 = [8]byte{0x04}
 var hostGCBits0f06 = [8]byte{0x0f, 0x06}
@@ -921,6 +944,12 @@ func main() {
 			exports["type:myos/mod45.T"] = hostExport{ABI: 0, Addr: moduleType45}
 		}
 	}
+	var moduleType46I uintptr
+	for i, s := range img.syms {
+		if s.name == "type:myos/mod46.I" && s.section == 1 {
+			moduleType46I = symAddr[i]
+		}
+	}
 	tramps := map[string]uintptr{}
 	for _, r := range img.relocs {
 		site := base + uintptr(r.offset)
@@ -1089,6 +1118,18 @@ func main() {
 	}
 	for _, s := range img.syms {
 		if s.name == "myos/mod46.global" {
+			if moduleType46I != 0 && os.Getenv("MYOS_DEBUG_ITAB") != "" {
+				inter := (*abi.InterfaceType)(unsafe.Pointer(moduleType46I))
+				fmt.Printf("mod46 debug inter=%x methods=%d\n", moduleType46I, len(inter.Methods))
+				for _, im := range inter.Methods {
+					mt := (*abi.Type)(unsafe.Add(unsafe.Pointer(moduleType46I), uintptr(im.Typ)))
+					name := (*abi.Name)(unsafe.Add(unsafe.Pointer(moduleType46I), uintptr(im.Name)))
+					fmt.Printf("  method typ=%x name=%q nameOff=%x typOff=%x\n", uintptr(unsafe.Pointer(mt)), name.Name(), im.Name, im.Typ)
+				}
+				ht := reflect.TypeOf(hostI)
+				it, msg := tryGetItab(inter, (*abi.Type)(unsafe.Pointer(hostTypePtr(ht))))
+				fmt.Printf("mod46 debug moduleItab=%x err=%s\n", uintptr(unsafe.Pointer(it)), msg)
+			}
 			words := (*[2]uintptr)(unsafe.Pointer(&hostI))
 			*(*uintptr)(unsafe.Pointer(dataBase + uintptr(s.offset))) = words[0]
 			*(*uintptr)(unsafe.Pointer(dataBase + uintptr(s.offset+8))) = words[1]
