@@ -11,6 +11,7 @@ import (
 	"debug/elf"
 	"encoding/binary"
 	"fmt"
+	"internal/abi"
 	"os"
 	"reflect"
 	"runtime"
@@ -59,6 +60,11 @@ func hostTypePtr(t reflect.Type) uintptr {
 	return uintptr((*[2]unsafe.Pointer)(unsafe.Pointer(&t))[1])
 }
 
+func hostEqualFunc(t reflect.Type) uintptr {
+	at := (*abi.Type)(unsafe.Pointer(hostTypePtr(t)))
+	return *(*uintptr)(unsafe.Pointer(&at.Equal))
+}
+
 type hostExport struct {
 	ABI  uint32
 	Addr uintptr
@@ -102,10 +108,10 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"type:noalg.struct { F uintptr; X0 chan int }": {ABI: 0, Addr: hostTypePtr(hostClosureType)},
 		"runtime.panicdottypeE":    {ABI: 0, Addr: rt("runtime.panicdottypeE", "")},
 		"runtime.GC":               {ABI: 0, Addr: rt("runtime.GC", "")},
-		"runtime.memequal64·f":     {ABI: 0, Addr: rt("runtime.memequal64·f", "")},
-		"runtime.interequal·f":     {ABI: 0, Addr: rt("runtime.interequal·f", "")},
-		"runtime.memequal64":       {ABI: 0, Addr: rt("runtime.memequal64·f", "")},
-		"runtime.interequal":       {ABI: 0, Addr: rt("runtime.interequal·f", "")},
+		"runtime.memequal64·f":     {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf(0))},
+		"runtime.interequal·f":     {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf((*any)(nil)).Elem())},
+		"runtime.memequal64":       {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf(0))},
+		"runtime.interequal":       {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf((*any)(nil)).Elem())},
 		"type:interface {}":        {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*any)(nil)).Elem())},
 		"type:func() int":          {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(func() int { return 0 }))},
 		"type:myos/mod45.T":        {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(mod45.T{}))},
