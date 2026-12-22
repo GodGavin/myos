@@ -2161,6 +2161,18 @@ module-multi-iface-ok
 
 限制：`fmt..inittask` 依赖任务未执行（type 99 跳过），`io.Reader`/`fmt.Formatter` 等其他接口尚未导出。
 
+### 1.67 any→模块接口类型断言（mod58）
+
+`mod58` 做 `var x any = T{v:42}` 与 `if i, ok := x.(I); ok { return i.M() }`。走 Go 1.26 接口 switch 缓存：编译器生成 `myos/mod58..typeAssert.0`（TypeAssert{Cache,Inter,CanFail}）并调用 `runtime.typeAssert`。
+
+- 修复 1：import 分支仅对 `R_CALL`(7) 建 trampoline；数据导入（如 `runtime.emptyTypeAssertCache`）必须用宿主导出地址，否则槽里是 trampoline 地址导致 `MOVQ 0(DX)` 崩溃。
+- 修复 2：收集模块 `go:itab.*` 填入 `md.itablinks`；否则 `getitab` 返回新 itab 而编译器拿它与静态 itab 指针比较，触发 `panicdottypeI`。
+- 修复 3：导出 `runtime.typeAssert`、`runtime.panicdottypeI`、`runtime.emptyTypeAssertCache`、`runtime.memequal_varlen`、`runtime.memequal128` 及 uint8/uint32/int32/uintptr/unsafe.Pointer/*uint8 类型；宿主 `hostForceTypeAssert` 保留符号。
+
+结果：`Run()=42`、`module-any-iface-assert-ok`。镜像 [mod58-meta.myx](<research/proto/build/mod58-meta.myx>)：symbols=104 imports=18 relocs=265 text=369 data=4808，SHA256=`356a671068e980c40be533ddff36e468fe98ebb2c891cc5cd25eac8a03b6ff01`。Linux [51079958332](https://github.com/GodGavin/myos/actions/runs/51079958332)、Windows [51080520211](https://github.com/GodGavin/myos/actions/runs/51080520211) 均通过（26 个镜像）。
+
+限制：失败路径 panic 文案、多 case 类型 switch、缓存并发更新、跨模块断言未验证。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
