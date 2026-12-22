@@ -498,6 +498,22 @@ imports 新增 `runtime.zeroVal`；loader 增加宿主导出 `runtime.zeroVal`�
 
 补充：模块自己 `import "reflect"` 的探针（mod63）**尚未通过**。对象里会出现 `reflect.flag.kind`、`reflect.flag.mustBe*`、`reflect.flag.panicNotMap`、`reflect.flag.ro` 等未导出内部方法，以及 `type:reflect.Kind/StructField/Method`、`type:*internal/abi.Type` 等类型；其中 `-l=4` 构建会产生 78 个导入（大量 `reflect.(*rtype).*` 方法）。运行还需要：跳过 marker reloc 25（R_USENAMEDMETHOD）并导出这些符号；未导出类型（`reflect.flag`/`*reflect.rtype`）无法用宿主 reflect 直接取得，需要 stdlib 内部导出或 canonical 类型 interning。该问题记录为后续工作，不算已验证能力。
 
+### 2.23 通用模块 init task 执行（MyOSRunInitTask）与 mod66
+
+之前只有 `main.main` 测试分支硬编码调用 `main.init.0` 一个函数；本轮改为**按入口包查找 `<pkg>..inittask` 并在调用入口前执行**：
+
+- 编译器在对象里生成 `<pkg>..inittask`，数据为 `initTask{state, nfns}` + `nfns` 个函数指针，并通过重定位指向 `.init.N` 函数；
+- loader 在两个 OS 上共享该逻辑：取 `entryName` 去掉最后一段的包名，找 section 1 的 `<pkg>..inittask` 符号，若 `nfns>0` 调用 `runtime.MyOSRunInitTask(unsafe.Pointer(symAddr))`，再打印 `module-init-task=N`；
+- `main.main` 分支不再硬编码 `main.init.0`，只调用 `main.main` 并读取 `main.result`。
+
+同时发现并修复旧镜像问题：旧版 `mod44-meta.myx` 构建时丢失了 `main..inittask` 的 `R_ADDR → main.init.0` 重定位（且 symbol kind 被压成 1/2），导致通用 init 路径调用 `doInit1` 时函数指针为 nil。用现行 `myosimage2` 重建 `mod44-meta.myx`：symbols=5 imports=0 relocs=3 text=24 data=32，SHA256=`b8e2cf0354b7938bfd5bafb2928d4e2aa4240c0d42dc0c05b931c7b632d4bf3c`，现在 `module-init-task=1`、`result=42`、`module-init-main-ok` 正常。这也说明旧镜像不应再用旧 builder 生成；其余镜像若需要 init 语义应重建。
+
+`mod66`（验证多个 init 函数顺序）：`var orderCode=1`，两个 `init()` 依次做 `orderCode=orderCode*10+2`、`+3`，`Run` 在 `orderCode==123` 时返回 42。镜像 [mod66-meta.myx](<research/proto/build/mod66-meta.myx>)：symbols=7 imports=0 relocs=7 entry=3 text=99 data=40，SHA256=`a7e59371b4e219dc4c323d2cc4aae1631b9273343f8ae5e8b350bff016a2fb59`。输出：`module-init-task=2`、`Run()=42`、`module-multi-init-ok`。
+
+GitHub CI：Linux [51105059296](https://github.com/GodGavin/myos/actions/runs/51105059296)、Windows [51105721547](https://github.com/GodGavin/myos/actions/runs/51105721547) 均通过（33 个镜像，含 mod66），同时回归 `module-init-task=1`/`module-init-main-ok`。
+
+未验证：导入包 init 顺序依赖（R_INITORDER 目前跳过）、跨包 init 执行、init 中 panic/退出语义、包变量初始化顺序的复杂情况。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
