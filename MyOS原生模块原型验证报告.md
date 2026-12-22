@@ -2135,6 +2135,20 @@ loader 新增 `type:error` 导出（宿主 canonical error 接口类型）和 `r
 
 限制：`type:error` 只是当前标准库导出子集新增的一项；`fmt.Stringer`/`io.Reader` 等标准库接口尚未导出。
 
+### 1.65 多方法接口与未导出方法（mod56）
+
+`mod56` 定义双方法接口（`M() int` 导出、`n() int` 未导出）与 `impl{v int}` 实现，`Run` 做接口转换并返回 41+42=83。静态 itab 有 2 个 Fun 槽，UncommonType 方法表有 2 个方法；loader 另用 `runtime.getitab(模块 I, 模块 impl)` 取 itab，并通过 `Fun[0]`/`Fun[1]` 分别调用，输出：
+
+```text
+Run()=83 (want 83)
+getitab methods=41,42 (want 41,42)
+module-multi-iface-ok
+```
+
+镜像 [mod56-meta.myx](<research/proto/build/mod56-meta.myx>)：symbols=50 imports=8 relocs=113 text=440 data=1240，SHA256=`0c039b70880b91d0de7a761ea034d2f6138c1419cbc1dba70841d08924c37942`。Linux [51073529354](https://github.com/GodGavin/myos/actions/runs/51073529354)、Windows [51074087709](https://github.com/GodGavin/myos/actions/runs/51074087709) 均通过（24 个镜像）。
+
+限制：未导出方法只验证同包（同一模块）匹配；跨包同名未导出方法拒绝、嵌入接口未验证。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
