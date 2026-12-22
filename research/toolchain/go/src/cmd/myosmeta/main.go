@@ -75,6 +75,7 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"type:int":                   {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(0))},
 		"type:bool":                  {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(false))},
 		"type:string":                {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(""))},
+		"type:error":                 {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*error)(nil)).Elem())},
 		"runtime.makeslice":          {ABI: 0, Addr: reflect.ValueOf(hostMakeslice).Pointer()},
 		"runtime.morestack_noctxt":   {ABI: 0, Addr: reflect.ValueOf(hostMorestack).Pointer()},
 		"runtime.gopanic":            {ABI: 0, Addr: rt("runtime.gopanic", "")},
@@ -104,6 +105,7 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"runtime.panicdottypeE":      {ABI: 0, Addr: rt("runtime.panicdottypeE", "")},
 		"runtime.GC":                 {ABI: 0, Addr: rt("runtime.GC", "")},
 		"runtime.memequal64·f":       {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf(0))},
+		"runtime.memequal0":          {ABI: 0, Addr: reflect.ValueOf(hostMemequal0).Pointer()},
 		"runtime.interequal·f":       {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf((*any)(nil)).Elem())},
 		"runtime.memequal64":         {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf(0))},
 		"runtime.interequal":         {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf((*any)(nil)).Elem())},
@@ -143,6 +145,11 @@ func hostMakeslice(et unsafe.Pointer, length, capacity int) unsafe.Pointer
 func hostPanicwrap() {
 	panic("runtime error: value method called using nil pointer")
 }
+
+// hostMemequal0 provides runtime.memequal0 for zero-sized type equality.
+//
+//go:noinline
+func hostMemequal0(a, b unsafe.Pointer) bool { return true }
 
 var hostGCBits02 = [8]byte{0x02}
 var hostGCBits04 = [8]byte{0x04}
@@ -1417,6 +1424,13 @@ func main() {
 				fmt.Println("module-impl-host-iface-ok")
 			}
 		}
+	} else if entryName == "myos/mod55.Run" {
+		r := callAdd(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 1)\n", r)
+		if r != 1 {
+			panic("mod55 error interface conversion failed")
+		}
+		fmt.Println("module-error-iface-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
