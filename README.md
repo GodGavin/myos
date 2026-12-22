@@ -22,13 +22,14 @@ Both test scripts require `module-interface-canonical-ok` for `mod46`, i.e. the 
 
 The verified images are:
 
-`mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40 mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54`.
+`mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40 mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54 mod55`.
 
-Verified runs: Linux [51068959186](https://github.com/GodGavin/myos/actions/runs/51068959186), Windows [51069559646](https://github.com/GodGavin/myos/actions/runs/51069559646).
+Verified runs: Linux [51071369829](https://github.com/GodGavin/myos/actions/runs/51071369829), Windows [51071916697](https://github.com/GodGavin/myos/actions/runs/51071916697).
 
 - `mod46`: module-defined interface type × host implementation obtains the itab from `runtime.getitab`; output `module-interface-canonical-ok`.
 - `mod53`: module-defined interface × module implementation through the compiler-generated static itab (`go:itab.*`), including `R_METHODOFF` method tables and a value-receiver method wrapper; output `module-iface-static-itab-ok`. The loader also resolves `runtime.getitab(module interface, module impl)` through the UncommonType method table and calls `itab.Fun[0]`; output `getitab-call=42`, `module-iface-getitab-ok`.
 - `mod54`: module implementation × host interface — the host loader obtains the itab with `runtime.getitab(host interface mod46.I, module type T)` and calls `Fun[0]`; output `host-iface-call=42`, `module-impl-host-iface-ok`.
+- `mod55`: module code directly uses the predefined `error` interface (`var e error = myErr{}`); the image imports `type:error` from the host export table and uses a compiler-generated `go:itab.*,error` static itab; output `Run()=1`, `module-error-iface-ok`.
 
 Repository scope: this repository currently contains the minimal CI set (MyOS-specific Go source files, the 20 `.myx` images, docs, workflows and test scripts). The full module source corpus and verification tools remain in the local workspace and have not all been pushed yet.
 
