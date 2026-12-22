@@ -22,11 +22,12 @@ Both test scripts require `module-interface-canonical-ok` for `mod46`, i.e. the 
 
 The verified images are:
 
-`mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40 mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52`.
+`mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40 mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53`.
 
-Verified runs: Linux [51060503941](https://github.com/GodGavin/myos/actions/runs/51060503941), Windows [51059871998](https://github.com/GodGavin/myos/actions/runs/51059871998).
+Verified runs: Linux [51064256824](https://github.com/GodGavin/myos/actions/runs/51064256824), Windows [51064916803](https://github.com/GodGavin/myos/actions/runs/51064916803).
 
-`mod46` canonical itab result: `itabInit tname M nameeq true typeeq true`, `module-interface-canonical-ok`, `Run()=42`, `module-interface-itab-ok`.
+- `mod46`: module-defined interface type × host implementation obtains the itab from `runtime.getitab`; output `module-interface-canonical-ok`.
+- `mod53`: module-defined interface × module implementation through the compiler-generated static itab (`go:itab.*`), including `R_METHODOFF` method tables and a value-receiver method wrapper; output `module-iface-static-itab-ok`.
 
 Repository scope: this repository currently contains the minimal CI set (MyOS-specific Go source files, the 20 `.myx` images, docs, workflows and test scripts). The full module source corpus and verification tools remain in the local workspace and have not all been pushed yet.
 
