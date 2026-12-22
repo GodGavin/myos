@@ -221,6 +221,31 @@ internal/abi.Name.Name(...)
 
 ---
 
+### 2.7 GitHub Actions 原生 Linux runner（2026-12-22）
+
+仓库 [GodGavin/myos](https://github.com/GodGavin/myos) 已创建并公开；workflow [.github/workflows/linux-native.yml](.github/workflows/linux-native.yml)；成功运行 [51038974918](https://github.com/GodGavin/myos/actions/runs/51038974918)。
+
+CI 流程：
+
+1. `actions/checkout@v4` 拉取仓库；
+2. 下载上游 `go1.26.0.src.tar.gz`，把 MyOS 专属的 `cmd/myosmeta`、`cmd/myosmetalinux`、`cmd/myosimage2`、`runtime/myos_register.go`、`os/file_windows.go` 复制进 Go 源码；
+3. `make.bash` 构建 patched Go toolchain；
+4. `CGO_ENABLED=0 GOOS=linux GOARCH=amd64` 构建 `myosmetalinux`；
+5. `MYOS_TEST=1 MYOS_IMAGE=...` 直接运行 20 个 `.myx` 镜像（mod8、mod30、mod31、mod32、mod14、mod33、mod35、mod36、mod37、mod38、mod39、mod40、mod41、mod42、mod44、mod45、mod46、mod47、mod51、mod52），不经过 QEMU。
+
+关键修复（原生 Linux 与 QEMU 的差异）：
+
+- **宿主 ELF 路径**：`myosmetalinux.hostSymbols` 原来硬编码打开 `/init`（QEMU initramfs 下的 loader）；原生 runner 上 loader 是普通可执行文件，改为先打开 `/proc/self/exe`，失败再回退 `/init`。
+- **CGO**：host loader 构建加 `CGO_ENABLED=0`（以及 `GOOS=linux/GOARCH=amd64`），避免原生 runner 上外部链接/cgo 差异导致 ELF 符号表不同。
+- **`runtime.selectnbrecv` 未保留**：原生构建时 host loader 自身代码没有引用它，ELF 符号表没有该符号，模块 `select` 的导入被解析为 0，mod39 在模块 `Run` 里跳到 0。增加 `forceSelectNbrecv`（单 case + default 的 receive select）并加 `//go:noinline`，同时给 `forceSelect` 加 `//go:noinline`；确保 `runtime.selectnbrecv`/`selectgo` 进入宿主符号表。
+- **`runtime.memequal64·f`/`runtime.interequal·f` 未保留**：host loader 的 `hostExports` 用 ELF 符号名查这两个 funcval，原生构建时符号表没有；改用宿主类型描述符的 `abi.Type.Equal` 字段（`hostEqualFunc(reflect.TypeOf(0))` / `interface{}`）获取 canonical funcval，并把 `runtime.memequal64`/`runtime.interequal`/`·f` 都映射到它。`int`/`interface{}` 的 `Equal` 已实测非零。
+- **零地址导出检查**：`hostExports` 增加检查，任何导出地址为 0 直接 `panic("host export has zero address: ...")`，避免模块调用 0 地址时才暴露。
+- **测试输出**：`run-linux-native.sh` 在 loader 失败时打印输出和 rc，便于定位；成功时输出 `all linux-native tests passed`。
+
+证据：run 51038974918 的 `Build patched Go toolchain`、`Build Linux host loader`、`Run .myx tests natively` 全部 success，20 个镜像全部 `meta-image-linux-ok`。
+
+仓库范围说明：当前仓库是最小 Linux CI 集（MyOS 专属 Go 源文件、20 个 `.myx` 镜像、文档、workflow、测试脚本、README）；完整模块源码语料和验证工具尚未全部 push（当前环境 `github.com:443` 不可达，改用 GitHub API 上传），本地工作区仍保留全部源码。仓库中的 `.myx` 是自包含测试产物，CI 直接运行它们。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
