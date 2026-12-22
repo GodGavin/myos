@@ -22,6 +22,10 @@ The verified images are:
 
 `mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40 mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52`.
 
+Verified run: [51038974918](https://github.com/GodGavin/myos/actions/runs/51038974918) on `ubuntu-latest` (all 20 images passed natively).
+
+Repository scope: this repository currently contains the minimal Linux CI set (MyOS-specific Go source files, the 20 `.myx` images, docs, workflow and test script). The full module source corpus and verification tools remain in the local workspace and have not all been pushed yet.
+
 ## Current status and limits
 
 The prototype has verified same-SHA256 `.myx` loading on Windows/Linux for the modules above, plus module init/main, type assertions, host interface/itab dispatch, goroutines, channels, maps, select, panic/recover, defer, generics and module global-data GC roots.
