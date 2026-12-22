@@ -3,7 +3,7 @@ $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $loader = Join-Path $root 'research\verify\bin\myosmeta.exe'
 $images = @(
   'mod8', 'mod30', 'mod31', 'mod32', 'mod14', 'mod33', 'mod35', 'mod36', 'mod37', 'mod38',
-  'mod39', 'mod40', 'mod41', 'mod42', 'mod44', 'mod45', 'mod46', 'mod47', 'mod51', 'mod52', 'mod53', 'mod54', 'mod55', 'mod56', 'mod57', 'mod58', 'mod59', 'mod60', 'mod61', 'mod62', 'mod64', 'mod65'
+  'mod39', 'mod40', 'mod41', 'mod42', 'mod44', 'mod45', 'mod46', 'mod47', 'mod51', 'mod52', 'mod53', 'mod54', 'mod55', 'mod56', 'mod57', 'mod58', 'mod59', 'mod60', 'mod61', 'mod62', 'mod64', 'mod65', 'mod66'
 )
 $failed = @()
 foreach ($m in $images) {
@@ -58,6 +58,9 @@ foreach ($m in $images) {
     $failed += $m
   } elseif ($m -eq 'mod65' -and $text -notmatch 'module-reflect-ptr-slice-ok') {
     Write-Host "FAIL mod65: reflect pointer/slice formatting failed"
+    $failed += $m
+  } elseif ($m -eq 'mod66' -and $text -notmatch 'module-multi-init-ok') {
+    Write-Host "FAIL mod66: multiple init funcs/order failed"
     $failed += $m
   }
 }
