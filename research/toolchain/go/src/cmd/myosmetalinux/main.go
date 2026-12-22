@@ -62,6 +62,21 @@ func hostForceTypeAssert() int {
 	return 0
 }
 
+// hostForceInterfaceSwitch keeps runtime.interfaceSwitch and
+// runtime.emptyInterfaceSwitchCache in the host binary.
+//
+//go:noinline
+func hostForceInterfaceSwitch(x any) int {
+	switch x.(type) {
+	case fmt.Stringer:
+		return 1
+	case int:
+		return 2
+	default:
+		return 0
+	}
+}
+
 //go:linkname runtimeGetItab runtime.getitab
 func runtimeGetItab(inter *abi.InterfaceType, typ *abi.Type, canfail bool) *abi.ITab
 
@@ -172,6 +187,8 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"runtime.panicdottypeE":    {ABI: 0, Addr: rt("runtime.panicdottypeE", "")},
 		"runtime.panicdottypeI":    {ABI: 0, Addr: rt("runtime.panicdottypeI", "")},
 		"runtime.typeAssert":       {ABI: 0, Addr: rt("runtime.typeAssert", "")},
+		"runtime.interfaceSwitch":  {ABI: 0, Addr: rt("runtime.interfaceSwitch", "")},
+		"runtime.emptyInterfaceSwitchCache": {ABI: 0, Addr: rt("runtime.emptyInterfaceSwitchCache", "")},
 		"runtime.emptyTypeAssertCache": {ABI: 0, Addr: rt("runtime.emptyTypeAssertCache", "")},
 		"runtime.memequal_varlen":  {ABI: 0, Addr: rt("runtime.memequal_varlen", "")},
 		"runtime.memequal128":      {ABI: 0, Addr: rt("runtime.memequal128", "")},
@@ -775,6 +792,7 @@ func main() {
 	}
 	forceInterface()
 	hostForceTypeAssert()
+	hostForceInterfaceSwitch(hostI)
 	forceTypeAssert()
 	forceGC()
 	forceClosure()
@@ -1468,6 +1486,13 @@ func main() {
 			panic("mod58 type assertion any->I failed")
 		}
 		fmt.Println("module-any-iface-assert-ok")
+	} else if entryName == "myos/mod59.Run" {
+		r := callAdd(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 1008)\n", r)
+		if r != 1008 {
+			panic("mod59 interface type switch failed")
+		}
+		fmt.Println("module-type-switch-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
