@@ -2054,6 +2054,22 @@ func Run() int {
 - 验证更多普通标准库函数经宿主导出表解析，模块代码不变；
 - 限制：仍只是标准库子集，不是完整标准库导出表/ABI。
 
+### 1.59 GitHub Actions 原生 Linux runner（2026-12-22）
+
+仓库 [GodGavin/myos](https://github.com/GodGavin/myos) 已公开；workflow [linux-native.yml](.github/workflows/linux-native.yml)；成功运行 [51038974918](https://github.com/GodGavin/myos/actions/runs/51038974918)。
+
+workflow 下载上游 Go 1.26.0 源码，复制 MyOS 专属 Go 文件（`cmd/myosmeta`、`cmd/myosmetalinux`、`cmd/myosimage2`、`runtime/myos_register.go`、`os/file_windows.go`），构建 patched Go toolchain 和 `myosmetalinux`，然后用 `MYOS_TEST=1 MYOS_IMAGE=...` 在 `ubuntu-latest` 上原生运行 20 个 `.myx`（mod8、mod30、mod31、mod32、mod14、mod33、mod35、mod36、mod37、mod38、mod39、mod40、mod41、mod42、mod44、mod45、mod46、mod47、mod51、mod52），不经过 QEMU。运行结果：20 个镜像全部 `meta-image-linux-ok`，`Run .myx tests natively` success。
+
+原生 Linux 修复：
+
+- `hostSymbols` 改为 `/proc/self/exe` 优先、`/init` 回退；
+- host loader 使用 `CGO_ENABLED=0 GOOS=linux GOARCH=amd64`；
+- `runtime.selectnbrecv` 通过 `forceSelectNbrecv`（单 case + default receive select，`//go:noinline`）强制保留；
+- `runtime.memequal64`/`runtime.interequal`/`·f` 改用宿主 `abi.Type.Equal` funcval（`hostEqualFunc`），不依赖 ELF 符号名；
+- `hostExports` 增加零地址检查；测试脚本失败时打印 loader 输出。
+
+仓库当前是最小 Linux CI 集（MyOS 专属 Go 源文件、20 个 `.myx`、文档、workflow、测试脚本、README）；完整模块源码语料和验证工具尚未全部 push（当前环境 `github.com:443` 不可达，改用 GitHub API），本地工作区保留全部源码。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
