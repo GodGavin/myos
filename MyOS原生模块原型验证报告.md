@@ -2084,6 +2084,19 @@ GitHub Linux run [51057633075](https://github.com/GodGavin/myos/actions/runs/510
 
 已覆盖：模块接口类型 × 宿主实现的 itab。未覆盖：模块实现 × 宿主接口、模块接口 × 模块实现、跨模块类型身份、类型/itab 的 GC 根与卸载、reflect/类型名完整元数据。
 
+### 1.61 模块自定义接口 × 模块实现：静态 itab（mod53）
+
+`mod53` 在模块内定义 `type I interface{ M() int }`、`type impl struct{ v int }`、`var global I`，`Run` 执行 `global = impl{v: 42}; return global.M()`。模块编译产生 `go:itab.myos/mod53.impl,myos/mod53.I`（RODATA 32 字节：Inter/Type/Fun[0]）以及 UncommonType 方法表（`R_METHODOFF`，Mtyp=`type:func() int`，Ifn=`myos/mod53.(*impl).M`）。
+
+loader 修复：
+
+- `R_METHODOFF(26)` 与 `R_ADDROFF(5)` 同样按 section 相对处理（type 段用 `md.types`，text 段用 `base`）；
+- 值接收者方法指针包装器引用的 `runtime.panicwrap` 由 loader 自有 `hostPanicwrap()` 实现并导出（linkname 受限，不能直接引用 runtime 符号）。
+
+镜像 [mod53-meta.myx](<research/proto/build/mod53-meta.myx>)：`symbols=40 imports=8 relocs=91 text=248 data=1128`，SHA256=`c5d6cf4b941f5e0fc2cf9483407825a1ca5342669b90a66853ca11e87c7ff423`。Linux run [51064256824](https://github.com/GodGavin/myos/actions/runs/51064256824) 与 Windows run [51064916803](https://github.com/GodGavin/myos/actions/runs/51064916803) 均输出 `Run()=42`、`module-iface-static-itab-ok`。
+
+限制：只验证编译期静态 itab（模块接口 × 模块实现）；`runtime.getitab(模块接口, 模块实现)` 的 UncommonType 方法表路径、模块实现 × 宿主接口、跨模块类型身份未验证。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
