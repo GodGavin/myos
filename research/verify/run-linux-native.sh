@@ -33,6 +33,10 @@ for m in "${images[@]}"; do
     echo "FAIL mod53: module-defined interface conversion failed" >&2
     exit 1
   fi
+  if [ "$m" = "mod53" ] && ! echo "$out" | grep -q 'module-iface-getitab-ok'; then
+    echo "FAIL mod53: getitab(module interface, module impl) failed" >&2
+    exit 1
+  fi
 done
 
 echo "all linux-native tests passed"
