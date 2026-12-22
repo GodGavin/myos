@@ -1379,6 +1379,28 @@ func main() {
 			*(*uintptr)(unsafe.Pointer(dataBase + uintptr(s.offset+8))) = words[1]
 		}
 	}
+	// Run the module package init task before the entry point. The compiler
+	// emits <pkg>..inittask with state/nfns and function pointers already
+	// relocated by the loader; imported host packages are already initialized.
+	{
+		pkg := entryName
+		if i := strings.LastIndex(pkg, "."); i >= 0 {
+			pkg = pkg[:i]
+		}
+		itName := pkg + "..inittask"
+		for i, s := range img.syms {
+			if s.section != 1 || s.name != itName {
+				continue
+			}
+			p := symAddr[i]
+			nfns := *(*uint32)(unsafe.Add(unsafe.Pointer(p), 4))
+			if nfns > 0 {
+				runtime.MyOSRunInitTask(unsafe.Pointer(p))
+				fmt.Printf("module-init-task=%d\n", nfns)
+			}
+			break
+		}
+	}
 	fmt.Printf("FuncForPC=%q\n", runtime.FuncForPC(entryAddr).Name())
 	if entryName == "myos/mod8.SumSlice" {
 		fmt.Printf("SumSlice(3)=%d (want 3)\n", callAdd(entryAddr, 3, 0))
@@ -1426,16 +1448,6 @@ func main() {
 		fmt.Printf("Run()=%d (want 42)\n", callAdd(entryAddr, 0, 0))
 		fmt.Println("module-closure-goroutine-ok")
 	} else if entryName == "main.main" {
-		initAddr := uintptr(0)
-		for _, s := range img.syms {
-			if s.name == "main.init.0" && s.section == 0 {
-				initAddr = base + uintptr(s.offset)
-			}
-		}
-		if initAddr == 0 {
-			panic("main.init.0 not found")
-		}
-		callAdd(initAddr, 0, 0)
 		done := make(chan int, 1)
 		go func() { done <- callAdd(entryAddr, 0, 0) }()
 		<-done
@@ -1613,6 +1625,13 @@ func main() {
 			panic("mod65 reflect pointer/slice failed")
 		}
 		fmt.Println("module-reflect-ptr-slice-ok")
+	} else if entryName == "myos/mod66.Run" {
+		r := callAdd(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 42)\n", r)
+		if r != 42 {
+			panic("mod66 multiple init funcs/order failed")
+		}
+		fmt.Println("module-multi-init-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
