@@ -42,7 +42,7 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		}
 		return syms[alt]
 	}
-	return map[string]hostExport{
+	exports := map[string]hostExport{
 		"type:int":                   {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(0))},
 		"type:bool":                  {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(false))},
 		"type:string":                {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(""))},
@@ -91,6 +91,12 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"strconv.Itoa":               {ABI: 0, Addr: reflect.ValueOf(strconv.Itoa).Pointer()},
 		"os.ReadFile":                {ABI: 0, Addr: reflect.ValueOf(os.ReadFile).Pointer()},
 	}
+	for name, e := range exports {
+		if e.Addr == 0 {
+			panic("host export has zero address: " + name)
+		}
+	}
+	return exports
 }
 
 //go:linkname hostMorestack runtime.morestack_noctxt
@@ -685,6 +691,7 @@ func forceGoroutine() int {
 	return <-forceCh
 }
 
+//go:noinline
 func forceSelect() int {
 	ch1 := make(chan int, 1)
 	ch1 <- 1
@@ -694,6 +701,17 @@ func forceSelect() int {
 		return v
 	case v := <-ch2:
 		return v
+	}
+}
+
+//go:noinline
+func forceSelectNbrecv() int {
+	ch := make(chan int, 1)
+	select {
+	case <-ch:
+		return 1
+	default:
+		return 0
 	}
 }
 
@@ -742,6 +760,7 @@ func main() {
 	forceClosure()
 	forceGoroutine()
 	forceSelect()
+	forceSelectNbrecv()
 	forceChannel()
 	forceMap()
 	forceDeferSlow()
