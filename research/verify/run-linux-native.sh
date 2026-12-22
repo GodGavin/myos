@@ -6,7 +6,7 @@ LOADER="${LOADER:-$ROOT/research/verify/bin/myosmetalinux}"
 
 images=(
   mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40
-  mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54
+  mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54 mod55
 )
 
 for m in "${images[@]}"; do
@@ -39,6 +39,10 @@ for m in "${images[@]}"; do
   fi
   if [ "$m" = "mod54" ] && ! echo "$out" | grep -q 'module-impl-host-iface-ok'; then
     echo "FAIL mod54: getitab(host interface, module impl) failed" >&2
+    exit 1
+  fi
+  if [ "$m" = "mod55" ] && ! echo "$out" | grep -q 'module-error-iface-ok'; then
+    echo "FAIL mod55: error interface conversion failed" >&2
     exit 1
   fi
 done
