@@ -44,6 +44,9 @@ jobs:
           export GOTOOLCHAIN=local
           export GO111MODULE=off
           export GOPROXY=off
+          export CGO_ENABLED=0
+          export GOOS=linux
+          export GOARCH=amd64
           mkdir -p "$ROOT/research/verify/bin"
           "$GOROOT/bin/go" build -o "$ROOT/research/verify/bin/myosmetalinux" cmd/myosmetalinux
 
