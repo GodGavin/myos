@@ -3,7 +3,7 @@ $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $loader = Join-Path $root 'research\verify\bin\myosmeta.exe'
 $images = @(
   'mod8', 'mod30', 'mod31', 'mod32', 'mod14', 'mod33', 'mod35', 'mod36', 'mod37', 'mod38',
-  'mod39', 'mod40', 'mod41', 'mod42', 'mod44', 'mod45', 'mod46', 'mod47', 'mod51', 'mod52', 'mod53', 'mod54', 'mod55', 'mod56', 'mod57', 'mod58', 'mod59'
+  'mod39', 'mod40', 'mod41', 'mod42', 'mod44', 'mod45', 'mod46', 'mod47', 'mod51', 'mod52', 'mod53', 'mod54', 'mod55', 'mod56', 'mod57', 'mod58', 'mod59', 'mod60'
 )
 $failed = @()
 foreach ($m in $images) {
@@ -43,6 +43,9 @@ foreach ($m in $images) {
     $failed += $m
   } elseif ($m -eq 'mod59' -and $text -notmatch 'module-type-switch-ok') {
     Write-Host "FAIL mod59: interface type switch failed"
+    $failed += $m
+  } elseif ($m -eq 'mod60' -and $text -notmatch 'module-assert-panic-ok') {
+    Write-Host "FAIL mod60: failed type assertion panic path failed"
     $failed += $m
   }
 }
