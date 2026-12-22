@@ -315,6 +315,18 @@ loader 改动：
 
 未验证：`runtime.getitab(模块接口, 模块实现)` 的 UncommonType 方法表运行路径（当前只验证编译期静态 itab）；模块实现 × 宿主接口；跨模块类型身份。
 
+### 2.11 模块接口 × 模块实现：runtime.getitab 与 UncommonType 方法表（2026-12-22）
+
+2.10 只验证了编译期静态 `go:itab`。本轮额外验证 `runtime.getitab(模块接口类型, 模块实现类型)` 路径（依赖 UncommonType 方法表，R_METHODOFF）：
+
+- loader 收集 `type:myos/mod53.I` 与 `type:myos/mod53.impl` 的地址；
+- mod53 分支中调用 `runtime.getitab((*abi.InterfaceType)(moduleType53I), (*abi.Type)(moduleType53Impl), true)`，取得 itab；再用 `callAdd(it.Fun[0], &recv, 0)`（`recv = struct{ v int }{42}`）调用方法；
+- 结果：`getitab-call=42 (want 42)`、`module-iface-getitab-ok`。说明接口方法名/方法类型（typemap canonical）、实现类型 UncommonType 方法表（Mcount、Moff、Mtyp TypeOff、Ifn textOff）和 `textOff` → `md.textAddr` 都在模块映射内解析正确；`itabInit` 的 itab 被加入运行时 itab 表并可调用。
+
+GitHub CI：Linux [51066794958](https://github.com/GodGavin/myos/actions/runs/51066794958)、Windows [51067385985](https://github.com/GodGavin/myos/actions/runs/51067385985) 均通过，脚本对 mod53 同时要求 `module-iface-static-itab-ok` 与 `module-iface-getitab-ok`。
+
+未验证：模块实现 × 宿主接口、模块接口 × 模块实现跨模块（不同 .myx）类型身份、模块类型/itab 的 GC 根与卸载、`itabInit` 的 Hash 与 type switch（静态 itab.Hash 由编译器/链接器填写，我们只验证了方法调用）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
