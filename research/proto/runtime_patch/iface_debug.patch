@@ -1,16 +1,17 @@
 --- a/src/runtime/iface.go
 +++ b/src/runtime/iface.go
-@@ -222,6 +222,9 @@
+@@ -222,6 +222,10 @@
  		itype := toRType(&inter.Type).typeOff(i.Typ)
  		name := toRType(&inter.Type).nameOff(i.Name)
  		iname := name.Name()
 +		if MyOSDebugItab {
-+			println("itabInit inter", uintptr(unsafe.Pointer(inter)), "str", inter.Type.Str, "iname", iname, "nameoff", i.Name, "typoff", i.Typ, "itype", uintptr(unsafe.Pointer(itype)), "nt", nt)
++			tname := toRType(&inter.Type).nameOff(inter.Type.Str)
++			println("itabInit inter", uintptr(unsafe.Pointer(inter)), "str", inter.Type.Str, "tnamebytes", uintptr(unsafe.Pointer(tname.Bytes)), "tb0", *(*byte)(unsafe.Pointer(tname.Bytes)), "tb1", *(*byte)(unsafe.Add(unsafe.Pointer(tname.Bytes), 1)), "namebytes", uintptr(unsafe.Pointer(name.Bytes)), "nb0", *(*byte)(unsafe.Pointer(name.Bytes)), "nb1", *(*byte)(unsafe.Add(unsafe.Pointer(name.Bytes), 1)), "iname", iname, "nameoff", i.Name, "typoff", i.Typ, "itype", uintptr(unsafe.Pointer(itype)), "nt", nt)
 +		}
  		ipkg := pkgPath(name)
  		if ipkg == "" {
  			ipkg = inter.PkgPath.Name()
-@@ -230,6 +233,9 @@
+@@ -230,6 +234,9 @@
  			t := &xmhdr[j]
  			rtyp := toRType(typ)
  			tname := rtyp.nameOff(t.Name)
