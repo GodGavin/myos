@@ -254,6 +254,27 @@ CI 流程：
 
 仓库范围说明：当前仓库是最小 Linux CI 集（MyOS 专属 Go 源文件、20 个 `.myx` 镜像、文档、workflow、测试脚本、README）；完整模块源码语料和验证工具尚未全部 push（当前环境 `github.com:443` 不可达，改用 GitHub API 上传），本地工作区仍保留全部源码。仓库中的 `.myx` 是自包含测试产物，CI 直接运行它们。
 
+### 2.8 mod46 模块接口 itab 运行时调试（2026-12-22）
+
+GitHub Actions debug run [51043301628](https://github.com/GodGavin/myos/actions/runs/51043301628) 在原生 Linux 上输出：
+
+```text
+mod46 debug inter=405200b8 methods=1
+itabInit inter 0x405200b8 str 136 tnamebytes 0x40520148 tb0 0xb8 tb1 0x00 namebytes 0x40520188 nb0 0x01 nb1 0x08 iname *mod46.I nameoff 200 typoff -1073790328 itype 5325576 nt 1
+itabInit tname M tnameoff 35 mtypoff 62272 mtyp 5325632 nameeq false typeeq false
+mod46 debug moduleItab=0 err=missingMethod=*mod46.I
+```
+
+结论：
+
+- `itabInit` 把接口方法 `Name`（NameOff=0xc8）解析成了类型名 `*mod46.I`，不是 `M`；
+- 类型名 `Name.Bytes` 指向 0xc8，但 0xc8 处是 `0xb8 0x00`（类型描述符指针 0x405200b8 的低字节），不是类型名数据 `01 08 *mod46.I`；
+- 方法 `Name.Bytes` 指向 0x108，但 0x108 处是 `01 08 *mod46.I`（类型名数据），不是 `01 01 M`；
+- 镜像本身的数据是正确的（`type:.namedata.*mod46.I.` = `01 08 *mod46.I`，`type:.namedata.M.` = `01 01 M`），说明 loader 运行时的 name data/relocation 布局发生了偏移/覆盖：类型名数据槽被类型描述符指针覆盖，M 数据槽被类型名数据覆盖；
+- 同时 `itype`（5325576）与 host impl `mtyp`（5325632）不同，`typeeq false`，模块接口方法类型还未 canonical 到 host impl 方法类型。
+
+下一步：修 loader 对 `type:.namedata` 头、类型描述符、指针类型 `Elem` 等重定位的写入，使运行时数据与镜像一致；并修模块接口方法类型到宿主 canonical 类型的映射；然后重新验证模块接口 itab。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
