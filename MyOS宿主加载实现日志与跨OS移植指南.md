@@ -428,6 +428,21 @@ GitHub CI：Linux [51076272052](https://github.com/GodGavin/myos/actions/runs/51
 
 未验证：失败路径的 `panicdottypeI` 文案、switch 多 case、类型断言缓存并发更新、跨模块类型断言。
 
+### 2.17 多 case 接口类型 switch：runtime.interfaceSwitch（mod59）
+
+`mod59`：`classify(x any)` 内 `switch v := x.(type) { case int: ...; case I: ...; default: ... }`；`Run` 返回 `classify(A{v:1}) + classify(B{v:2}) + classify(7)` = 1 + 1000 + 7 = 1008（A 实现 I，B 不实现）。
+
+编译器为接口 case 的类型 switch 生成 `runtime.interfaceSwitch` 调用与 `runtime.emptyInterfaceSwitchCache` 数据引用（`abi.InterfaceSwitch{Cache, NCases, Cases}`）。
+
+loader 新增宿主导出：
+- `runtime.interfaceSwitch`；
+- `runtime.emptyInterfaceSwitchCache`；
+- 宿主 `hostForceInterfaceSwitch`（对 `fmt.Stringer` case 做 type switch）保留这两个运行时符号。
+
+结果：`Run()=1008`、`module-type-switch-ok`。镜像 [mod59-meta.myx](<research/proto/build/mod59-meta.myx>)：symbols=113 imports=15 relocs=307 text=504 data=5872，SHA256=`3d6bedfddd2503d24c251c80142fd02eaabfb60854b65ca46084d252646d3085`。GitHub CI：Linux [51082302533](https://github.com/GodGavin/myos/actions/runs/51082302533)、Windows [51083072908](https://github.com/GodGavin/myos/actions/runs/51083072908) 均通过（27 个镜像），脚本要求 `module-type-switch-ok`。
+
+未验证：多接口 case、concrete 多 case 的 hash 跳转、并发 switch 缓存更新、跨模块接口 case。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
