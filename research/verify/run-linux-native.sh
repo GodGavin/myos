@@ -6,7 +6,7 @@ LOADER="${LOADER:-$ROOT/research/verify/bin/myosmetalinux}"
 
 images=(
   mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40
-  mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54 mod55 mod56 mod57 mod58 mod59
+  mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54 mod55 mod56 mod57 mod58 mod59 mod60
 )
 
 for m in "${images[@]}"; do
@@ -59,6 +59,10 @@ for m in "${images[@]}"; do
   fi
   if [ "$m" = "mod59" ] && ! echo "$out" | grep -q 'module-type-switch-ok'; then
     echo "FAIL mod59: interface type switch failed" >&2
+    exit 1
+  fi
+  if [ "$m" = "mod60" ] && ! echo "$out" | grep -q 'module-assert-panic-ok'; then
+    echo "FAIL mod60: failed type assertion panic path failed" >&2
     exit 1
   fi
 done
