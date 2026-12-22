@@ -1801,12 +1801,12 @@ func init() { result = 41 }
 func main() { result++ }
 ```
 
-对象 `main.init.0` 12 字节、`main.main` 8 字节、`main.result` 8 字节；镜像 [mod44-meta.myx](<research/proto/build/mod44-meta.myx>)：`symbols=5 imports=0 relocs=2 entry=1 text=24 data=32`，SHA256=`9b92657815dabeafff37181612f0cb683bab960040fb1699a3a825c3a0011a27`。
+对象 `main.init.0` 12 字节、`main.main` 8 字节、`main.result` 8 字节、`main..inittask` 16 字节；镜像 [mod44-meta.myx](<research/proto/build/mod44-meta.myx>)：`symbols=5 imports=0 relocs=2 entry=1 text=24 data=32`，SHA256=`b8e2cf0354b7938bfd5bafb2928d4e2aa4240c0d42dc0c05b931c7b632d4bf3c`。
 
 Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
-image-sha256=9b92657815dabeafff37181612f0cb683bab960040fb1699a3a825c3a0011a27
+image-sha256=b8e2cf0354b7938bfd5bafb2928d4e2aa4240c0d42dc0c05b931c7b632d4bf3c
 target="portable"
 entry=... name="main.main" size=32 text=24 data=32 gofuncOff=68fb8
 FuncForPC="main.main"
@@ -1816,7 +1816,7 @@ meta-image-ok
 ```
 
 ```text
-image-sha256=9b92657815dabeafff37181612f0cb683bab960040fb1699a3a825c3a0011a27
+image-sha256=b8e2cf0354b7938bfd5bafb2928d4e2aa4240c0d42dc0c05b931c7b632d4bf3c
 target="portable"
 entry=7fedb1207010 name="main.main" size=32 text=24 data=32 gofuncOff=68fb8
 FuncForPC="main.main"
@@ -2229,6 +2229,16 @@ loader 新增 `runtime.zeroVal` 导出（`hostZeroVal [1024]byte`）。结果：
 镜像 [mod65-meta.myx](<research/proto/build/mod65-meta.myx>)：symbols=24 imports=12 relocs=55 text=209 data=664，SHA256=`3b6961e8872669cdde8100a504e2ec2374eed9b7da5cb4daf81f77d19a515fa7`。Linux [51099901999](https://github.com/GodGavin/myos/actions/runs/51099901999)、Windows [51100584624](https://github.com/GodGavin/myos/actions/runs/51100584624) 通过（32 个镜像）。
 
 未验证：模块直接 `import "reflect"`（mod63 探针）——对象会引入 reflect 内部方法/类型，尚未实现导出与 canonical 类型 interning。
+
+### 1.74 通用模块 init task 执行与 mod66
+
+loader 现在在调用入口前，按入口包名找 `<pkg>..inittask`（data 段），若 `nfns>0` 调用 `runtime.MyOSRunInitTask`，执行编译器生成的 initTask（state/nfns + 各 init 函数 PC）。`main.main` 分支不再硬编码 `main.init.0`。
+
+- mod66：`orderCode=1`，两个 `init()` 依次 `orderCode=orderCode*10+2/+3`，`Run` 在 `orderCode==123` 时返回 42；镜像 [mod66-meta.myx](<research/proto/build/mod66-meta.myx>) symbols=7 imports=0 relocs=7 entry=3 text=99 data=40，SHA256=`a7e59371b4e219dc4c323d2cc4aae1631b9273343f8ae5e8b350bff016a2fb59`。
+- 发现旧 `mod44-meta.myx` 丢失 `main..inittask` 重定位（旧 builder 问题）并重建：`relocs=3`，SHA256=`b8e2cf0354b7938bfd5bafb2928d4e2aa4240c0d42dc0c05b931c7b632d4bf3c`，现在 `module-init-task=1`、`result=42`。
+- 结果：`module-init-task=2`、`Run()=42`、`module-multi-init-ok`；Linux [51105059296](https://github.com/GodGavin/myos/actions/runs/51105059296)、Windows [51105721547](https://github.com/GodGavin/myos/actions/runs/51105721547) 通过（33 个镜像）。
+
+限制：导入包 init 顺序依赖（R_INITORDER 跳过）、跨包 init、init panic/退出语义未验证。
 
 ## 2. 跨 OS 与宿主机制验证
 
