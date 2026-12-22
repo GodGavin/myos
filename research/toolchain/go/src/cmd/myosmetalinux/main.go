@@ -1172,6 +1172,17 @@ func main() {
 	}
 	for _, s := range img.syms {
 		if s.name == "myos/mod46.global" {
+			words := (*[2]uintptr)(unsafe.Pointer(&hostI))
+			itabPtr := words[0]
+			var moduleItab *abi.ITab
+			if moduleType46I != 0 {
+				ht := reflect.TypeOf(hostI)
+				itabPtrCand := runtimeGetItab((*abi.InterfaceType)(unsafe.Pointer(moduleType46I)), (*abi.Type)(unsafe.Pointer(hostTypePtr(ht))), true)
+				if itabPtrCand != nil {
+					moduleItab = itabPtrCand
+					itabPtr = uintptr(unsafe.Pointer(moduleItab))
+				}
+			}
 			if moduleType46I != 0 && os.Getenv("MYOS_DEBUG_ITAB") != "" {
 				runtime.MyOSSetDebugItab(true)
 				inter := (*abi.InterfaceType)(unsafe.Pointer(moduleType46I))
@@ -1185,8 +1196,10 @@ func main() {
 				it, msg := tryGetItab(inter, (*abi.Type)(unsafe.Pointer(hostTypePtr(ht))))
 				fmt.Printf("mod46 debug moduleItab=%x err=%s\n", uintptr(unsafe.Pointer(it)), msg)
 			}
-			words := (*[2]uintptr)(unsafe.Pointer(&hostI))
-			*(*uintptr)(unsafe.Pointer(dataBase + uintptr(s.offset))) = words[0]
+			if moduleItab != nil {
+				fmt.Println("module-interface-canonical-ok")
+			}
+			*(*uintptr)(unsafe.Pointer(dataBase + uintptr(s.offset))) = itabPtr
 			*(*uintptr)(unsafe.Pointer(dataBase + uintptr(s.offset+8))) = words[1]
 		}
 	}
