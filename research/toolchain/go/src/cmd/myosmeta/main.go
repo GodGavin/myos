@@ -25,6 +25,29 @@ import (
 
 func callAdd(fn uintptr, a, b int) int
 
+//go:linkname runtimeGetItab runtime.getitab
+func runtimeGetItab(inter *abi.InterfaceType, typ *abi.Type, canfail bool) *abi.ITab
+
+type typeAssertionErrorMirror struct {
+	iface, concrete, asserted unsafe.Pointer
+	missingMethod           string
+}
+
+func tryGetItab(inter *abi.InterfaceType, typ *abi.Type) (it *abi.ITab, msg string) {
+	defer func() {
+		if r := recover(); r != nil {
+			v := reflect.ValueOf(r)
+			if v.Kind() == reflect.Pointer {
+				m := (*typeAssertionErrorMirror)(unsafe.Pointer(v.Pointer()))
+				msg = "missingMethod=" + m.missingMethod
+			} else {
+				msg = fmt.Sprint(r)
+			}
+		}
+	}()
+	return runtimeGetItab(inter, typ, false), ""
+}
+
 func hostAnchor() {}
 
 func hostTypePtr(t reflect.Type) uintptr {
@@ -979,6 +1002,12 @@ func main() {
 			exports["type:myos/mod45.T"] = hostExport{ABI: 0, Addr: moduleType45}
 		}
 	}
+	var moduleType46I uintptr
+	for i, s := range img.syms {
+		if s.name == "type:myos/mod46.I" && s.section == 1 {
+			moduleType46I = symAddr[i]
+		}
+	}
 	// R_ADDROFF is section-relative in the Go linker (target offset within the
 	// types section), and the runtime resolves NameOff/TypeOff as md.types+off.
 	// Compute the module types base before relocations so type descriptors encode
@@ -1202,7 +1231,30 @@ func main() {
 	for _, s := range img.syms {
 		if s.name == "myos/mod46.global" {
 			words := (*[2]uintptr)(unsafe.Pointer(&hostI))
-			*(*uintptr)(unsafe.Pointer(dataBase + uintptr(s.offset))) = words[0]
+			itabPtr := words[0]
+			useModuleItab := false
+			if moduleType46I != 0 {
+				ht := reflect.TypeOf(hostI)
+				it := runtimeGetItab((*abi.InterfaceType)(unsafe.Pointer(moduleType46I)), (*abi.Type)(unsafe.Pointer(hostTypePtr(ht))), true)
+				if it != nil {
+					itabPtr = uintptr(unsafe.Pointer(it))
+					useModuleItab = true
+				}
+			}
+			if useModuleItab {
+				fmt.Println("module-interface-canonical-ok")
+			}
+			if moduleType46I != 0 && os.Getenv("MYOS_DEBUG_ITAB") != "" {
+				inter := (*abi.InterfaceType)(unsafe.Pointer(moduleType46I))
+				ht := reflect.TypeOf(hostI)
+				it, msg := tryGetItab(inter, (*abi.Type)(unsafe.Pointer(hostTypePtr(ht))))
+				fmt.Printf("mod46 debug inter=%x methods=%d moduleItab=%x err=%s\n", moduleType46I, len(inter.Methods), uintptr(unsafe.Pointer(it)), msg)
+				for _, im := range inter.Methods {
+					name := abi.Name{Bytes: (*byte)(unsafe.Add(unsafe.Pointer(typesBase), uintptr(im.Name)))}
+					fmt.Printf("  method name=%q nameOff=%x typOff=%x\n", name.Name(), im.Name, im.Typ)
+				}
+			}
+			*(*uintptr)(unsafe.Pointer(dataBase + uintptr(s.offset))) = itabPtr
 			*(*uintptr)(unsafe.Pointer(dataBase + uintptr(s.offset+8))) = words[1]
 		}
 	}
