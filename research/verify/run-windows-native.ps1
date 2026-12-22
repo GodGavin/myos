@@ -1,0 +1,29 @@
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$loader = Join-Path $root 'research\verify\bin\myosmeta.exe'
+$images = @(
+  'mod8', 'mod30', 'mod31', 'mod32', 'mod14', 'mod33', 'mod35', 'mod36', 'mod37', 'mod38',
+  'mod39', 'mod40', 'mod41', 'mod42', 'mod44', 'mod45', 'mod46', 'mod47', 'mod51', 'mod52'
+)
+$failed = @()
+foreach ($m in $images) {
+  $img = Join-Path $root "research\proto\build\$m-meta.myx"
+  if (-not (Test-Path $img)) {
+    Write-Host "missing image: $img"
+    exit 1
+  }
+  Write-Host "=== $m"
+  $out = & $loader $img 2>&1
+  $rc = $LASTEXITCODE
+  $text = ($out | Out-String)
+  Write-Host ($text.Trim())
+  if ($rc -ne 0 -or $text -notmatch 'meta-image-ok') {
+    Write-Host "FAIL $m rc=$rc"
+    $failed += $m
+  }
+}
+if ($failed.Count -gt 0) {
+  Write-Host ("FAILED: " + ($failed -join ','))
+  exit 1
+}
+Write-Host 'all windows-native tests passed'
