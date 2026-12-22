@@ -275,6 +275,26 @@ mod46 debug moduleItab=0 err=missingMethod=*mod46.I
 
 下一步：修 loader 对 `type:.namedata` 头、类型描述符、指针类型 `Elem` 等重定位的写入，使运行时数据与镜像一致；并修模块接口方法类型到宿主 canonical 类型的映射；然后重新验证模块接口 itab。
 
+### 2.9 模块接口 itab 修复：R_ADDROFF 段相对 + namedata +8 + canonical typemap（2026-12-22）
+
+2.8 的结论需要修正：不是 loader 把 name data 覆盖了，而是两个布局规则错误叠加：
+
+1. **R_ADDROFF 是“目标相对其 section 起始”而不是“相对包含符号”**。Go 链接器 `data.go`:
+   `o = ldr.SymValue(rs) - int64(ldr.SymSect(rs).Vaddr) + r.Add()`；runtime 的 `resolveNameOff` 用 `res = md.types + off`、`resolveTypeOff` 用 `md.types + off`（再查 `md.typemap`）。镜像构建器/loader 之前把 type 5 写成 `target - containingSymbol`，因此 `Str`、方法 `Name`、`Typ` 全部偏移错位（mod46 中差 0x38）。修复：reloc 循环前先求 `typeMin`/`typesBase = dataBase+typeMin`；type 5 若目标在 `[typesBase, typesLimit)` 则 `addrBase=typesBase`，text 目标用 `base`，只有 type 段外才回退包含符号。
+
+2. **`type:.namedata` 前插 8 字节 `abi.Name` 头后，所有对 name data 的引用都要指向 symbol+8**（`NameOff` 指向 name data 起始，即 `flags|varint|string`，不是 `abi.Name` 结构；`abi.Name` 只是 `struct{ Bytes *byte }`，其 `Bytes` 才指向 name data）。镜像构建器对 namedata 的 `R_ADDR`（如 StructField.Name）和 `R_ADDROFF`（Str/方法 Name/Uncommon.PkgPath）原来按 symbol 起点计算，加载后 `Name.Name()` 读到的是 8 字节头（指针）而不是 `01 08 *mod46.I` / `01 01 M`。修复：loader 对目标是 `type:.namedata*` 的重定位统一 `target = symAddr+8`；唯一例外是镜像构建器追加的“填头.Bytes”的 synthetic reloc（`typ==1 && addend==8 && 位于该 symbol 起点`），它保留 `symAddr` 后加 8。此规则也覆盖 mod45 的 `type:.namedata.X.` 的 `R_ADDR addend=0`。
+
+3. **canonical TypeOff**：对本地 `type:` 符号（非 `type:myos/`）且存在宿主导出（如 `type:func() int`）的 type 5 重定位，不再把宿主绝对地址写进 32 位 TypeOff，而是写入**模块相对 offset**（`moduleType - typesBase`），同时记录 `canonicalOffs[off]=宿主类型地址`；注册前写 `md.typemap[typeOff(off)] = (*_type)(hostAddr)`。这样 `resolveTypeOff` 命中 typemap 返回宿主 canonical 类型，模块接口方法类型与宿主实现方法类型指针相等。
+
+验证结果（GitHub Actions）：
+- Linux run [51060503941](https://github.com/GodGavin/myos/actions/runs/51060503941)：`itabInit tname M nameeq true typeeq true`，`mod46 debug moduleItab=<non-nil>`，`module-interface-canonical-ok`，`Run()=42`，`module-interface-itab-ok`，20 个镜像 `meta-image-linux-ok`，`all linux-native tests passed`；debug run [51057633075](https://github.com/GodGavin/myos/actions/runs/51057633075) 首次得到该结果。
+- Windows run [51059871998](https://github.com/GodGavin/myos/actions/runs/51059871998)：`windows-latest` 上 `make.bat` 构建 patched Go、`myosmeta.exe` 运行 20 个 `.myx` 全部 `meta-image-ok`；`mod46` 输出 `module-interface-canonical-ok`、`module-interface-itab-ok`。本地 Windows 复核：`method name="M" nameOff=108 typOff=188`。
+- Linux run [51060503941](https://github.com/GodGavin/myos/actions/runs/51060503941) 同时验证 `forceSelectNbrecv`/host Equal funcval 等原生 runner 修复仍有效。
+
+新增 Windows CI：`.github/workflows/windows-native.yml` + `research/verify/run-windows-native.ps1`；脚本对 mod46 额外要求输出 `module-interface-canonical-ok`，Linux 脚本同样要求。
+
+当前 mod46 的 `global` 已由 loader 写入 `getitab(模块接口类型, 宿主 impl 类型)` 得到的 itab（若失败回退宿主 itab 并打印无 canonical）。这验证了“模块接口类型 × 宿主实现”的 itab 路径；模块实现 × 宿主接口、模块接口 × 模块实现、多模块类型身份与类型 GC 根仍未完成。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
