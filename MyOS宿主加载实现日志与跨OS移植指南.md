@@ -388,6 +388,32 @@ meta-image-ok
 
 未验证：未导出方法的跨包身份（不同 pkgPath 的同名未导出方法应不匹配）、嵌入接口、接口方法集动态增长；类型/itab 的 GC 根与卸载。
 
+### 2.15 标准库接口 fmt.Stringer + 宿主 fmt 回调模块方法（mod57）
+
+`mod57`：模块 `T` 实现 `String() string`，`Run` 做 `var s fmt.Stringer = T{}; return len(fmt.Sprintf("%s", s))`。
+
+首次运行 `Run()=2`（期望 1）。原因是宿主 `fmt.Sprintf` 内部的 `s.(fmt.Stringer)` 类型断言失败，返回到 `%s` 的结构体默认格式 `"{}"`（长度 2）。Loader 里验证 `runtime.getitab(fmt.Stringer 宿主接口类型, 模块 T)` 得到 `missingMethod=String`。根因：
+
+- 模块为方法签名生成了**本地** `type:func() string` 类型描述符；
+- 宿主 `fmt.Stringer` 的方法 `String` 的 Mtyp 指向宿主 `type:func() string`；
+- 宿主导出表没有 `type:func() string`，因此模块本地 `type:func() string` 没被 canonical 化，`itabInit` 的 `typeOff(Mtyp)==itype` 比较失败。
+
+修复（双端 loader hostExports）：
+
+- 增加 `type:func() string`（以及配套 `type:fmt.Stringer`），使模块本地 `func() string` 经 `md.typemap` 映射为宿主 canonical 类型；
+- `fmt.Sprintf` 导出（`reflect.ValueOf(fmt.Sprintf).Pointer()`）；
+- `type:[]interface {}` 导出（`[]any{}` 类型）；
+- `runtime.zerobase` 导出（loader 自有 `hostZerobase`）；
+- `runtime.nilinterequal` 导出（宿主运行时符号，用于 `runtime.nilinterequal·f` 的 funcval）。
+
+修复后：`Run()=1`、`module-fmt-stringer-ok`。此时宿主 `fmt.Sprintf` 通过接口断言识别模块类型 `T`，回调模块的 `String()`（宿主 → 模块的回调路径），返回 `"S"`。loader 另断言 `runtime.getitab(fmt.Stringer, module T)` 非 nil。
+
+镜像 [mod57-meta.myx](<research/proto/build/mod57-meta.myx>)：symbols=39 imports=12 relocs=80 text=157 data=1072，SHA256=`dfb94350ff6b884c7dca4ad78d1dc514a06034b6e7207f28885310672caf352e`。imports：runtime.zerobase、fmt.Sprintf、runtime.morestack_noctxt、fmt..inittask（type 99 跳过）、type:fmt.Stringer、runtime.panicwrap、runtime.memequal0、runtime.memequal64、type:string、runtime.nilinterequal、type:interface {}、type:[]interface {}。
+
+GitHub CI：Linux [51076272052](https://github.com/GodGavin/myos/actions/runs/51076272052)、Windows [51076982940](https://github.com/GodGavin/myos/actions/runs/51076982940) 均通过（25 个镜像），脚本要求 `module-fmt-stringer-ok`。
+
+未验证：`io.Reader`/`fmt.Formatter` 等其他标准库接口、模块 init 任务（`fmt..inittask` 依赖未执行）、fmt 的更多格式化路径、reflect 深度遍历模块类型。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
