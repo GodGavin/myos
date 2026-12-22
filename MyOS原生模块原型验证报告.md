@@ -2127,6 +2127,14 @@ module-impl-host-iface-ok
 - Linux run [51068959186](https://github.com/GodGavin/myos/actions/runs/51068959186)、Windows run [51069559646](https://github.com/GodGavin/myos/actions/runs/51069559646) 均通过（22 个镜像）；脚本要求 `module-impl-host-iface-ok`。
 - 限制：单方法接口；多方法、未导出方法、嵌入接口、模块内直接引用宿主接口类型赋值、跨模块类型身份未验证。
 
+### 1.64 模块内直接使用 error 接口（mod55）
+
+`mod55` 定义 `type myErr struct{}`、`func (myErr) Error() string`，`Run` 执行 `var e error = myErr{}; return len(e.Error())`。编译产生 `go:itab.myos/mod55.myErr,error`（`Inter` → `type:error`、`Type` → 模块类型、`Fun[0]` → 方法），镜像 imports 含 `type:error`/`type:string`/`runtime.memequal0`/`runtime.memequal64`/`runtime.panicwrap`/`runtime.morestack_noctxt`。
+
+loader 新增 `type:error` 导出（宿主 canonical error 接口类型）和 `runtime.memequal0`（零尺寸比较）宿主导出。结果：`Run()=1`、`module-error-iface-ok`。镜像 [mod55-meta.myx](<research/proto/build/mod55-meta.myx>)：symbols=30 imports=6 relocs=62 text=93 data=856，SHA256=`a1de3bbf7394a71479d08a0235d70a79fbae92dc2fdcabea04744558f0878838`。Linux [51071369829](https://github.com/GodGavin/myos/actions/runs/51071369829)、Windows [51071916697](https://github.com/GodGavin/myos/actions/runs/51071916697) 均通过（23 个镜像）。
+
+限制：`type:error` 只是当前标准库导出子集新增的一项；`fmt.Stringer`/`io.Reader` 等标准库接口尚未导出。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
