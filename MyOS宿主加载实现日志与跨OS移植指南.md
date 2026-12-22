@@ -470,6 +470,16 @@ imports 新增 `runtime.memequal`；loader 增加宿主导出 `runtime.memequal`
 
 未验证：`%+v`/`%#v` 字段名输出、嵌套结构体/指针/slice/map 的 reflect 格式化、`reflect.Type.Name/PkgPath`、方法集反射。
 
+### 2.20 模块类型反射名称：fmt.Sprintf("%T", ...)（mod62）
+
+`mod62`：`type T struct{ V int }`，`Run` 执行 `len(fmt.Sprintf("%T", T{}))`，期望 `"mod62.T"` 长度 7。宿主 `fmt` 通过 reflect `Type.String()`/`Name()`/`PkgPath` 读取模块命名类型的 `Str` NameOff、包路径和名字数据。
+
+imports 新增 `runtime.zeroVal`；loader 增加宿主导出 `runtime.zeroVal`（loader 自有 `hostZeroVal [1024]byte`）。
+
+结果：`Run()=7`、`module-reflect-typename-ok`。镜像 [mod62-meta.myx](<research/proto/build/mod62-meta.myx>)：symbols=19 imports=9 relocs=35 text=85 data=488，SHA256=`4b66aacbe316f88fc53d3f207c789a6d5c61917bfbb3e598b89a7a4d08ac7b7a`。GitHub CI：Linux [51093109165](https://github.com/GodGavin/myos/actions/runs/51093109165)、Windows [51093756304](https://github.com/GodGavin/myos/actions/runs/51093756304) 均通过（30 个镜像），脚本要求 `module-reflect-typename-ok`。
+
+未验证：指针/泛型/嵌套类型的 `%T`、`reflect.Type.PkgPath()` 的短名/完整名区分、`String()` 对未命名类型的格式化。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
