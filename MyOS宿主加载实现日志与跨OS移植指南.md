@@ -443,6 +443,23 @@ loader 新增宿主导出：
 
 未验证：多接口 case、concrete 多 case 的 hash 跳转、并发 switch 缓存更新、跨模块接口 case。
 
+### 2.18 类型断言失败路径：TypeAssertionError 文案与 recover（mod60）
+
+`mod60`：`T` 不实现 `I`；`var x any = T{}; _ = x.(I)`（非 comma-ok 断言）。`runtime.typeAssert` 以 `CanFail=false` 调用 `getitab`，失败时 `panic(&TypeAssertionError{...})`。
+
+loader 增加 `tryCallAdd`（`defer recover()` 包住 `callAdd`）并在 mod60 分支验证：
+
+```text
+assertion-panic="interface conversion: mod60.T is not mod60.I: missing method M"
+module-assert-panic-ok
+```
+
+这说明 `TypeAssertionError.Error()` 在宿主进程中读取模块类型名（`Str` NameOff、包路径、方法名）并格式化缺失方法名，以及宿主 recover 能穿过模块代码栈帧。
+
+镜像 [mod60-meta.myx](<research/proto/build/mod60-meta.myx>)：symbols=107 imports=19 relocs=265 text=289 data=4896，SHA256=`88e123c93e3662b6a730276149cdc53604571e9a9ca9d085b03abc018bd76c12`。GitHub CI：Linux [51084932629](https://github.com/GodGavin/myos/actions/runs/51084932629)、Windows [51085595271](https://github.com/GodGavin/myos/actions/runs/51085595271) 均通过（28 个镜像），脚本要求 `module-assert-panic-ok`。
+
+未验证：`panicdottypeI` 的 iface→iface 失败文案、跨模块类型断言的错误文案、comma-ok 失败返回零值的类型、错误未捕获时进程退出语义。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
