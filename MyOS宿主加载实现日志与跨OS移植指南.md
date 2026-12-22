@@ -480,6 +480,14 @@ imports 新增 `runtime.zeroVal`；loader 增加宿主导出 `runtime.zeroVal`�
 
 未验证：指针/泛型/嵌套类型的 `%T`、`reflect.Type.PkgPath()` 的短名/完整名区分、`String()` 对未命名类型的格式化。
 
+### 2.21 反射字段名 `%+v`（mod64）
+
+`mod64`：`type T struct { V int; s string }`，`Run` 做 `len(fmt.Sprintf("%+v", T{V:7, s:"x"}))`，期望 `"{V:7 s:x}"` 长度 9。宿主 `fmt` 经 reflect 输出结构体字段名（导出字段 `V` 与未导出字段 `s`），读取 StructField.Name 的 name data（含未导出字段 pkgPath 编码）和字段类型。
+
+结果：`Run()=9`、`module-reflect-fieldnames-ok`。镜像 [mod64-meta.myx](<research/proto/build/mod64-meta.myx>)：symbols=27 imports=10 relocs=43 text=184 data=608，SHA256=`66533e76cf7d2cbeb1f85af51ce91be6ba8e17d7e3dd760922c6d63d4aae499a`。GitHub CI：Linux [51096138484](https://github.com/GodGavin/myos/actions/runs/51096138484)、Windows [51096991053](https://github.com/GodGavin/myos/actions/runs/51096991053) 均通过（31 个镜像），脚本要求 `module-reflect-fieldnames-ok`。
+
+未验证：`%#v`、`%T` 的指针/泛型形式、字段 tag、嵌套结构体与匿名字段。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
