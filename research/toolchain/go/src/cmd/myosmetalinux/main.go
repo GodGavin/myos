@@ -188,7 +188,10 @@ func findELFSymbol(syms []elf.Symbol, name string) *elf.Symbol {
 }
 
 func hostSymbols() (map[string]uintptr, uintptr) {
-	f, err := elf.Open("/init")
+	f, err := elf.Open("/proc/self/exe")
+	if err != nil {
+		f, err = elf.Open("/init")
+	}
 	if err != nil {
 		panic(err)
 	}
