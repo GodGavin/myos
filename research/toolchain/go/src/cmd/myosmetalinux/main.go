@@ -1188,9 +1188,8 @@ func main() {
 				inter := (*abi.InterfaceType)(unsafe.Pointer(moduleType46I))
 				fmt.Printf("mod46 debug inter=%x methods=%d\n", moduleType46I, len(inter.Methods))
 				for _, im := range inter.Methods {
-					mt := (*abi.Type)(unsafe.Add(unsafe.Pointer(moduleType46I), uintptr(im.Typ)))
-					name := (*abi.Name)(unsafe.Add(unsafe.Pointer(moduleType46I), uintptr(im.Name)))
-					fmt.Printf("  method typ=%x name=%q nameOff=%x typOff=%x\n", uintptr(unsafe.Pointer(mt)), name.Name(), im.Name, im.Typ)
+					name := abi.Name{Bytes: (*byte)(unsafe.Add(unsafe.Pointer(typesBase), uintptr(im.Name)))}
+					fmt.Printf("  method name=%q nameOff=%x typOff=%x\n", name.Name(), im.Name, im.Typ)
 				}
 				ht := reflect.TypeOf(hostI)
 				it, msg := tryGetItab(inter, (*abi.Type)(unsafe.Pointer(hostTypePtr(ht))))
