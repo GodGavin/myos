@@ -2204,6 +2204,16 @@ loader 新增宿主导出 `runtime.memequal`（loader 自有 `hostMemequal`，`b
 
 限制：`%+v`/`%#v`、嵌套/指针/slice/map reflect 格式化、`reflect.Type.Name/PkgPath`、方法集反射未验证。
 
+### 1.71 模块类型反射名称（mod62）
+
+`mod62` 定义 `type T struct{ V int }`，`Run` 做 `len(fmt.Sprintf("%T", T{}))`，输出 `"mod62.T"` 长度 7。宿主 fmt 经 reflect 的 `Type.String()/Name()/PkgPath` 读取模块命名类型的 `Str` NameOff、包路径和名字数据。
+
+loader 新增 `runtime.zeroVal` 导出（`hostZeroVal [1024]byte`）。结果：`Run()=7`、`module-reflect-typename-ok`。
+
+镜像 [mod62-meta.myx](<research/proto/build/mod62-meta.myx>)：symbols=19 imports=9 relocs=35 text=85 data=488，SHA256=`4b66aacbe316f88fc53d3f207c789a6d5c61917bfbb3e598b89a7a4d08ac7b7a`。Linux [51093109165](https://github.com/GodGavin/myos/actions/runs/51093109165)、Windows [51093756304](https://github.com/GodGavin/myos/actions/runs/51093756304) 均通过（30 个镜像）。
+
+限制：指针/泛型/嵌套类型的 `%T`、`PkgPath` 短名/完整名区分未验证。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
