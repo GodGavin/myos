@@ -200,6 +200,12 @@ func hostForceInterfaceSwitch(x any) int {
 	}
 }
 
+func tryCallAdd(fn uintptr) (r int, err any) {
+	defer func() { err = recover() }()
+	r = callAdd(fn, 0, 0)
+	return
+}
+
 var hostGCBits02 = [8]byte{0x02}
 var hostGCBits04 = [8]byte{0x04}
 var hostGCBits0f06 = [8]byte{0x0f, 0x06}
@@ -1549,6 +1555,21 @@ func main() {
 			panic("mod59 interface type switch failed")
 		}
 		fmt.Println("module-type-switch-ok")
+	} else if entryName == "myos/mod60.Run" {
+		r, perr := tryCallAdd(entryAddr)
+		if perr == nil {
+			panic("mod60 expected type assertion panic")
+		}
+		msg := fmt.Sprint(perr)
+		fmt.Printf("assertion-panic=%q\n", msg)
+		if r != 0 {
+			fmt.Printf("Run()=%d\n", r)
+		}
+		const want = "interface conversion: mod60.T is not mod60.I: missing method M"
+		if msg != want {
+			panic("mod60 panic message mismatch")
+		}
+		fmt.Println("module-assert-panic-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
