@@ -3,7 +3,7 @@ $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $loader = Join-Path $root 'research\verify\bin\myosmeta.exe'
 $images = @(
   'mod8', 'mod30', 'mod31', 'mod32', 'mod14', 'mod33', 'mod35', 'mod36', 'mod37', 'mod38',
-  'mod39', 'mod40', 'mod41', 'mod42', 'mod44', 'mod45', 'mod46', 'mod47', 'mod51', 'mod52', 'mod53', 'mod54', 'mod55', 'mod56', 'mod57'
+  'mod39', 'mod40', 'mod41', 'mod42', 'mod44', 'mod45', 'mod46', 'mod47', 'mod51', 'mod52', 'mod53', 'mod54', 'mod55', 'mod56', 'mod57', 'mod58'
 )
 $failed = @()
 foreach ($m in $images) {
@@ -37,6 +37,9 @@ foreach ($m in $images) {
     $failed += $m
   } elseif ($m -eq 'mod57' -and $text -notmatch 'module-fmt-stringer-ok') {
     Write-Host "FAIL mod57: fmt.Stringer/Sprintf failed"
+    $failed += $m
+  } elseif ($m -eq 'mod58' -and $text -notmatch 'module-any-iface-assert-ok') {
+    Write-Host "FAIL mod58: any->I type assertion failed"
     $failed += $m
   }
 }
