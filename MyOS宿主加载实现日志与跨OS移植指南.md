@@ -295,6 +295,26 @@ mod46 debug moduleItab=0 err=missingMethod=*mod46.I
 
 当前 mod46 的 `global` 已由 loader 写入 `getitab(模块接口类型, 宿主 impl 类型)` 得到的 itab（若失败回退宿主 itab 并打印无 canonical）。这验证了“模块接口类型 × 宿主实现”的 itab 路径；模块实现 × 宿主接口、模块接口 × 模块实现、多模块类型身份与类型 GC 根仍未完成。
 
+### 2.10 模块自定义接口 × 模块实现：静态 itab 与 R_METHODOFF（2026-12-22）
+
+`mod53`：模块自己定义 `type I interface{ M() int }`、`type impl struct{ v int }`（值接收者 `func (p impl) M() int`）、`var global I`，`Run` 执行 `global = impl{v: 42}; return global.M()`。
+
+对象中新增：
+
+- `go:itab.myos/mod53.impl,myos/mod53.I`（RODATA 32 字节）：reloc 0=Inter（R_ADDR → `type:myos/mod53.I`）、8=Type（R_ADDR → `type:myos/mod53.impl`）、24=Fun[0]（`R_WEAK|R_ADDR` 32769 → `myos/mod53.(*impl).M`）；
+- `type:myos/mod53.impl` 的 UncommonType 方法表使用 **R_METHODOFF (26)**：off 76 → `type:func() int`（Mtyp）、off 80/84 → `myos/mod53.(*impl).M`（Ifn 等）；
+- 值接收者方法被接口调用时需要指针包装器 `(*impl).M`，其代码引用 `runtime.panicwrap`（nil 指针调用时 panic）。
+
+loader 改动：
+
+1. **R_METHODOFF(26) 与 R_ADDROFF(5) 同语义处理**（同一 switch case）：type 段目标用 `typesBase`、text 目标用 `base`、type 段外回退包含符号；对 `type:func() int` 这类宿主导出 canonical 类型同样写入模块相对 offset + `md.typemap`。
+2. **`runtime.panicwrap` 宿主导出**：Go 1.26 的 linkname 检查拒绝 `//go:linkname` 直接引用受限 runtime 符号（`invalid reference`），因此由 loader 自有的 `hostPanicwrap()` 实现并以 `runtime.panicwrap` 名义导出；语义是 nil 指针值方法调用时 panic。
+3. 镜像构建器无需改动（`go:itab.*` 是 SRODATA kind 3，已随 data 段收录）。
+
+结果：Windows 本地 `Run()=42`、`module-iface-static-itab-ok`；`mod53-meta.myx` symbols=40 imports=8 relocs=91 text=248 data=1128，SHA256=`c5d6cf4b941f5e0fc2cf9483407825a1ca5342669b90a66853ca11e87c7ff423`。GitHub CI：Linux run [51064256824](https://github.com/GodGavin/myos/actions/runs/51064256824)、Windows run [51064916803](https://github.com/GodGavin/myos/actions/runs/51064916803) 均通过（21 个镜像）。
+
+未验证：`runtime.getitab(模块接口, 模块实现)` 的 UncommonType 方法表运行路径（当前只验证编译期静态 itab）；模块实现 × 宿主接口；跨模块类型身份。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
