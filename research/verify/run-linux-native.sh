@@ -25,6 +25,10 @@ for m in "${images[@]}"; do
     echo "FAIL $m rc=$rc" >&2
     exit 1
   fi
+  if [ "$m" = "mod46" ] && ! echo "$out" | grep -q 'module-interface-canonical-ok'; then
+    echo "FAIL mod46: module interface itab did not use canonical module interface type" >&2
+    exit 1
+  fi
 done
 
 echo "all linux-native tests passed"
