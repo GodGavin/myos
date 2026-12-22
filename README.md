@@ -22,9 +22,9 @@ Both test scripts require `module-interface-canonical-ok` for `mod46`, i.e. the 
 
 The verified images are:
 
-`mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40 mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54 mod55 mod56 mod57 mod58 mod59`.
+`mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40 mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54 mod55 mod56 mod57 mod58 mod59 mod60`.
 
-Verified runs: Linux [51082302533](https://github.com/GodGavin/myos/actions/runs/51082302533), Windows [51083072908](https://github.com/GodGavin/myos/actions/runs/51083072908).
+Verified runs: Linux [51084932629](https://github.com/GodGavin/myos/actions/runs/51084932629), Windows [51085595271](https://github.com/GodGavin/myos/actions/runs/51085595271).
 
 - `mod46`: module-defined interface type × host implementation obtains the itab from `runtime.getitab`; output `module-interface-canonical-ok`.
 - `mod53`: module-defined interface × module implementation through the compiler-generated static itab (`go:itab.*`), including `R_METHODOFF` method tables and a value-receiver method wrapper; output `module-iface-static-itab-ok`. The loader also resolves `runtime.getitab(module interface, module impl)` through the UncommonType method table and calls `itab.Fun[0]`; output `getitab-call=42`, `module-iface-getitab-ok`.
@@ -34,6 +34,7 @@ Verified runs: Linux [51082302533](https://github.com/GodGavin/myos/actions/runs
 - `mod57`: module type implements `fmt.Stringer` and the module calls `fmt.Sprintf("%s", s)`; the host `fmt` runs the interface assertion and calls back into the module `String()` method; verifies `type:func() string`, `type:fmt.Stringer`, `type:[]interface {}`, `fmt.Sprintf`, `runtime.zerobase`, `runtime.nilinterequal` exports; output `Run()=1`, `module-fmt-stringer-ok`.
 - `mod58`: module type assertion `var x any = T{}; i, ok := x.(I)`; the loader keeps data imports out of trampolines, registers module `go:itab.*` in `md.itablinks` so `getitab` returns the static itab, and exports the `runtime.typeAssert` machinery; output `Run()=42`, `module-any-iface-assert-ok`.
 - `mod59`: multi-case interface type switch (`switch v := x.(type) { case int; case I; default }`) through `runtime.interfaceSwitch` and `runtime.emptyInterfaceSwitchCache`; output `Run()=1008`, `module-type-switch-ok`.
+- `mod60`: failed type assertion `var x any = T{}; _ = x.(I)`; the loader recovers the panic and verifies the `TypeAssertionError` text `interface conversion: mod60.T is not mod60.I: missing method M`; output `module-assert-panic-ok`.
 
 Repository scope: this repository currently contains the minimal CI set (MyOS-specific Go source files, the 20 `.myx` images, docs, workflows and test scripts). The full module source corpus and verification tools remain in the local workspace and have not all been pushed yet.
 
