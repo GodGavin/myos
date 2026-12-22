@@ -2196,6 +2196,14 @@ module-assert-panic-ok
 
 限制：iface→iface 失败文案、跨模块断言文案、未捕获 panic 的进程退出语义未验证。
 
+### 1.70 模块结构体经宿主 fmt/reflect 格式化（mod61）
+
+`mod61` 的 `type T struct{ V int; s string }` 经 `fmt.Sprintf("%v", T{V:7, s:"x"})` 输出 `"{7 x}"`（长度 5）。宿主 `fmt` 的 reflect 路径读取模块 StructType 字段数组（字段名/类型/未导出字段 pkgPath 编码）并格式化。
+
+loader 新增宿主导出 `runtime.memequal`（loader 自有 `hostMemequal`，`bytes.Equal`）。结果：`Run()=5`、`module-reflect-fmt-ok`。镜像 [mod61-meta.myx](<research/proto/build/mod61-meta.myx>)：symbols=27 imports=10 relocs=43 text=184 data=608，SHA256=`f6257fa955a7eec29d0de4111b22c1c8a9a513833379e46d657bbbbee7e150f2`。Linux [51090599728](https://github.com/GodGavin/myos/actions/runs/51090599728)、Windows [51091280520](https://github.com/GodGavin/myos/actions/runs/51091280520) 通过（29 个镜像）。
+
+限制：`%+v`/`%#v`、嵌套/指针/slice/map reflect 格式化、`reflect.Type.Name/PkgPath`、方法集反射未验证。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
