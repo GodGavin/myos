@@ -47,6 +47,9 @@ func hostPanicwrap() {
 //go:noinline
 func hostMemequal0(a, b unsafe.Pointer) bool { return true }
 
+// hostZerobase provides runtime.zerobase for zero-sized objects.
+var hostZerobase [8]byte
+
 //go:linkname runtimeGetItab runtime.getitab
 func runtimeGetItab(inter *abi.InterfaceType, typ *abi.Type, canfail bool) *abi.ITab
 
@@ -119,6 +122,9 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"type:bool":                {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(false))},
 		"type:string":              {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(""))},
 		"type:error":               {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*error)(nil)).Elem())},
+		"type:fmt.Stringer":        {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*fmt.Stringer)(nil)).Elem())},
+		"type:[]interface {}":      {ABI: 0, Addr: hostTypePtr(reflect.TypeOf([]any{}))},
+		"runtime.zerobase":         {ABI: 0, Addr: uintptr(unsafe.Pointer(&hostZerobase))},
 		"runtime.makeslice":        {ABI: 0, Addr: reflect.ValueOf(hostMakeslice).Pointer()},
 		"runtime.morestack_noctxt": {ABI: 0, Addr: reflect.ValueOf(hostMorestack).Pointer()},
 		"runtime.gopanic":          {ABI: 0, Addr: rt("runtime.gopanic", "")},
@@ -149,11 +155,14 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"runtime.GC":               {ABI: 0, Addr: rt("runtime.GC", "")},
 		"runtime.memequal64·f":     {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf(0))},
 		"runtime.memequal0":        {ABI: 0, Addr: reflect.ValueOf(hostMemequal0).Pointer()},
+		"runtime.nilinterequal":    {ABI: 0, Addr: rt("runtime.nilinterequal", "")},
+		"fmt.Sprintf":              {ABI: 0, Addr: reflect.ValueOf(fmt.Sprintf).Pointer()},
 		"runtime.interequal·f":     {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf((*any)(nil)).Elem())},
 		"runtime.memequal64":       {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf(0))},
 		"runtime.interequal":       {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf((*any)(nil)).Elem())},
 		"type:interface {}":        {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*any)(nil)).Elem())},
 		"type:func() int":          {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(func() int { return 0 }))},
+		"type:func() string":       {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(func() string { return "" }))},
 		"type:myos/mod45.T":        {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(mod45.T{}))},
 		"type:myos/mod46.I":        {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*mod46.I)(nil)).Elem())},
 		"type:map[int]int":         {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(map[int]int{}))},
@@ -970,6 +979,7 @@ func main() {
 	var moduleType53I, moduleType53Impl uintptr
 	var moduleType54T uintptr
 	var moduleType56I, moduleType56Impl uintptr
+	var moduleType57T uintptr
 	for i, s := range img.syms {
 		if s.section != 1 {
 			continue
@@ -985,6 +995,8 @@ func main() {
 			moduleType56I = symAddr[i]
 		case "type:myos/mod56.impl":
 			moduleType56Impl = symAddr[i]
+		case "type:myos/mod57.T":
+			moduleType57T = symAddr[i]
 		}
 	}
 	// R_ADDROFF is section-relative in the Go linker (target offset within the
@@ -1403,6 +1415,19 @@ func main() {
 				fmt.Println("module-multi-iface-ok")
 			}
 		}
+	} else if entryName == "myos/mod57.Run" {
+		r := callAdd(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 1)\n", r)
+		if moduleType57T != 0 {
+			hostInter := (*abi.InterfaceType)(unsafe.Pointer(hostTypePtr(reflect.TypeOf((*fmt.Stringer)(nil)).Elem())))
+			if it := runtimeGetItab(hostInter, (*abi.Type)(unsafe.Pointer(moduleType57T)), true); it == nil {
+				panic("mod57 getitab(fmt.Stringer, module T) failed")
+			}
+		}
+		if r != 1 {
+			panic("mod57 fmt.Stringer/Sprintf failed")
+		}
+		fmt.Println("module-fmt-stringer-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
