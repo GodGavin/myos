@@ -2070,6 +2070,20 @@ workflow 下载上游 Go 1.26.0 源码，复制 MyOS 专属 Go 文件（`cmd/myo
 
 仓库当前是最小 Linux CI 集（MyOS 专属 Go 源文件、20 个 `.myx`、文档、workflow、测试脚本、README）；完整模块源码语料和验证工具尚未全部 push（当前环境 `github.com:443` 不可达，改用 GitHub API），本地工作区保留全部源码。
 
+### 1.60 模块接口 itab 修复：R_ADDROFF 段相对 + namedata 引用 +8 + canonical typemap（2026-12-22）
+
+GitHub Linux run [51057633075](https://github.com/GodGavin/myos/actions/runs/51057633075)/[51060503941](https://github.com/GodGavin/myos/actions/runs/51060503941) 与 Windows run [51059871998](https://github.com/GodGavin/myos/actions/runs/51059871998) 均通过。
+
+根因与修复：
+
+- **R_ADDROFF（type 5）段相对**：Go 链接器 `R_ADDROFF` 是“目标相对于其 section 起始”的 32 位偏移；runtime `resolveNameOff`/`resolveTypeOff` 用 `md.types + off`（先查 `md.typemap`）。loader 原来用 `target - 包含符号`，导致 mod46 接口类型的 `Str`、方法 `Name`、`Typ` 偏移全部错位（差 0x38）。现在：type 段内目标用 `typesBase=dataBase+typeMin`，text 目标用 `base`，段外才回退包含符号。
+- **`type:.namedata` 引用 +8**：`Name` 在对象里是 marker 数据；`NameOff` 指向 name data 起始（flags|varint|string），不是 8 字节 `Name` 结构。镜像构建器插入 8 字节头后，所有 namedata 引用（`R_ADDROFF` 与 `R_ADDR`）都要指向 `symbol+8`；唯一的例外是填 `Name.Bytes` 的 synthetic reloc（`typ==1 && addend==8` 且位于 symbol 起点）。修复后 `itabInit` 读到 `name="M"`，`tb0=1 tb1=1`。
+- **canonical TypeOff**：本地 `type:` 符号若在宿主导出表（如 `type:func() int`），type 5 不再写宿主绝对地址，而是写模块相对 offset，并把 offset→宿主类型写入 `md.typemap`。`resolveTypeOff` 命中 typemap，返回宿主 canonical 类型；模块接口方法类型与宿主实现方法类型指针相等。
+- **结果**：Linux 日志 `itabInit tname M nameeq true typeeq true`、`module-interface-canonical-ok`、`Run()=42`、`module-interface-itab-ok`；`mod46` 的 `global` 实际由 `getitab(模块接口类型, 宿主 impl 类型)` 得到的 itab 填充。Windows 同源 loader 本地复核 `method name="M" nameOff=108 typOff=188` 且 `module-interface-canonical-ok`。
+- **新增 Windows CI**：`.github/workflows/windows-native.yml` + `research/verify/run-windows-native.ps1`；`windows-latest` 用 `make.bat` 构建 patched Go toolchain，再运行 20 个 `.myx`。
+
+已覆盖：模块接口类型 × 宿主实现的 itab。未覆盖：模块实现 × 宿主接口、模块接口 × 模块实现、跨模块类型身份、类型/itab 的 GC 根与卸载、reflect/类型名完整元数据。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
