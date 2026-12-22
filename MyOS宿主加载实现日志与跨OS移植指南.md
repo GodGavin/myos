@@ -414,6 +414,20 @@ GitHub CI：Linux [51076272052](https://github.com/GodGavin/myos/actions/runs/51
 
 未验证：`io.Reader`/`fmt.Formatter` 等其他标准库接口、模块 init 任务（`fmt..inittask` 依赖未执行）、fmt 的更多格式化路径、reflect 深度遍历模块类型。
 
+### 2.16 any→模块接口类型断言：runtime.typeAssert / itablinks / 数据导入（mod58）
+
+`mod58`：模块 `T{v int}` 实现 `I{M() int}`；`Run` 做 `var x any = T{v: 42}`，再 `if i, ok := x.(I); ok { return i.M() }`。这走 Go 1.26 的接口 switch 缓存机制：编译器生成静态 `myos/mod58..typeAssert.0`（`abi.TypeAssert{Cache, Inter, CanFail}`）和 `runtime.typeAssert` 慢路径调用，缓存条目命中后比较 `go:itab...` 静态 itab 指针。
+
+诊断过程中修了三处（双端 loader）：
+
+1. **数据导入不得建 trampoline**：之前 import 分支对所有导入都生成 `jmp [rip+0]` trampoline；对 `runtime.emptyTypeAssertCache`（数据地址）得到的是模块内代码地址，`MOVQ 0(DX)` 读 cache.Mask 崩溃（`Exception 0xc0000005 addr=0x...`）。修复：只有 `R_CALL`（type 7）导入才建 trampoline；其他（R_ADDR/R_PCREL 等）直接使用宿主导出地址。
+2. **模块静态 itab 必须进入运行时 itab 表**：`getitab(模块 I, 模块 T)` 已返回非 nil，但编译器生成代码把返回 itab 与静态 `go:itab...` 地址比较，不相等就调用 `runtime.panicdottypeI`（panic 文案 "types from different scopes"）。修复：收集模块内 `go:itab.*` 符号填入 `md.itablinks`，注册时由 `MyOSRegisterModule` 加入 itabTable，`getitab` 命中并返回静态 itab。
+3. **宿主导出补齐**：`runtime.typeAssert`、`runtime.panicdottypeI`、`runtime.emptyTypeAssertCache`、`runtime.memequal_varlen`、`runtime.memequal128`，以及 `type:uint8`/`uint32`/`int32`/`uintptr`/`unsafe.Pointer`/`*uint8` 等类型描述符；宿主通过 `hostForceTypeAssert()` 保留 `runtime.typeAssert`/`panicdottypeI`/`emptyTypeAssertCache` 符号。
+
+结果：`Run()=42`、`module-any-iface-assert-ok`。镜像 [mod58-meta.myx](<research/proto/build/mod58-meta.myx>)：symbols=104 imports=18 relocs=265 text=369 data=4808，SHA256=`356a671068e980c40be533ddff36e468fe98ebb2c891cc5cd25eac8a03b6ff01`。GitHub CI：Linux [51079958332](https://github.com/GodGavin/myos/actions/runs/51079958332)、Windows [51080520211](https://github.com/GodGavin/myos/actions/runs/51080520211) 均通过（26 个镜像）。
+
+未验证：失败路径的 `panicdottypeI` 文案、switch 多 case、类型断言缓存并发更新、跨模块类型断言。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
