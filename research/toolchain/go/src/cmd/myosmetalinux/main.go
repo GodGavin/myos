@@ -47,6 +47,14 @@ func hostPanicwrap() {
 //go:noinline
 func hostMemequal0(a, b unsafe.Pointer) bool { return true }
 
+// hostMemequal provides runtime.memequal for module type equality (arrays,
+// structs and other aggregate types).
+//
+//go:noinline
+func hostMemequal(a, b unsafe.Pointer, size uintptr) bool {
+	return bytes.Equal(unsafe.Slice((*byte)(a), size), unsafe.Slice((*byte)(b), size))
+}
+
 // hostZerobase provides runtime.zerobase for zero-sized objects.
 var hostZerobase [8]byte
 
@@ -201,6 +209,7 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"runtime.GC":               {ABI: 0, Addr: rt("runtime.GC", "")},
 		"runtime.memequal64·f":     {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf(0))},
 		"runtime.memequal0":        {ABI: 0, Addr: reflect.ValueOf(hostMemequal0).Pointer()},
+		"runtime.memequal":           {ABI: 0, Addr: reflect.ValueOf(hostMemequal).Pointer()},
 		"runtime.nilinterequal":    {ABI: 0, Addr: rt("runtime.nilinterequal", "")},
 		"fmt.Sprintf":              {ABI: 0, Addr: reflect.ValueOf(fmt.Sprintf).Pointer()},
 		"runtime.interequal·f":     {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf((*any)(nil)).Elem())},
@@ -1514,6 +1523,13 @@ func main() {
 			panic("mod60 panic message mismatch")
 		}
 		fmt.Println("module-assert-panic-ok")
+	} else if entryName == "myos/mod61.Run" {
+		r := callAdd(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 5)\n", r)
+		if r != 5 {
+			panic("mod61 host fmt/reflect struct formatting failed")
+		}
+		fmt.Println("module-reflect-fmt-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
