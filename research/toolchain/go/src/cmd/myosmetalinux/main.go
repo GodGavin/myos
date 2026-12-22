@@ -33,6 +33,15 @@ func hostMorestack()
 //go:linkname hostMakeslice runtime.makeslice
 func hostMakeslice(et unsafe.Pointer, length, capacity int) unsafe.Pointer
 
+// hostPanicwrap provides the runtime.panicwrap entry used by module method
+// wrappers (value method invoked through a nil pointer). The standard runtime
+// symbol is linkname-restricted, so the host loader owns this implementation.
+//
+//go:noinline
+func hostPanicwrap() {
+	panic("runtime error: value method called using nil pointer")
+}
+
 //go:linkname runtimeGetItab runtime.getitab
 func runtimeGetItab(inter *abi.InterfaceType, typ *abi.Type, canfail bool) *abi.ITab
 
@@ -128,6 +137,7 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"runtime.gcWriteBarrier2":  {ABI: 0, Addr: rt("runtime.gcWriteBarrier2", "")},
 		"runtime.writeBarrier":     {ABI: 0, Addr: rt("runtime.writeBarrier", "")},
 		"runtime.newobject":        {ABI: 0, Addr: rt("runtime.newobject", "")},
+		"runtime.panicwrap":        {ABI: 0, Addr: reflect.ValueOf(hostPanicwrap).Pointer()},
 		"type:noalg.struct { F uintptr; X0 chan int }": {ABI: 0, Addr: hostTypePtr(hostClosureType)},
 		"runtime.panicdottypeE":    {ABI: 0, Addr: rt("runtime.panicdottypeE", "")},
 		"runtime.GC":               {ABI: 0, Addr: rt("runtime.GC", "")},
@@ -994,9 +1004,9 @@ func main() {
 			}
 			if exp, ok := exports[sname]; ok && typ == 7 {
 				target = exp.Addr
-			} else if strings.HasPrefix(sname, "type:") && !strings.HasPrefix(sname, "type:myos/") && (typ == 1 || typ == 5) {
+			} else if strings.HasPrefix(sname, "type:") && !strings.HasPrefix(sname, "type:myos/") && (typ == 1 || typ == 5 || typ == 26) {
 				if exp, ok := exports[sname]; ok {
-					if typ == 5 {
+					if typ == 5 || typ == 26 {
 						// Keep a module-relative TypeOff and record the canonical
 						// host type in md.typemap, so resolveTypeOff returns the
 						// host's type descriptor (canonical identity).
@@ -1092,7 +1102,7 @@ func main() {
 			*(*int32)(unsafe.Pointer(site)) = int32(int64(target) + r.addend - int64(site+4))
 		case 1:
 			*(*uint64)(unsafe.Pointer(site)) = uint64(target) + uint64(r.addend)
-		case 5:
+		case 5, 26:
 			var addrBase uintptr
 			if r.symIndex != 0xffffffff && int(r.symIndex) < len(symAddr) {
 				ts := img.syms[r.symIndex]
@@ -1295,6 +1305,13 @@ func main() {
 	} else if entryName == "myos/mod52.Run" {
 		fmt.Printf("Run()=%d (want 7)\n", callAdd(entryAddr, 0, 0))
 		fmt.Println("module-stdlib-more-ok")
+	} else if entryName == "myos/mod53.Run" {
+		r := callAdd(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 42)\n", r)
+		if r != 42 {
+			panic("mod53 module-defined interface conversion failed")
+		}
+		fmt.Println("module-iface-static-itab-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
