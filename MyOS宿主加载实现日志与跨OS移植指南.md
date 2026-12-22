@@ -327,6 +327,26 @@ GitHub CI：Linux [51066794958](https://github.com/GodGavin/myos/actions/runs/51
 
 未验证：模块实现 × 宿主接口、模块接口 × 模块实现跨模块（不同 .myx）类型身份、模块类型/itab 的 GC 根与卸载、`itabInit` 的 Hash 与 type switch（静态 itab.Hash 由编译器/链接器填写，我们只验证了方法调用）。
 
+### 2.12 模块实现 × 宿主接口：host interface × module impl 的 getitab（2026-12-22）
+
+`mod54`：模块定义 `type T struct{ v int }`，`func (t T) M() int { return t.v }`（与宿主 `cmd/myosmeta/mod46.I` 的 `M() int` 同形，不导入宿主包），`Run` 返回 `T{v:42}.M()`。
+
+loader 收集 `type:myos/mod54.T`，用宿主接口类型
+`(*abi.InterfaceType)(hostTypePtr(reflect.TypeOf((*mod46.I)(nil)).Elem()))`
+调用 `runtime.getitab(host interface, module impl T, true)`，再用 `callAdd(it.Fun[0], &recv, 0)` 以 `recv = T{42}` 调用方法。结果：
+
+```text
+Run()=42 (want 42)
+host-iface-call=42 (want 42)
+module-impl-host-iface-ok
+```
+
+这验证了跨“宿主接口 × 模块实现”的类型身份：宿主接口方法类型（host canonical `func() int`）与模块 T 方法表 Mtyp（typemap canonical）相等、方法名 `M` 匹配（exported）、Ifn 由模块 md.textAddr 解析、itab 被运行时接受并调用。
+
+镜像 [mod54-meta.myx](<research/proto/build/mod54-meta.myx>)：symbols=28 imports=4 relocs=60 text=120 data=840，SHA256=`4648784b9e24b91b8f7a7935765dc6fcf677737fdc7b1166914f8833e7a32e58`。GitHub CI：Linux [51068959186](https://github.com/GodGavin/myos/actions/runs/51068959186)、Windows [51069559646](https://github.com/GodGavin/myos/actions/runs/51069559646) 均通过（22 个镜像）。
+
+未验证：模块类型实现更复杂宿主接口（多方法、未导出方法、嵌入接口）、模块实现 × 宿主接口在模块代码内直接赋值（模块需要导入宿主接口类型）的链接/导出、跨模块类型身份、类型/itab 的 GC 根与卸载。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
