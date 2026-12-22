@@ -1541,6 +1541,13 @@ func main() {
 			panic("mod62 reflect type name failed")
 		}
 		fmt.Println("module-reflect-typename-ok")
+	} else if entryName == "myos/mod64.Run" {
+		r := callAdd(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 9)\n", r)
+		if r != 9 {
+			panic("mod64 reflect %+v field names failed")
+		}
+		fmt.Println("module-reflect-fieldnames-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
