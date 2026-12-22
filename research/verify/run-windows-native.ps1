@@ -23,8 +23,8 @@ foreach ($m in $images) {
   } elseif ($m -eq 'mod46' -and $text -notmatch 'module-interface-canonical-ok') {
     Write-Host "FAIL mod46: module interface itab did not use canonical module interface type"
     $failed += $m
-  } elseif ($m -eq 'mod53' -and $text -notmatch 'module-iface-static-itab-ok') {
-    Write-Host "FAIL mod53: module-defined interface conversion failed"
+  } elseif ($m -eq 'mod53' -and ($text -notmatch 'module-iface-static-itab-ok' -or $text -notmatch 'module-iface-getitab-ok')) {
+    Write-Host "FAIL mod53: module-defined interface conversion or getitab failed"
     $failed += $m
   }
 }
