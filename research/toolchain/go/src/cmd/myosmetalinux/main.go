@@ -50,6 +50,18 @@ func hostMemequal0(a, b unsafe.Pointer) bool { return true }
 // hostZerobase provides runtime.zerobase for zero-sized objects.
 var hostZerobase [8]byte
 
+// hostForceTypeAssert keeps runtime.typeAssert and runtime.panicdottypeI in
+// the host binary (module type assertions link against them).
+//
+//go:noinline
+func hostForceTypeAssert() int {
+	var x any = hostI
+	if i, ok := x.(mod46.I); ok {
+		return i.M()
+	}
+	return 0
+}
+
 //go:linkname runtimeGetItab runtime.getitab
 func runtimeGetItab(inter *abi.InterfaceType, typ *abi.Type, canfail bool) *abi.ITab
 
@@ -120,6 +132,12 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 	exports := map[string]hostExport{
 		"type:int":                 {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(0))},
 		"type:bool":                {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(false))},
+		"type:uint8":               {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(uint8(0)))},
+		"type:uint32":              {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(uint32(0)))},
+		"type:int32":               {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(int32(0)))},
+		"type:uintptr":             {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(uintptr(0)))},
+		"type:unsafe.Pointer":      {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(unsafe.Pointer(nil)))},
+		"type:*uint8":              {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*uint8)(nil)))},
 		"type:string":              {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(""))},
 		"type:error":               {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*error)(nil)).Elem())},
 		"type:fmt.Stringer":        {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*fmt.Stringer)(nil)).Elem())},
@@ -152,6 +170,11 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"runtime.panicwrap":        {ABI: 0, Addr: reflect.ValueOf(hostPanicwrap).Pointer()},
 		"type:noalg.struct { F uintptr; X0 chan int }": {ABI: 0, Addr: hostTypePtr(hostClosureType)},
 		"runtime.panicdottypeE":    {ABI: 0, Addr: rt("runtime.panicdottypeE", "")},
+		"runtime.panicdottypeI":    {ABI: 0, Addr: rt("runtime.panicdottypeI", "")},
+		"runtime.typeAssert":       {ABI: 0, Addr: rt("runtime.typeAssert", "")},
+		"runtime.emptyTypeAssertCache": {ABI: 0, Addr: rt("runtime.emptyTypeAssertCache", "")},
+		"runtime.memequal_varlen":  {ABI: 0, Addr: rt("runtime.memequal_varlen", "")},
+		"runtime.memequal128":      {ABI: 0, Addr: rt("runtime.memequal128", "")},
 		"runtime.GC":               {ABI: 0, Addr: rt("runtime.GC", "")},
 		"runtime.memequal64·f":     {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf(0))},
 		"runtime.memequal0":        {ABI: 0, Addr: reflect.ValueOf(hostMemequal0).Pointer()},
@@ -751,6 +774,7 @@ func main() {
 		imagePath = p
 	}
 	forceInterface()
+	hostForceTypeAssert()
 	forceTypeAssert()
 	forceGC()
 	forceClosure()
@@ -1122,19 +1146,21 @@ func main() {
 				continue
 			}
 			target = exp.Addr
-			var tramp uintptr
-			tramp, ok = tramps[name]
-			if !ok {
-				if nextTramp+16 > base+uintptr(textSize)+uintptr(len(data))+4096 {
-					panic("trampoline area full")
+			if typ == 7 {
+				var tramp uintptr
+				tramp, ok = tramps[name]
+				if !ok {
+					if nextTramp+16 > base+uintptr(textSize)+uintptr(len(data))+4096 {
+						panic("trampoline area full")
+					}
+					tramp = nextTramp
+					nextTramp += 16
+					copy(unsafe.Slice((*byte)(unsafe.Pointer(tramp)), 14), []byte{0xff, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0})
+					*(*uint64)(unsafe.Pointer(tramp + 6)) = uint64(target)
+					tramps[name] = tramp
 				}
-				tramp = nextTramp
-				nextTramp += 16
-				copy(unsafe.Slice((*byte)(unsafe.Pointer(tramp)), 14), []byte{0xff, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0})
-				*(*uint64)(unsafe.Pointer(tramp + 6)) = uint64(target)
-				tramps[name] = tramp
+				target = tramp
 			}
-			target = tramp
 		}
 		switch typ {
 		case 7, 14:
@@ -1207,6 +1233,13 @@ func main() {
 	}
 	md.gcdatamask = buildDataGCMask(img, len(data))
 	md.gcbssmask = bitvector{n: 0, bytedata: &gcDummy}
+	var moduleItabLinks []*itab
+	for i, s := range img.syms {
+		if s.section == 1 && strings.HasPrefix(s.name, "go:itab.") {
+			moduleItabLinks = append(moduleItabLinks, (*itab)(unsafe.Pointer(symAddr[i])))
+		}
+	}
+	md.itablinks = moduleItabLinks
 	modName := entryName[:strings.LastIndex(entryName, ".")]
 	md.pluginpath = "myos/module/linux" + strings.TrimPrefix(modName, "myos/")
 	md.modulename = modName
@@ -1428,6 +1461,13 @@ func main() {
 			panic("mod57 fmt.Stringer/Sprintf failed")
 		}
 		fmt.Println("module-fmt-stringer-ok")
+	} else if entryName == "myos/mod58.Run" {
+		r := callAdd(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 42)\n", r)
+		if r != 42 {
+			panic("mod58 type assertion any->I failed")
+		}
+		fmt.Println("module-any-iface-assert-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
