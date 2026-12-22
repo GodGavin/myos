@@ -2,6 +2,12 @@ package runtime
 
 import "unsafe"
 
+// MyOSDebugItab enables diagnostic output in runtime.itabInit.
+var MyOSDebugItab bool
+
+// MyOSSetDebugItab toggles the itab diagnostic output.
+func MyOSSetDebugItab(v bool) { MyOSDebugItab = v }
+
 // MyOSRegisterModule is a prototype fork hook. It links a module's
 // moduledata into the runtime chain and publishes its metadata.
 // The production version must run under the appropriate world stop and
