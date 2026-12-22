@@ -969,6 +969,7 @@ func main() {
 	}
 	var moduleType53I, moduleType53Impl uintptr
 	var moduleType54T uintptr
+	var moduleType56I, moduleType56Impl uintptr
 	for i, s := range img.syms {
 		if s.section != 1 {
 			continue
@@ -980,6 +981,10 @@ func main() {
 			moduleType53Impl = symAddr[i]
 		case "type:myos/mod54.T":
 			moduleType54T = symAddr[i]
+		case "type:myos/mod56.I":
+			moduleType56I = symAddr[i]
+		case "type:myos/mod56.impl":
+			moduleType56Impl = symAddr[i]
 		}
 	}
 	// R_ADDROFF is section-relative in the Go linker (target offset within the
@@ -1375,6 +1380,29 @@ func main() {
 			panic("mod55 error interface conversion failed")
 		}
 		fmt.Println("module-error-iface-ok")
+	} else if entryName == "myos/mod56.Run" {
+		r := callAdd(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 83)\n", r)
+		if r != 83 {
+			panic("mod56 multi-method interface failed")
+		}
+		if moduleType56I != 0 && moduleType56Impl != 0 {
+			inter := (*abi.InterfaceType)(unsafe.Pointer(moduleType56I))
+			it := runtimeGetItab(inter, (*abi.Type)(unsafe.Pointer(moduleType56Impl)), true)
+			if it == nil || it.Fun[0] == 0 {
+				panic("mod56 getitab failed")
+			}
+			f0 := it.Fun[0]
+			f1 := *(*uintptr)(unsafe.Add(unsafe.Pointer(&it.Fun[0]), unsafe.Sizeof(uintptr(0))))
+			var recv struct{ v int }
+			recv.v = 41
+			a := callAdd(f0, int(uintptr(unsafe.Pointer(&recv))), 0)
+			b := callAdd(f1, int(uintptr(unsafe.Pointer(&recv))), 0)
+			fmt.Printf("getitab methods=%d,%d (want 41,42)\n", a, b)
+			if a == 41 && b == 42 {
+				fmt.Println("module-multi-iface-ok")
+			}
+		}
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
