@@ -960,6 +960,18 @@ func main() {
 			moduleType46I = symAddr[i]
 		}
 	}
+	var moduleType53I, moduleType53Impl uintptr
+	for i, s := range img.syms {
+		if s.section != 1 {
+			continue
+		}
+		switch s.name {
+		case "type:myos/mod53.I":
+			moduleType53I = symAddr[i]
+		case "type:myos/mod53.impl":
+			moduleType53Impl = symAddr[i]
+		}
+	}
 	// R_ADDROFF is section-relative in the Go linker (target offset within the
 	// types section), and the runtime resolves NameOff/TypeOff as md.types+off.
 	// Compute the module types base before relocations so type descriptors encode
@@ -1312,6 +1324,20 @@ func main() {
 			panic("mod53 module-defined interface conversion failed")
 		}
 		fmt.Println("module-iface-static-itab-ok")
+		if moduleType53I != 0 && moduleType53Impl != 0 {
+			inter := (*abi.InterfaceType)(unsafe.Pointer(moduleType53I))
+			it := runtimeGetItab(inter, (*abi.Type)(unsafe.Pointer(moduleType53Impl)), true)
+			if it == nil || it.Fun[0] == 0 {
+				panic("mod53 getitab(module interface, module impl) failed")
+			}
+			var recv struct{ v int }
+			recv.v = 42
+			got := callAdd(it.Fun[0], int(uintptr(unsafe.Pointer(&recv))), 0)
+			fmt.Printf("getitab-call=%d (want 42)\n", got)
+			if got == 42 {
+				fmt.Println("module-iface-getitab-ok")
+			}
+		}
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
