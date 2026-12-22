@@ -2214,6 +2214,14 @@ loader 新增 `runtime.zeroVal` 导出（`hostZeroVal [1024]byte`）。结果：
 
 限制：指针/泛型/嵌套类型的 `%T`、`PkgPath` 短名/完整名区分未验证。
 
+### 1.72 反射字段名 `%+v`（mod64）
+
+`mod64` 的 `T{V int; s string}` 经 `fmt.Sprintf("%+v", T{V:7, s:"x"})` 输出 `"{V:7 s:x}"`（长度 9），验证宿主 fmt/reflect 读取模块 StructField 名称（导出 `V`、未导出 `s` 的 pkgPath 编码）和字段类型。
+
+结果：`Run()=9`、`module-reflect-fieldnames-ok`。镜像 [mod64-meta.myx](<research/proto/build/mod64-meta.myx>)：symbols=27 imports=10 relocs=43 text=184 data=608，SHA256=`66533e76cf7d2cbeb1f85af51ce91be6ba8e17d7e3dd760922c6d63d4aae499a`。Linux [51096138484](https://github.com/GodGavin/myos/actions/runs/51096138484)、Windows [51096991053](https://github.com/GodGavin/myos/actions/runs/51096991053) 通过（31 个镜像）。
+
+限制：`%#v`、字段 tag、嵌套/匿名字段未验证。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
