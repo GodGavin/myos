@@ -16,10 +16,13 @@ for m in "${images[@]}"; do
     exit 1
   fi
   echo "=== $m"
+  set +e
   out="$(MYOS_TEST=1 MYOS_IMAGE="$img" "$LOADER" 2>&1)"
-  echo "$out" | tail -5
-  if ! echo "$out" | grep -q 'meta-image-linux-ok'; then
-    echo "FAIL $m" >&2
+  rc=$?
+  set -e
+  echo "$out" | tail -40
+  if [ "$rc" -ne 0 ] || ! echo "$out" | grep -q 'meta-image-linux-ok'; then
+    echo "FAIL $m rc=$rc" >&2
     exit 1
   fi
 done
