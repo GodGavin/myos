@@ -164,6 +164,7 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 	exports := map[string]hostExport{
 		"type:int":                 {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(0))},
 		"type:bool":                {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(false))},
+		"type:[]int":                 {ABI: 0, Addr: hostTypePtr(reflect.TypeOf([]int{}))},
 		"type:uint8":               {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(uint8(0)))},
 		"type:uint32":              {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(uint32(0)))},
 		"type:int32":               {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(int32(0)))},
@@ -178,6 +179,7 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"runtime.zeroVal": {ABI: 0, Addr: uintptr(unsafe.Pointer(&hostZeroVal))},
 		"runtime.makeslice":        {ABI: 0, Addr: reflect.ValueOf(hostMakeslice).Pointer()},
 		"runtime.morestack_noctxt": {ABI: 0, Addr: reflect.ValueOf(hostMorestack).Pointer()},
+		"runtime.convTslice":         {ABI: 0, Addr: rt("runtime.convTslice", "")},
 		"runtime.gopanic":          {ABI: 0, Addr: rt("runtime.gopanic", "")},
 		"runtime.gorecover":        {ABI: 0, Addr: rt("runtime.gorecover", "")},
 		"runtime.deferreturn":      {ABI: 0, Addr: rt("runtime.deferreturn", "runtime.deferreturn.abi0")},
@@ -1548,6 +1550,13 @@ func main() {
 			panic("mod64 reflect %+v field names failed")
 		}
 		fmt.Println("module-reflect-fieldnames-ok")
+	} else if entryName == "myos/mod65.Run" {
+		r := callAdd(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 15)\n", r)
+		if r != 15 {
+			panic("mod65 reflect pointer/slice failed")
+		}
+		fmt.Println("module-reflect-ptr-slice-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
