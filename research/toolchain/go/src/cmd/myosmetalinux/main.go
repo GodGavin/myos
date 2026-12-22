@@ -1119,6 +1119,7 @@ func main() {
 	for _, s := range img.syms {
 		if s.name == "myos/mod46.global" {
 			if moduleType46I != 0 && os.Getenv("MYOS_DEBUG_ITAB") != "" {
+				runtime.MyOSSetDebugItab(true)
 				inter := (*abi.InterfaceType)(unsafe.Pointer(moduleType46I))
 				fmt.Printf("mod46 debug inter=%x methods=%d\n", moduleType46I, len(inter.Methods))
 				for _, im := range inter.Methods {
