@@ -2173,6 +2173,16 @@ module-multi-iface-ok
 
 限制：失败路径 panic 文案、多 case 类型 switch、缓存并发更新、跨模块断言未验证。
 
+### 1.68 多 case 接口类型 switch（mod59）
+
+`mod59` 的 `classify(any)` 使用 `switch v := x.(type) { case int; case I; default }`，`Run` 返回 `classify(A{1}) + classify(B{2}) + classify(7)` = 1 + 1000 + 7 = 1008。编译器生成 `runtime.interfaceSwitch` 调用与 `abi.InterfaceSwitch` 数据（Cache/NCases/Cases）。
+
+loader 增加宿主导出 `runtime.interfaceSwitch`、`runtime.emptyInterfaceSwitchCache`，宿主以 `hostForceInterfaceSwitch` 保留。结果：`Run()=1008`、`module-type-switch-ok`。
+
+镜像 [mod59-meta.myx](<research/proto/build/mod59-meta.myx>)：symbols=113 imports=15 relocs=307 text=504 data=5872，SHA256=`3d6bedfddd2503d24c251c80142fd02eaabfb60854b65ca46084d252646d3085`。Linux [51082302533](https://github.com/GodGavin/myos/actions/runs/51082302533)、Windows [51083072908](https://github.com/GodGavin/myos/actions/runs/51083072908) 均通过（27 个镜像）。
+
+限制：多接口 case、concrete 多 case hash 跳转、并发缓存更新、跨模块接口 case 未验证。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
