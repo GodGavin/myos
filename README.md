@@ -22,9 +22,9 @@ Both test scripts require `module-interface-canonical-ok` for `mod46`, i.e. the 
 
 The verified images are:
 
-`mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40 mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54 mod55 mod56 mod57 mod58 mod59 mod60 mod61 mod62 mod64 mod65`.
+`mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40 mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54 mod55 mod56 mod57 mod58 mod59 mod60 mod61 mod62 mod64 mod65 mod66`.
 
-Verified runs: Linux [51099901999](https://github.com/GodGavin/myos/actions/runs/51099901999), Windows [51100584624](https://github.com/GodGavin/myos/actions/runs/51100584624).
+Verified runs: Linux [51105059296](https://github.com/GodGavin/myos/actions/runs/51105059296), Windows [51105721547](https://github.com/GodGavin/myos/actions/runs/51105721547).
 
 - `mod46`: module-defined interface type × host implementation obtains the itab from `runtime.getitab`; output `module-interface-canonical-ok`.
 - `mod53`: module-defined interface × module implementation through the compiler-generated static itab (`go:itab.*`), including `R_METHODOFF` method tables and a value-receiver method wrapper; output `module-iface-static-itab-ok`. The loader also resolves `runtime.getitab(module interface, module impl)` through the UncommonType method table and calls `itab.Fun[0]`; output `getitab-call=42`, `module-iface-getitab-ok`.
@@ -39,6 +39,7 @@ Verified runs: Linux [51099901999](https://github.com/GodGavin/myos/actions/runs
 - `mod62`: module type name via `fmt.Sprintf("%T", T{})` (expects `"mod62.T"`); host reflect reads module type `Str`/pkg path/name data; output `Run()=7`, `module-reflect-typename-ok`; adds `runtime.zeroVal` host export.
 - `mod64`: host fmt/reflect prints struct field names via `%+v` for a module struct (`{V:7 s:x}`); output `Run()=9`, `module-reflect-fieldnames-ok`.
 - `mod65`: host fmt/reflect formats a module pointer type name (`%T` → `*mod65.T`) and a slice (`%v` → `[1 2 3]`); adds `type:[]int` and `runtime.convTslice` exports; output `Run()=15`, `module-reflect-ptr-slice-ok`.
+- `mod66`: generic module init execution — the loader finds `<pkg>..inittask`, calls `runtime.MyOSRunInitTask`, and runs all compiler-generated init functions in order before the entry; output `module-init-task=2`, `Run()=42`, `module-multi-init-ok`.
 
 Repository scope: this repository currently contains the minimal CI set (MyOS-specific Go source files, the 20 `.myx` images, docs, workflows and test scripts). The full module source corpus and verification tools remain in the local workspace and have not all been pushed yet.
 
