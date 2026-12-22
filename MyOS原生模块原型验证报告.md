@@ -2183,6 +2183,19 @@ loader 增加宿主导出 `runtime.interfaceSwitch`、`runtime.emptyInterfaceSwi
 
 限制：多接口 case、concrete 多 case hash 跳转、并发缓存更新、跨模块接口 case 未验证。
 
+### 1.69 类型断言失败路径（mod60）
+
+`mod60` 的 `T` 不实现 `I`，`Run` 执行 `var x any = T{}; _ = x.(I)`。loader 新增 `tryCallAdd`（`defer recover()` 包住 `callAdd`），验证失败 panic 文案：
+
+```text
+assertion-panic="interface conversion: mod60.T is not mod60.I: missing method M"
+module-assert-panic-ok
+```
+
+验证 `TypeAssertionError.Error()` 能读取模块类型名/缺失方法名并格式化，宿主 recover 可穿过模块栈帧。镜像 [mod60-meta.myx](<research/proto/build/mod60-meta.myx>)：symbols=107 imports=19 relocs=265 text=289 data=4896，SHA256=`88e123c93e3662b6a730276149cdc53604571e9a9ca9d085b03abc018bd76c12`。Linux [51084932629](https://github.com/GodGavin/myos/actions/runs/51084932629)、Windows [51085595271](https://github.com/GodGavin/myos/actions/runs/51085595271) 通过（28 个镜像）。
+
+限制：iface→iface 失败文案、跨模块断言文案、未捕获 panic 的进程退出语义未验证。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
