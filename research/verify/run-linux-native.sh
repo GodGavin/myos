@@ -6,7 +6,7 @@ LOADER="${LOADER:-$ROOT/research/verify/bin/myosmetalinux}"
 
 images=(
   mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40
-  mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52
+  mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53
 )
 
 for m in "${images[@]}"; do
@@ -27,6 +27,10 @@ for m in "${images[@]}"; do
   fi
   if [ "$m" = "mod46" ] && ! echo "$out" | grep -q 'module-interface-canonical-ok'; then
     echo "FAIL mod46: module interface itab did not use canonical module interface type" >&2
+    exit 1
+  fi
+  if [ "$m" = "mod53" ] && ! echo "$out" | grep -q 'module-iface-static-itab-ok'; then
+    echo "FAIL mod53: module-defined interface conversion failed" >&2
     exit 1
   fi
 done
