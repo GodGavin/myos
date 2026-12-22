@@ -488,6 +488,16 @@ imports 新增 `runtime.zeroVal`；loader 增加宿主导出 `runtime.zeroVal`�
 
 未验证：`%#v`、`%T` 的指针/泛型形式、字段 tag、嵌套结构体与匿名字段。
 
+### 2.22 指针 %T 与 slice %v 反射格式化（mod65）
+
+`mod65`：`Run` 计算 `len(fmt.Sprintf("%T", &T{}))`（`"*mod65.T"`=8）与 `len(fmt.Sprintf("%v", []int{1,2,3}))`（`"[1 2 3]"`=7），返回 15。
+
+镜像 imports 新增 `type:[]int`、`runtime.convTslice`；loader 增加导出 `type:[]int`（`reflect.TypeOf([]int{})`）和 `runtime.convTslice`（宿主运行时符号）。
+
+结果：`Run()=15`、`module-reflect-ptr-slice-ok`。镜像 [mod65-meta.myx](<research/proto/build/mod65-meta.myx>)：symbols=24 imports=12 relocs=55 text=209 data=664，SHA256=`3b6961e8872669cdde8100a504e2ec2374eed9b7da5cb4daf81f77d19a515fa7`。GitHub CI：Linux [51099901999](https://github.com/GodGavin/myos/actions/runs/51099901999)、Windows [51100584624](https://github.com/GodGavin/myos/actions/runs/51100584624) 均通过（32 个镜像）。
+
+补充：模块自己 `import "reflect"` 的探针（mod63）**尚未通过**。对象里会出现 `reflect.flag.kind`、`reflect.flag.mustBe*`、`reflect.flag.panicNotMap`、`reflect.flag.ro` 等未导出内部方法，以及 `type:reflect.Kind/StructField/Method`、`type:*internal/abi.Type` 等类型；其中 `-l=4` 构建会产生 78 个导入（大量 `reflect.(*rtype).*` 方法）。运行还需要：跳过 marker reloc 25（R_USENAMEDMETHOD）并导出这些符号；未导出类型（`reflect.flag`/`*reflect.rtype`）无法用宿主 reflect 直接取得，需要 stdlib 内部导出或 canonical 类型 interning。该问题记录为后续工作，不算已验证能力。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
