@@ -347,6 +347,22 @@ module-impl-host-iface-ok
 
 未验证：模块类型实现更复杂宿主接口（多方法、未导出方法、嵌入接口）、模块实现 × 宿主接口在模块代码内直接赋值（模块需要导入宿主接口类型）的链接/导出、跨模块类型身份、类型/itab 的 GC 根与卸载。
 
+### 2.13 模块内直接使用宿主接口类型：error 接口（mod55）
+
+`mod55`：模块定义 `type myErr struct{}`、`func (myErr) Error() string`，`Run` 做 `var e error = myErr{}; return len(e.Error())`。这是普通 Go 代码最常见的接口用法（预声明 `error` 接口），模块代码**直接**引用宿主接口类型并赋值，不需要宿主侧注入接口值。
+
+编译产物：
+- `go:itab.myos/mod55.myErr,error`（RODATA 32 字节）：`Inter` R_ADDR → `type:error`，`Type` R_ADDR → `type:myos/mod55.myErr`，`Fun[0]` weak R_ADDR → `(*myErr).Error`；
+- 镜像 imports 含 `type:error`、`type:string`、`runtime.memequal0`、`runtime.memequal64`、`runtime.panicwrap`、`runtime.morestack_noctxt`。
+
+loader 新增导出：
+- `type:error` → `hostTypePtr(reflect.TypeOf((*error)(nil)).Elem())`（宿主 canonical error 接口类型）；
+- `runtime.memequal0` → loader 自有 `hostMemequal0`（零尺寸类型比较返回 true）；`runtime.panicwrap` 已在 2.10 导出。
+
+结果：`Run()=1 (want 1)`、`module-error-iface-ok`。镜像 [mod55-meta.myx](<research/proto/build/mod55-meta.myx>)：symbols=30 imports=6 relocs=62 text=93 data=856，SHA256=`a1de3bbf7394a71479d08a0235d70a79fbae92dc2fdcabea04744558f0878838`。GitHub CI：Linux [51071369829](https://github.com/GodGavin/myos/actions/runs/51071369829)、Windows [51071916697](https://github.com/GodGavin/myos/actions/runs/51071916697) 均通过（23 个镜像）。
+
+这验证了模块代码直接引用标准预声明接口类型（`error`）的导入/ABI 解析、canonical 类型身份与静态 itab 调用。注意：`type:error` 作为宿主导出只覆盖当前标准库子集；`fmt.Stringer`、`io.Reader` 等标准库接口尚未导出，需要按同样方式扩展标准库导出表。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
