@@ -460,6 +460,16 @@ module-assert-panic-ok
 
 未验证：`panicdottypeI` 的 iface→iface 失败文案、跨模块类型断言的错误文案、comma-ok 失败返回零值的类型、错误未捕获时进程退出语义。
 
+### 2.19 模块结构体经宿主 fmt/reflect 格式化（mod61）
+
+`mod61`：模块定义 `type T struct { V int; s string }`，`Run` 执行 `len(fmt.Sprintf("%v", T{V:7, s:"x"}))`，期望 `"{7 x}"` 长度 5。宿主 `fmt` 通过 `reflect` 读取模块结构体类型元数据（StructType 字段数组、字段名 `V`/`s`、字段类型 `int`/`string`、未导出字段的 pkgPath 编码）并格式化输出。
+
+imports 新增 `runtime.memequal`；loader 增加宿主导出 `runtime.memequal`（loader 自有 `hostMemequal`，`bytes.Equal` 实现）。其余为已有的 `fmt.Sprintf`、`type:int`、`type:string`、`runtime.memequal64`、`runtime.nilinterequal`、`type:interface {}`、`type:[]interface {}`。
+
+结果：`Run()=5`、`module-reflect-fmt-ok`。镜像 [mod61-meta.myx](<research/proto/build/mod61-meta.myx>)：symbols=27 imports=10 relocs=43 text=184 data=608，SHA256=`f6257fa955a7eec29d0de4111b22c1c8a9a513833379e46d657bbbbee7e150f2`。GitHub CI：Linux [51090599728](https://github.com/GodGavin/myos/actions/runs/51090599728)、Windows [51091280520](https://github.com/GodGavin/myos/actions/runs/51091280520) 均通过（29 个镜像）。
+
+未验证：`%+v`/`%#v` 字段名输出、嵌套结构体/指针/slice/map 的 reflect 格式化、`reflect.Type.Name/PkgPath`、方法集反射。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
