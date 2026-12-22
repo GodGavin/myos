@@ -85,6 +85,7 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"type:fmt.Stringer":          {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*fmt.Stringer)(nil)).Elem())},
 		"type:[]interface {}":        {ABI: 0, Addr: hostTypePtr(reflect.TypeOf([]any{}))},
 		"runtime.zerobase":           {ABI: 0, Addr: uintptr(unsafe.Pointer(&hostZerobase))},
+		"runtime.zeroVal": {ABI: 0, Addr: uintptr(unsafe.Pointer(&hostZeroVal))},
 		"runtime.makeslice":          {ABI: 0, Addr: reflect.ValueOf(hostMakeslice).Pointer()},
 		"runtime.morestack_noctxt":   {ABI: 0, Addr: reflect.ValueOf(hostMorestack).Pointer()},
 		"runtime.gopanic":            {ABI: 0, Addr: rt("runtime.gopanic", "")},
@@ -181,6 +182,9 @@ func hostMemequal(a, b unsafe.Pointer, size uintptr) bool {
 
 // hostZerobase provides runtime.zerobase for zero-sized objects.
 var hostZerobase [8]byte
+
+// hostZeroVal provides runtime.zeroVal for interface zero values.
+var hostZeroVal [1024]byte
 
 // hostForceTypeAssert keeps runtime.typeAssert and runtime.panicdottypeI in
 // the host binary (module type assertions link against them).
@@ -1586,6 +1590,13 @@ func main() {
 			panic("mod61 host fmt/reflect struct formatting failed")
 		}
 		fmt.Println("module-reflect-fmt-ok")
+	} else if entryName == "myos/mod62.Run" {
+		r := callAdd(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 7)\n", r)
+		if r != 7 {
+			panic("mod62 reflect type name failed")
+		}
+		fmt.Println("module-reflect-typename-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
