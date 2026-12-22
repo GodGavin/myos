@@ -1,0 +1,41 @@
+# Local toolchains, caches, and QEMU artifacts
+research/go/
+research/go1.26.0.src.tar.gz
+research/go1.26.0.windows-amd64.zip
+research/gocache/
+research/gopath/
+research/qemu/
+research/shareg/
+research/tmp/
+research/latebind/
+research/meas/
+research/linux/
+research/verify/.cache/
+research/verify/.tmp/
+research/verify/tmp/
+research/verify/bin/
+
+# Go toolchain: keep only MyOS-specific additions; CI fetches upstream Go 1.26.0 source
+research/toolchain/go/*
+!research/toolchain/go/src/
+research/toolchain/go/src/*
+!research/toolchain/go/src/cmd/
+!research/toolchain/go/src/runtime/
+!research/toolchain/go/src/os/
+research/toolchain/go/src/cmd/*
+!research/toolchain/go/src/cmd/myosmeta/
+!research/toolchain/go/src/cmd/myosmetalinux/
+!research/toolchain/go/src/cmd/myosimage2/
+research/toolchain/go/src/runtime/*
+!research/toolchain/go/src/runtime/myos_register.go
+research/toolchain/go/src/os/*
+!research/toolchain/go/src/os/file_windows.go
+
+# Module object/archive artifacts; .myx images are kept
+research/proto/.cache/
+.cache/
+research/proto/tmp/
+research/proto/build/*.o
+research/proto/build/*.a
+research/proto/build/*.importcfg
+*.exe

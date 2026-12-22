@@ -1,0 +1,51 @@
+name: linux-native
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  linux-native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup bootstrap Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Prepare patched Go source
+        run: |
+          set -eux
+          cd /tmp
+          curl -fsSLO https://go.dev/dl/go1.26.0.src.tar.gz
+          tar -xzf go1.26.0.src.tar.gz
+          SRC="$GITHUB_WORKSPACE/research/toolchain/go/src"
+          cp -r "$SRC/cmd/myosmeta" /tmp/go/src/cmd/
+          cp -r "$SRC/cmd/myosmetalinux" /tmp/go/src/cmd/
+          cp -r "$SRC/cmd/myosimage2" /tmp/go/src/cmd/
+          cp "$SRC/runtime/myos_register.go" /tmp/go/src/runtime/
+          cp "$SRC/os/file_windows.go" /tmp/go/src/os/
+
+      - name: Build patched Go toolchain
+        run: |
+          cd /tmp/go/src
+          GOROOT_BOOTSTRAP="$(go env GOROOT)" ./make.bash
+
+      - name: Build Linux host loader
+        run: |
+          set -eux
+          ROOT="$GITHUB_WORKSPACE"
+          export GOROOT=/tmp/go
+          export GOTOOLCHAIN=local
+          export GO111MODULE=off
+          export GOPROXY=off
+          mkdir -p "$ROOT/research/verify/bin"
+          "$GOROOT/bin/go" build -o "$ROOT/research/verify/bin/myosmetalinux" cmd/myosmetalinux
+
+      - name: Run .myx tests natively
+        run: bash research/verify/run-linux-native.sh

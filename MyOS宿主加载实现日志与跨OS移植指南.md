@@ -1,0 +1,299 @@
+# MyOS 宿主加载实现日志与跨 OS 移植指南
+
+## 0. 文档目的
+
+本文件记录宿主加载/注册/类型/GC 绑定的实现过程、关键设计判断、失败路径、修复方法和验证结果。它不是需求文档，也不是最终验收报告；它是**实现记录和移植手册**。
+
+目标：
+
+1. 把“为什么这样做、代码在哪里、如何验证、踩过什么坑”完整留下；
+2. 让以后扩展到其他 OS 时，可以直接复用 OS 无关的 loader/类型/GC/ABI 逻辑，只实现薄 OS 后端；
+3. 让后续修改可以回放、对比、回归，不依赖口头记忆。
+
+当前相关文档：
+
+- 需求基线：[MyOS原始要求.md](<MyOS原始要求.md>)
+- 技术规格：[MyOS原生模块技术规格书.md](<MyOS原生模块技术规格书.md>)
+- 原型验证报告：[MyOS原生模块原型验证报告.md](<MyOS原生模块原型验证报告.md>)
+- 宿主加载与运行时复用专项方案：[MyOS宿主加载与运行时复用专项技术方案.md](<MyOS宿主加载与运行时复用专项技术方案.md>)
+
+---
+
+## 1. 当前实现地图
+
+### 1.1 OS 无关部分（应移植到所有 OS）
+
+| 文件/组件 | 作用 | 移植说明 |
+|---|---|---|
+| `research/toolchain/go/src/cmd/myosimage2/main.go` | 构建 `.myx`：sections、symbols、imports、relocs、target、pclntab、gofunc；保留 goobj symbol kind；收集 text+data 重定位 | 镜像格式和符号/重定位模型与 OS 无关；新 OS 复用 |
+| `research/toolchain/go/src/cmd/myosmeta/main.go` | 加载器主体：解析 `.myx`、hostExports、重定位、类型范围、GC 位图、全局数据修补、moduledata 注册、测试入口 | 目前是 Windows 宿主实现；核心逻辑应抽成共享 loader core |
+| `research/toolchain/go/src/cmd/myosmetalinux/main.go` | Linux 宿主实现：ELF 符号、mmap、相同 loader 逻辑 | 与 Windows 共享逻辑；OS 差异在宿主符号/映射/后端 |
+| `research/toolchain/go/src/runtime/myos_register.go` | `MyOSRegisterModule`：moduledata 注册 | OS 无关的 Runtime 补丁；新 OS 复用 |
+| `research/toolchain/go/src/os/file_windows.go` | Windows 普通文件 `FILE_FLAG_OVERLAPPED`，供模块透明异步 `os.File` | Windows 专属；Linux 对应 io_uring 集成 |
+| `research/verify/cmd/patchabi/main.go` | 生成 ABI 不匹配镜像，负向测试 | OS 无关 |
+| `research/verify/cmd/myosdump/main.go` | 查看 goobj 符号/重定位/类型 | OS 无关 |
+| `research/verify/cmd/mkinitramfs/main.go` | Linux QEMU initramfs | 测试辅助；新 OS 可复用/替换 |
+| `research/proto/modXX`、`research/proto/progXX` | 测试模块/宿主 prog | OS 无关的测试语料 |
+
+### 1.2 OS 专属部分（新 OS 需要实现的薄后端）
+
+| 能力 | Windows | Linux | 新 OS 需要实现 |
+|---|---|---|---|
+| 宿主可执行符号 | PE 符号表 | ELF 符号表 | 该 OS 的可执行格式符号表 |
+| 映射 | `CreateFileMapping`/`MapViewOfFile` + `MapViewOfFileEx` preferred base near host types（原型）；生产 `VirtualAlloc` | `mmap` + `MAP_FIXED_NOREPLACE` hint near host types | 该 OS 的匿名映射/保留；模块映射应位于宿主类型 ±2GB 内（TypeOff 约束），或实现 canonical 类型表 |
+| 保护 | `VirtualProtect`（生产） | `mprotect` | W^X/权限 |
+| 展开/异常 | `RtlAddFunctionTable`/SEH | ELF unwind/信号 | 该 OS 的栈展开/异常/信号 |
+| 安全 | CFG/CET/签名/allowlist | 签名/allowlist/ELF 安全 | 该 OS 的安全机制 |
+| 异步 I/O | IOCP/重叠 I/O | io_uring | 该 OS 的异步文件 I/O |
+| 宿主 Runtime/标准库 | Go Runtime/标准库 Windows 构建 | Go Runtime/标准库 Linux 构建 | Go Runtime/标准库该 OS 构建 |
+| 宿主导出表 | 名字+ABI → Windows 地址 | 名字+ABI → Linux 地址 | 名字+ABI → 该 OS 地址 |
+
+关键：**模块文件 `.myx` 不包含 PE/ELF，也不包含宿主地址。** 新 OS 只实现薄后端；模块文件、imports 名字+ABI、类型/GC/ABI 合同、loader 核心共享。
+
+---
+
+## 2. 实现日志（按时间/问题）
+
+### 2.1 初始加载器与导出表
+
+- 最初 `myosmeta` 用 PE 符号表解析宿主符号，`myosmetalinux` 用 ELF 符号表解析宿主符号；两者都解析 `.myx`、映射、重定位、注册 moduledata。
+- 宿主导出表从少量符号扩展到 36 项，覆盖类型、运行时函数、标准库函数。
+- ABI 负向测试：`patchabi` 把 mod8 的 `type:int` 导入 ABI 从 0 改为 1；加载器输出 `ABI mismatch for type:int: image 1 host 0`，exit 2。
+- 早期成功镜像：mod8、mod30、mod31、mod32、mod14、mod33、mod35、mod36、mod37、mod38、mod39、mod40、mod41、mod42、mod44、mod45、mod47。
+
+### 2.2 接口/itab（mod46）
+
+- 第一版：模块调用宿主 main 包函数 `hostMakeI` 返回接口，失败（`runtime.unreachableMethod` / 宿主路径崩溃）。
+- 第二版：模块 `global I`，宿主提供 `I`、`impl`、`MakeI`；宿主 `hostI` 全局保存接口值；`forceInterface` 调用 `hostI.M()` 保持 `impl.M` 可达；加载器把 `hostI` 的 itab/data 写入模块 `global`。
+- 结果：mod46 双端 `Run()=42`，`module-interface-itab-ok`；宿主导出表增加 `type:myos/mod46.I`。
+- 经验：
+  - 宿主 main 包函数直接暴露给模块，不是稳定 ABI；
+  - 需要稳定 ABI wrapper、类型元数据、itab 构造；
+  - 直接调用宿主 main 函数会在宿主 `fmt`/`internal/poll` 路径崩溃；
+  - 模块接口类型/实现仍由宿主提供，是过渡方案，不是最终 canonical 类型系统。
+
+### 2.3 模块全局数据 GC 根（mod51）——第一次实现与关键 bug
+
+目标：验证模块全局数据（如 `var ch chan int`）在 `setup` 返回后仍是 GC 根，GC 后仍能读取。
+
+实现：
+
+- 加载器设置 `md.data`/`md.edata` 为模块数据段；
+- 增加 `buildDataGCMask`，为 kind 7/9 的数据符号生成 `gcdatamask`；
+- `moduleGCMasks` 保持位图存活；
+- 宿主导出表增加 `runtime.GC`，`forceGC` 保持宿主符号可达；
+- mod51：`setup` 创建 channel、发送 42 后返回；`Run` 调 `runtime.GC()`，再 `<-ch`。
+
+结果：mod51 双端 `Run()=42`，`module-gc-root-ok`。
+
+**关键 bug 与修复：**
+
+- 第一次实现时，`myosimage2` 把 image symbol kind 写成 **1（text）/2（data）**，而 loader 的 `buildDataGCMask` 检查的是 **kind 7/9**（goobj 的 data/bss kind）。因此 GC 位图实际上没有标记任何字。
+- mod51 当时仍然通过，是因为 GC 没有立即复用/清零该 channel，测试“侥幸通过”，不能证明 GC 根生效。
+- 修复：`myosimage2` 的 `symInfo.kind` 改为保留 `objabi.SymKind(s.Type())`（真实 goobj kind），不再压成 1/2。
+- 修复后重新生成 mod51 镜像，重新验证；此时 GC 位图真正标记 `ch`。loader 还直接检查 `myos/mod51.ch` 对应 bit 已设置并输出 `gc-mask-ok`，避免再次出现“位图为空但测试碰巧通过”的假阳性。
+- 教训：**镜像符号的 kind 是 loader/GC 的语义输入，不能为了“text/data”方便而丢失。** 这是跨 OS 移植时必须保留的元数据。
+
+当前状态：mod51 双端通过；GC 位图是保守的（所有 kind 7/9 数据字都当指针），精确按类型数据 GC 位图仍需后续实现。
+
+### 2.4 模块类型描述符重定位与 mod45 类型断言
+
+问题：mod45 之前使用“宿主提供同名类型”的过渡方案；模块镜像里的本地类型描述符（`type:myos/mod45.T`、`type:*myos/mod45.T`、name data、GC bits）没有被完整重定位，因为 `myosimage2` 只收集 **section 0（text）** 的重定位，跳过了 data section 的重定位。结果：
+
+- 模块类型描述符中的 `Str`/`PtrToThis`/`Elem`/`Equal`/`GCData` 等指针/偏移未修补；
+- loader 只能把 `type:myos/mod45.T` 指向宿主同名类型，模块自身类型元数据不可用；
+- 类型名/reflect/GC/type identity 无法完成。
+
+修复链：
+
+1. `myosimage2` 收集所有 text+data 符号的重定位，`relInfo.section` 记录实际 section；loader 已支持 `r.section == 1` 时用 `dataBase` 作为 site。
+2. 数据重定位中出现：
+   - `R_ADDROFF`（type 5）：32 位偏移，基准是**包含该重定位的符号起始地址**；
+   - `R_WEAKADDROFF`（type 32773 = 0x8005）：带 weak 标志的 R_ADDROFF；
+   - `R_WEAKADDR`（0x8001）：带 weak 标志的 R_ADDR。
+   加载器需要：
+   - 归一化 weak 标志：`typ := r.typ & 0x7fff`；
+   - 对 `typ == 5` 找到包含 site 的符号，计算 `target + addend - baseSym`，写入 uint32；
+   - 对 `typ == 1` 写绝对地址。
+3. 类型导入的重定位要按 section 区分：
+   - section 0（text）的 `type:` 导入是类型加载指令，调用 `rewriteType` 改写为类型槽；
+   - section 1（data）的 `type:` 导入是类型描述符字段，直接写目标地址，不能当指令改写。
+4. 全局数据修补必须放在重定位之后：
+   - 之前 `global45`/`mod46` 的修补在重定位循环之前；data relocs 加入后，重定位循环会覆盖 `global` 的类型/数据指针；
+   - 修复：把全局数据修补移到重定位循环之后、`MyOSRegisterModule` 之前。
+5. 类型描述符的 nameOff/typeOff 需要 `md.types`/`md.etypes`：
+   - 运行时 `resolveNameOff` 要求 type descriptor 基址在某个 moduledata 的 `types..etypes` 范围内；
+   - 之前 `md.types`/`etypes` 为 0，mod45 类型断言在 `TypeAssertionError`/nameOff 路径报 `runtime: nameOff ... base ... not in ranges`；
+   - 修复：扫描 image 中 kind==3 的类型描述符符号，取 min/max，设置 `md.types`/`md.etypes`。
+6. 类型描述符的 `Equal` 字段引用 `runtime.memequal64·f`/`runtime.interequal·f`；镜像 import 名是 `runtime.memequal64`/`runtime.interequal`（不带 `·f`），loader 需要把这两个名字映射到宿主的 `·f` funcval 地址；同时保留 `·f` 名字的导出。宿主导出表增加 4 项：`runtime.memequal64`、`runtime.interequal`、`runtime.memequal64·f`、`runtime.interequal·f`。
+7. 使用模块自身类型描述符：
+   - 加载器在映射后，如果 image 中存在本地 `type:myos/mod45.T`（section 1），把 `exports["type:myos/mod45.T"]` 覆盖为该模块类型描述符地址；
+   - `global45` 的类型指针使用模块类型地址（模块类型存在时），否则回退宿主同名类型；
+   - `Run` 的 `type:myos/mod45.T` 类型加载通过 `rewriteType` 使用被覆盖的导出地址，即模块类型；
+   - 模块类型描述符的数据重定位已应用、`md.types`/`etypes` 已设置、`Equal`/GC/name 数据可用；类型断言 `global.(T).X` 使用模块类型，返回 42。
+
+**双实现漂移的教训：** 首次只给 Windows loader 加了 weak reloc 归一化（`typ := r.typ & 0x7fff`），Linux loader 没有同步；Linux 运行新 mod51 镜像时报 `panic: unsupported reloc type 32773`（R_WEAKADDROFF）。补齐 Linux loader 后通过。两个 loader 的 reloc 循环必须同步；更好的做法是尽快抽取共享 loader core，避免 Windows/Linux 两份实现继续漂移。这正是本文件要求“记录完整细节、按可移植方式设计”的原因。
+
+结果：
+
+- Windows：`Run()=42`，`module-type-assert-ok`，`meta-image-ok`；
+- Linux：`Run()=42`，`module-type-assert-ok`，`meta-image-linux-ok`，QEMU exit 0；
+- 同一 `mod45-meta.myx` SHA256=`3190864b6d26bfaadb888907bfc27d53160cb588c52225faed6e9073daaf1f0e`；
+- 镜像：`symbols=13 imports=5 relocs=22 entry=1 text=93 data=264`；
+- 当前导出表：43 项。
+
+这是当前最重要的一步：**模块自身的类型描述符已经被重定位、登记到 `md.types` 范围，并用于类型断言，不再只是宿主同名类型的占位。** 但还不是完整的 canonical 类型系统：
+
+- mod45 只是 struct 类型断言；类型名/reflect/GC/stack map/typelinks/跨代身份/卸载仍未验证；
+- mod46 接口/itab 仍使用宿主提供接口/实现/itab；
+- 数据 GC 位图仍是保守 kind 7/9；
+- `md.typelinks`/`itablinks` 尚未注册；
+- 模块映射已选择宿主类型 ±2GB 内地址（Windows `MapViewOfFileEx`/Linux `mmap` `MAP_FIXED_NOREPLACE`），TypeOff 距离约束已缓解；镜像构建器已为 `type:.namedata` 生成 `abi.Name` 头；但 type name/`Str`/Name/TypeAssertionError/类型数据布局仍未完整，canonical type registry/linker transform 仍未解决；
+- 模块类型 GC 根、类型/itab/GC 根卸载未完成。
+
+### 2.5 失败路径记录（宿主函数/reflect/接口类型断言）
+
+- 直接调用宿主 main 包函数（返回接口/指针/接收 interface 参数）会在宿主 `fmt`/`internal/poll` 路径崩溃。
+- 模块导入 `reflect` 后，镜像包含 `reflect.flag.kind` 等 reflect 内部符号，当前宿主导出表无法解析。
+- 接口类型断言 `any→I` 调用 `runtime.typeAssert`/`panicnildottype` 后模块崩溃。
+- 结论：**不能把任意宿主 main 包函数/类型/接口值直接暴露给模块；需要稳定 ABI wrapper + canonical 类型/GC/ABI 合同。** 这与“模块类型描述符/GC 根”是同一层工作，不是模块格式问题。
+
+### 2.6 模块接口类型 itab 实验（失败，但得到关键设计约束）
+
+目标：mod46 不再使用宿主同名接口类型/宿主 itab，而是使用模块镜像内的 `type:myos/mod46.I`，用宿主实现类型 `mod46.impl` 调用 `runtime.getitab(moduleInterface, hostImplType, true)` 构造 itab，再把模块 `global` 的 itab 指向该 itab。
+
+实现尝试：
+
+- 覆盖 `exports["type:myos/mod46.I"]` 为模块接口类型描述符地址；
+- 在 `MyOSRegisterModule` 之后调用 `runtime.getitab`（linkname 到 `runtime.getitab`），把模块接口类型和宿主 `mod46.impl` 类型传入；
+- 将返回的 itab 写入模块 `global`，data 指针使用宿主 `hostI` 的 data 字。
+
+第一次失败：
+
+```text
+runtime: typeOff 0x138 base 0x29e7cff00b8 not in ranges:
+	types 0x7ff610366000 etypes 0x7ff6103b3841
+```
+
+原因：`getitab` 在 `MyOSRegisterModule`/`md.types` 设置之前调用，运行时无法解析模块接口类型描述符的 `TypeOff`。修复顺序：把 mod45/mod46 的全局数据修补移到 `MyOSRegisterModule` 之后。
+
+第二次失败：
+
+```text
+panic: mod46: getitab for module interface failed
+```
+
+根因：`runtime.itabInit` 的方法匹配条件是：
+
+```go
+if rtyp.typeOff(t.Mtyp) == itype && tname.Name() == iname {
+```
+
+即**方法类型指针必须相等**。模块接口的方法类型是模块本地 `func() int` 类型描述符；宿主 `impl.M` 的方法类型是宿主 `func() int` 类型描述符。两者结构相同，但不是同一个 `abi.Type` 指针；`getitab` 返回 nil。
+
+这不是模块接口描述符没重定位，而是 **canonical 类型身份/类型元数据布局**问题。后续做了两件事：
+
+1. **模块映射接近宿主类型**：Windows 用 `MapViewOfFileEx` 选择宿主类型 ±2GB 内的 preferred base；Linux 用 `mmap` + `MAP_FIXED_NOREPLACE` 在宿主类型 ±2GB 内选择固定地址。模块映射现在在宿主类型附近（Windows 输出 `entry=0x7ff6...`）。
+2. **方法类型 canonical 化**：宿主导出 `type:func() int`；加载器把模块本地 `type:func() int` 映射到宿主 canonical 类型；模块接口方法 `Typ` 的 R_ADDROFF 目标改为宿主 `func() int`。
+   调试输出确认：模块接口方法类型指针 `typ=0x7ff6b58826c0` 已等于宿主 `funcType=0x7ff6b58826c0`。
+
+但出现第三次失败：
+
+```text
+unexpected fault address 0x4d0102
+internal/abi.Name.ReadVarint(...)
+internal/abi.Name.Name(...)
+```
+
+根因：`type:.namedata.M.` 是 **3 字节原始字符串**，不是 Go 链接器生成的 `abi.Name` 结构。`getitab`/`nameOff` 需要的是 `abi.Name` 结构（含 `Bytes` 指针），而镜像构建器只从 object 收集数据/重定位，没有执行 Go 链接器的类型/name data 变换。模块接口类型的方法名数据不完整，`getitab` 仍失败。
+
+随后在 `myosimage2` 实现 `type:.namedata` 符号的 8 字节 `abi.Name` 头 + `Bytes` 指针重定位：name data 符号数据前插入 8 字节 header，加一个 `R_ADDR` 重定位把 `Bytes` 指向原字符串数据（symbol+8），并调整 symbol size/重定位偏移。mod46 镜像变为 `5fdd73960452528f59c08fc4c257db0a08b9a971b5b434d589c4501d6970cbb1`（symbols=20 imports=5 relocs=34 text=115 data=456）。
+
+修复后方法名 `M` 可以解析、方法类型已 canonical；但 `getitab` 仍返回 `missingMethod=*mod46.I`，`TypeAssertionError` 的接口类型名解析触发 slice bounds（`runtime.rtype.string`）。说明模块接口类型的 type name/`Str`/Name/类型数据布局/TypeAssertionError 仍未完整链接器化。当前 mod46 仍回退到宿主接口类型 + 宿主 itab；模块接口类型描述符 data relocs/`md.types` 已保留，但未用于 itab。
+
+教训（更新）：
+
+1. **类型描述符可重定位 ≠ 类型身份可比较。** 类型指针相等是接口 itab、类型断言、map key、类型 switch 的基础；模块本地类型必须和宿主 canonical 类型统一身份，不能只保证结构相同。本轮已把方法类型 canonical 到宿主 `func() int`，但 name data 还需要链接器布局。
+2. **2GB TypeOff 约束是跨 OS 的 Go 运行时约束。** 已通过模块映射接近宿主类型 ±2GB 缓解；但新 OS 移植不能只实现映射；必须规划模块映射与宿主类型范围的地址关系，或设计 canonical 类型描述符/类型表。
+3. **接口/itab 是类型系统的试金石。** 仅能调用方法（宿主 itab）不够；模块接口类型 × 宿主实现、模块实现 × 宿主接口、模块接口 × 模块实现都需要 canonical 方法类型、完整 name data 和 itab 构造。
+4. **object 的 type data 不是链接器最终布局。** Go 链接器会把 `type:.namedata...` 字符串/类型数据变换成 `abi.Name` 结构、类型偏移表等；镜像构建器已为 `type:.namedata` 生成 8 字节 `abi.Name` 头 + `Bytes` 指针，但 type name/`Str`/Name/TypeAssertionError/类型数据布局仍需完整链接器变换；或使用 linked final type metadata。
+5. **实验失败也要保留最小复现和日志。** 本节的失败输出、调试结果和根因是后续 canonical 类型注册表/镜像构建器设计的直接输入。
+
+---
+
+## 3. 关键设计判断（给未来 OS 移植）
+
+1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
+2. **模块符号 kind 必须保留。** 不能把 text/data 简化为 1/2；GC/类型/loader 需要真实 goobj kind（如 kind 7/9 表示 data/bss）。这是跨 OS 共享的元数据。
+3. **类型描述符是 data，不是 text。** 必须收集 data relocs；否则类型描述符的 name/type/Equal/GCData 指针不完整，模块类型无法成为 canonical 类型。**但 object 的 type data 不是链接器最终布局**：`type:.namedata...` 的原始字符串/类型数据还需要链接器变换成 `abi.Name` 结构/类型偏移表；镜像构建器必须生成该布局，或使用 linked final type metadata。
+4. **重定位类型要按语义处理。**
+   - `R_ADDR`（1）：绝对地址；
+   - `R_ADDROFF`（5）：包含符号起始地址的相对偏移；
+   - `R_WEAKADDR`/`R_WEAKADDROFF`：带 weak 标志，先归一化 `&0x7fff`；
+   - `R_USEIFACE`/`R_USEIFACEMETHOD`/`R_USEFIELD`/`R_USETYPE` 等标记：跳过或按未来 ABI 处理；
+   - text 的类型加载（type 14）需要改写为类型槽；data 的类型引用直接写地址。
+5. **全局数据修补必须在重定位之后。** 否则会被 data relocs 覆盖；这是一个很容易复现、很容易漏掉的顺序问题。
+6. **moduledata 的 `types..etypes` 是类型 nameOff/typeOff 的边界。** 模块类型描述符必须登记到某个 moduledata 的 types 范围，否则 `resolveNameOff` 会报 base out of range。
+7. **模块类型描述符可以成为 canonical 类型，但要处理 TypeOff 距离和 name data 布局。** Go 的 `TypeOff` 是 32 位；已通过把模块映射到宿主类型 ±2GB 内缓解；但 object 的 name data 不是链接器最终的 `abi.Name` 结构，`getitab`/`nameOff`/reflect 会失败。完整方案需要 canonical type registry/ModuleID/TypeID/宿主类型别名，以及镜像构建器的类型/name data 链接器变换。
+8. **GC 位图不能靠“测试碰巧通过”。** 必须验证位图真实标记；本次 mod51 的第一次实现因 image kind 被压成 1/2 导致位图为空，测试仍通过，属于假阳性。要增加“位图非空/被标记”检查或更强的 GC 压力测试。
+9. **接口/itab/reflect 不能绕过类型系统。** 宿主提供同名类型/宿主 itab 只能作为原型过渡；最终必须由 canonical 类型注册表构造 itab、类型断言、reflect 和 GC 元数据。
+10. **失败要记录根因。** 例如 host main 函数直接调用崩溃、reflect 内部符号未解析、接口类型断言调用 runtime.typeAssert 崩溃，都是未来 OS 移植会复现的路径；应保留最小复现和失败日志。
+
+---
+
+## 4. 当前验证矩阵（与本日志相关）
+
+| 镜像 | 机制 | Windows | Linux | SHA256 |
+|---|---|---|---|---|
+| mod45 | 模块自身类型描述符 + 类型断言 | `Run()=42`，`module-type-assert-ok` | 同左，QEMU exit 0 | `3190864b6d26bfaadb888907bfc27d53160cb588c52225faed6e9073daaf1f0e` |
+| mod46 | 宿主接口/itab 注入 | `Run()=42`，`module-interface-itab-ok` | 同左，QEMU exit 0 | `5fdd73960452528f59c08fc4c257db0a08b9a971b5b434d589c4501d6970cbb1` |
+| mod51 | 模块全局数据 GC 根（保守位图） | `Run()=42`，`module-gc-root-ok` | 同左，QEMU exit 0 | `6c35de6c0943796b31ea747977756215fdce11519760892af9ce114259a48013` |
+
+当前宿主导出表：43 项，ABI=0。ABI 负向测试仍拒绝 ABI=1。
+
+---
+
+## 5. 新 OS 移植清单
+
+实现新 OS 时，复用：
+
+- `.myx` 格式、image builder、symbols/imports/relocs 模型、goobj kind；
+- loader 核心：解析、校验、重定位（含 data relocs/R_ADDROFF/weak）、类型范围、GC 位图、moduledata 注册、生命周期；
+- 模块类型/GC/ABI 合同、宿主导出表名字+ABI；
+- 测试语料和 ABI 负向测试。
+
+需要新实现（薄后端）：
+
+1. **HostSymbols**：解析该 OS 可执行格式的宿主符号表，返回名字→地址；构建 hostExports（名字+ABI→地址/wrapper）。
+2. **Memory/Protect**：映射 `.myx` 的 text/data，选择宿主类型 ±2GB 内的地址（或实现 canonical 类型表），设置 RX/RW/R；生产 W^X。
+3. **Unwind/Security**：该 OS 的栈展开/异常/信号/CFI/CET/签名机制。
+4. **AsyncIO**：该 OS 的异步文件 I/O（IOCP/io_uring/其他），并让宿主标准库透明接入。
+5. **HostRuntime/Stdlib**：按该 OS 构建 Go Runtime/标准库；保持模块 ABI 合同。
+6. **Host Export ABI wrapper**：为模块可见的宿主服务提供稳定 ABI wrapper；不暴露裸宿主 main 函数/私有类型。
+7. **Type/GC 元数据**：该 OS 的宿主类型系统/GC/reflect 与模块 canonical 类型的对接；当前原型仍需继续完成。
+8. **生命周期/热更新/物理卸载**：该 OS 的线程/信号/GC 根/类型/itab/卸载支持。
+
+验收顺序建议：
+
+1. 同一 `.myx` 双端加载：mod8、mod14、mod33、mod35、mod36、mod37、mod38、mod39、mod40、mod41、mod42、mod44、mod45、mod46、mod47、mod51；
+2. ABI 负向测试；
+3. 类型断言/接口 itab/GC 根/reflect；
+4. 标准库/异步 I/O；
+5. 热更新/回滚/排空/退役/物理卸载；
+6. 性能 G7、完整语料、G8/G9。
+
+---
+
+## 6. 未完成/下一步
+
+- 模块接口/itab 的 canonical 化（mod46 仍宿主提供接口/itab）；
+- canonical 类型注册表：ModuleID/TypeID、类型名/包路径、方法集、itab、GC/stack 元数据、typelinks；
+- 模块类型 GC 根、类型/itab/GC 根卸载、跨代类型身份；
+- 精确数据 GC 位图（替代保守 kind 7/9 位图）；
+- 宿主导出稳定 ABI wrapper，修复 host main 函数/reflect/接口类型断言路径；
+- 完整标准库导出表/ABI 版本/签名/allowlist；
+- Linux 透明 io_uring `os.File`；Windows IOCP 回归；
+- 热更新/回滚/排空/退役/物理卸载；
+- G7 性能、完整纯 Go 语料、G8/G9。
+
+本日志随实现更新；每次修改应记录：改动文件/函数、问题现象、根因、修复、验证命令/输出、SHA256、是否 OS 无关/可移植。

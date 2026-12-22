@@ -1,0 +1,106 @@
+package runtime
+
+import "unsafe"
+
+// MyOSRegisterModule is a prototype fork hook. It links a module's
+// moduledata into the runtime chain and publishes its metadata.
+// The production version must run under the appropriate world stop and
+// validate the module before publication.
+func MyOSRegisterModule(p unsafe.Pointer) {
+	md := (*moduledata)(p)
+	md.next = nil
+	lastmoduledatap.next = md
+	lastmoduledatap = md
+	modulesinit()
+	if len(md.pluginpath) >= 12 && md.pluginpath[:12] == "myos/module/" {
+		myosTypelinksInitModule(md)
+	} else {
+		typelinksinit()
+	}
+	pluginftabverify(md)
+	moduledataverify1(md)
+	lock(&itabLock)
+	for _, i := range md.itablinks {
+		itabAdd(i)
+	}
+	unlock(&itabLock)
+}
+
+// MyOSRunInitTask is a prototype fork hook for running a module init task.
+func MyOSRunInitTask(p unsafe.Pointer) {
+	doInit([]*initTask{(*initTask)(p)})
+}
+
+func myosTypePkgPath(t *_type) string {
+	ut := t.Uncommon()
+	if ut == nil {
+		return ""
+	}
+	return resolveNameOff(unsafe.Pointer(t), ut.PkgPath).Name()
+}
+
+func myosIsModulePrivate(t *_type) bool {
+	p := myosTypePkgPath(t)
+	return len(p) >= 5 && p[:5] == "myos/"
+}
+
+// myosTypelinksInitModule is a prototype of module-private type identity.
+// Host types are de-duplicated; types in the myos/ namespace are kept
+// distinct per module. The production design uses explicit ModuleID/TypeID.
+func myosTypelinksInitModule(md *moduledata) {
+	typehash := make(map[uint32][]*_type)
+	modules := activeModules()
+	for _, prev := range modules {
+		if prev == md {
+			break
+		}
+		for _, tl := range prev.typelinks {
+			var t *_type
+			if prev.typemap == nil {
+				t = (*_type)(unsafe.Pointer(prev.types + uintptr(tl)))
+			} else {
+				t = prev.typemap[typeOff(tl)]
+			}
+			if t == nil || myosIsModulePrivate(t) {
+				continue
+			}
+			found := false
+			for _, tcur := range typehash[t.Hash] {
+				if tcur == t {
+					found = true
+					break
+				}
+			}
+			if !found {
+				typehash[t.Hash] = append(typehash[t.Hash], t)
+			}
+		}
+	}
+	if md.typemap == nil {
+		tm := make(map[typeOff]*_type, len(md.typelinks))
+		pinnedTypemaps = append(pinnedTypemaps, tm)
+		md.typemap = tm
+	}
+	for _, tl := range md.typelinks {
+		t := (*_type)(unsafe.Pointer(md.types + uintptr(tl)))
+		if !myosIsModulePrivate(t) {
+			for _, candidate := range typehash[t.Hash] {
+				seen := map[_typePair]struct{}{}
+				if typesEqual(t, candidate, seen) {
+					t = candidate
+					break
+				}
+			}
+		}
+		md.typemap[typeOff(tl)] = t
+	}
+}
+
+// MyOSLookupTypeMap exposes the module typemap for prototype verification.
+func MyOSLookupTypeMap(p unsafe.Pointer, off int32) unsafe.Pointer {
+	md := (*moduledata)(p)
+	if md.typemap == nil {
+		return nil
+	}
+	return unsafe.Pointer(md.typemap[typeOff(off)])
+}

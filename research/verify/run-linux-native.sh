@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+LOADER="${LOADER:-$ROOT/research/verify/bin/myosmetalinux}"
+
+images=(
+  mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40
+  mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52
+)
+
+for m in "${images[@]}"; do
+  img="$ROOT/research/proto/build/${m}-meta.myx"
+  if [ ! -f "$img" ]; then
+    echo "missing image: $img" >&2
+    exit 1
+  fi
+  echo "=== $m"
+  out="$(MYOS_TEST=1 MYOS_IMAGE="$img" "$LOADER" 2>&1)"
+  echo "$out" | tail -5
+  if ! echo "$out" | grep -q 'meta-image-linux-ok'; then
+    echo "FAIL $m" >&2
+    exit 1
+  fi
+done
+
+echo "all linux-native tests passed"

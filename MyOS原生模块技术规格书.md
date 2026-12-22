@@ -1,0 +1,528 @@
+# MyOS 原生模块技术规格书
+
+**版本：v1.1（按用户澄清修正）**
+**目标平台：Linux/amd64、Windows/amd64；Go 1.26.0 fork**
+**需求基线：[MyOS原始要求.md](<MyOS原始要求.md>)（冻结）**
+
+> 用户已明确：**用户写了 OS 专用代码，就表示他只想在该 OS 上运行。** 因此不再存在“单份业务机器码必须同时承载 Linux/Windows 编译期 OS 语义”的冲突。跨 OS 保证适用于 **Portable 模块**；包含 OS 专用源码的业务按 **OS-targeted 模块** 构建，只在目标 OS 运行。一个模块只有一个原生镜像，不再有“共享区域 + OS 特化区域”。
+
+---
+
+## 0. 两类模块
+
+| 类别 | 源内容 | 编译目标 | 运行范围 | 机器码 |
+|---|---|---|---|---|
+| **Portable 模块** | OS 无关的纯 Go 代码；不使用 OS 构建标签、`runtime.GOOS` 编译期分支、`syscall`/`unsafe` OS 布局 | `GOOS=myos GOARCH=amd64` 规范目标，编译一次 | 支持该架构的所有宿主（Linux/Windows） | 一份原生机器码 |
+| **OS-targeted 模块** | 含 OS 专用纯 Go 代码：构建标签、`runtime.GOOS`、`syscall`、`golang.org/x/sys`、`unsafe` OS 布局等 | `GOOS=linux|windows GOARCH=amd64`，编译一次 | 只在对应 OS 宿主 | 一份该 OS 的原生机器码 |
+
+两类模块共用：容器格式、宿主进程、唯一 Go Runtime、模块注册、类型身份、热更新、异步 I/O。区别只在清单中的目标、ABI 和标准库合同。
+
+**关键规则：**
+
+1. Portable 模块只能包含 OS 无关代码。构建器发现 OS 专用源码时直接报错，并提示改用 OS-targeted 目标；不会把 OS 专用源码偷偷放进 Portable 模块。
+2. OS-targeted 模块按用户指定的 OS 编译，只在该 OS 加载；不要求跨 OS。
+3. 一个模块文件只含一个原生镜像；Portable 模块不按 OS 复制，OS-targeted 模块也不需要携带其他 OS 的镜像。
+4. 业务方仍只执行一次构建、得到一个模块文件。OS-targeted 模块的一次构建目标是该 OS；Portable 模块的一次构建产出一个跨 OS 镜像。
+
+---
+
+## 1. 构建
+
+### 1.1 命令
+
+```text
+myos build -target=portable      -o business.myx ./...
+myos build -target=linux/amd64   -o business-linux.myx ./...
+myos build -target=windows/amd64 -o business-windows.exe.myx ./...
+myos verify business.myx
+myos inspect --sections --symbols --relocs business.myx
+```
+
+### 1.2 目标与 ABI
+
+Portable 目标：
+
+```text
+GOOS=myos GOARCH=amd64 GOAMD64=v1 CGO_ENABLED=0
+-myos-abi=canonical
+```
+
+OS-targeted 目标：
+
+```text
+GOOS=linux|windows GOARCH=amd64 GOAMD64=v1 CGO_ENABLED=0
+-myos-abi=native
+```
+
+- 同一 Go fork、同一编译器构建 ID、同一 GOEXPERIMENT/GOAMD64；否则模块拒绝加载。
+- Portable 模块编译一次，生成一份原生镜像。
+- OS-targeted 模块按目标 OS 编译一次，生成一份该 OS 原生镜像。
+- 业务包中的 cgo 和手写汇编拒绝进入纯 Go 模块；宿主标准库可以使用汇编。
+
+### 1.3 宿主与 SDK
+
+- 每个 OS 构建自己的 host、Runtime、标准库、HostLoader、平台后端。
+- SDK 包含：
+  - Portable 模块可用的便携标准库 ABI 清单；
+  - 每个 OS 的原生标准库导出数据和 ABI 摘要；
+  - 宿主 Runtime/标准库导出表、thunk 清单；
+  - 模块格式 schema、目标规则、构建 ID/签名规则。
+- 宿主构建不需要业务模块；业务构建不需要已构建宿主。
+
+### 1.4 构建独立性
+
+- 宿主构建只读工具链、SDK、宿主源码和平台代码。
+- 业务构建只读工具链、SDK、业务源码、第三方依赖和嵌入资源。
+- 宿主不读业务源码、不调用 Go 编译器；业务构建不读宿主二进制。
+
+---
+
+## 2. 模块文件格式
+
+### 2.1 容器头（80 字节）
+
+| 偏移 | 大小 | 字段 |
+|---:|---:|---|
+| 0 | 4 | Magic `"MYX1"` |
+| 4 | 2 | Major=1 |
+| 6 | 2 | Minor=0 |
+| 8 | 4 | HeaderSize=80 |
+| 12 | 4 | Flags（bit0=签名） |
+| 16 | 8 | FileSize |
+| 24 | 8 | ManifestOff |
+| 32 | 8 | ManifestSize |
+| 40 | 8 | ImageOff |
+| 48 | 8 | ImageSize |
+| 56 | 8 | SignatureOff |
+| 64 | 8 | SignatureSize |
+| 72 | 8 | Reserved |
+
+所有整数小端；所有区间必须满足 `off <= size && len <= size-off`；文件内 8 字节对齐。
+
+### 2.2 清单 TLV
+
+记录：`tag u16, flags u16, length u32, payload`。字符串：`u32 length || UTF-8`。标签：
+
+| Tag | 名称 | 负载 |
+|---:|---|---|
+| 1 | ModuleName | str |
+| 2 | ModuleVersion | str |
+| 3 | BuildID | 32 字节 SHA-256 |
+| 4 | ModuleClass | u32：0=portable，1=os-targeted |
+| 5 | Target | `str os`（portable 时为空）、`str arch`、`str goamd64` |
+| 6 | Toolchain | goVersion、forkCommit、compilerBuildID、goexperiment、goamd64 |
+| 7 | ABI | containerMajor、hostABIVersion、runtimeMetadataVersion、portableStdlibDigest[32] |
+| 8 | Entry | str 入口符号名 |
+| 9 | Capabilities | 重复 str |
+| 10 | Services | 重复：str name、str symbol |
+| 11 | SignatureInfo | alg u16、keyID str |
+| 12 | BuildInfo | buildFlags str、target str |
+
+清单按 tag 升序排列，重复记录按负载排序，保证可复现。
+
+### 2.3 签名
+
+```text
+alg u16, flags u16, keyIDLen u16, sigLen u32, keyID[...], sig[...]
+```
+
+签名原文：`"MYSIG1\0" || SHA256(header(签名偏移/长度置零) || manifest || image)`。生产默认要求签名。
+
+### 2.4 统一镜像头（144 字节）
+
+与旧格式相同，但**没有区域表**：
+
+```text
+0  Magic "MYI1"
+4  Version=1
+8  HeaderSize=144
+12 Flags
+16 SectionCount
+24 SectionTableOff
+32 SectionTableSize
+40 SymbolTableOff
+48 SymbolTableSize
+56 ImportTableOff
+64 ImportTableSize
+72 ExportTableOff
+80 ExportTableSize
+88 RelocTableOff
+96 RelocTableSize
+104 MetadataOff
+112 MetadataSize
+120 Reserved...
+```
+
+### 2.5 段表项（48 字节）
+
+```text
+name[16], type u32, flags u32, fileOff u64, fileSize u64, memSize u64, align u32, reserved u32
+```
+
+段类型：TEXT、RODATA、DATA、BSS、PCLNTAB、TYPELINK、ITABLINK、GCFUNC、GCBSS、INITARRAY、UNWIND、SYMTAB、IMPORT、EXPORT、RELOC、METADATA、STRTAB。权限 flags：R/W/X。
+
+### 2.6 符号、导入、导出、重定位
+
+**符号表项（40 字节）：** `nameOff u32, nameLen u32, section u32, kind u32, value u64, size u64, abi u32, flags u32`。
+
+**导入表项（64 字节）：** `nameOff, nameLen, pkgOff, pkgLen, kind, abi, flags, signatureHash[32], reserved`。kind：规范 Runtime、便携 stdlib、原生 stdlib、宿主共享符号、宿主服务。
+
+**导出表项（56 字节）：** `nameOff, nameLen, symbolIndex, kind, abi, signatureHash[32], flags`。
+
+**重定位表项（48 字节）：** `section u32, type u32, flags u32, symbolIndex u32, importIndex u32, reserved u32, offset u64, addend i64`。
+
+v1 重定位类型：
+
+| 值 | 名称 | 说明 |
+|---:|---|---|
+| 1 | `R_MYOS_64` | 64 位绝对地址 |
+| 2 | `R_MYOS_PC32` | PC 相对 32 位 |
+| 3 | `R_MYOS_PLT32` | 外部调用，经 PLT/跳板解析 |
+| 4 | `R_MYOS_GOTPCREL` | GOT 槽 PC 相对 |
+| 5 | `R_MYOS_IMPORT` | 宿主/共享符号地址 |
+| 6 | `R_MYOS_UNWIND_RVA` | Windows 展开 RVA |
+| 7 | `R_MYOS_ADDR32` | 32 位绝对地址（范围已验证） |
+
+**必须使用跳板的情况：** 模块代码与宿主二进制可能相隔超过 ±2GB，32 位 PC 相对调用不能直接到达。链接器对宿主/跨模块调用生成 `R_MYOS_PLT32`；HostLoader 在模块映射内分配跳板：
+
+```text
+ff 25 00 00 00 00 <target u64>   // jmp [rip+0]，不破坏参数寄存器
+```
+
+调用点写入到跳板的 32 位相对位移。跳板必须在调用点 ±2GB 内。原型已验证：没有跳板时外部调用溢出并崩溃；加入跳板后宿主调用成功。
+
+### 2.7 元数据
+
+一个模块只有一个原生部分（PartCount=1）。元数据描述：
+
+```go
+type ImageMetadata struct {
+    Version         uint32
+    BuildID         [32]byte
+    PartCount       uint32 // 1
+    EntrySymbol     uint32
+    Part            ImagePart
+    TypelinksOff    uint64
+    ItablinksOff    uint64
+    InitTasksOff    uint64
+    TypeDescsOff    uint64
+}
+type ImagePart struct {
+    TextSection, RodataSection, DataSection, BSSSection uint32
+    TextSize, RodataSize, DataSize, BSSSize             uint64
+    PCLNTABSection, TypelinkSection, ItablinkSection    uint32
+    InitSection, GCDataSection, GCBSSSection            uint32
+    UnwindSection, TypeDescSection                      uint32
+}
+```
+
+HostLoader 根据 section 索引构造 `runtime.ModuleDesc`；Runtime 不解析模块文件。
+
+### 2.8 校验和限制
+
+加载前检查长度/偏移/重叠/溢出、签名、类/目标、工具链、ABI、标准库摘要、符号/重定位、段权限、构建 ID 重复、能力。限制：文件大小、镜像大小、段数、符号数、重定位数、导入数。错误码：`MYX_E_FORMAT/SIGNATURE/ABI/STDLIB/TARGET/IMPORT/RELOC/SYMBOL/DUPLICATE/LIMIT/RUNTIME/BUSY`。
+
+---
+
+## 3. Portable 模块规范 ABI
+
+### 3.1 寄存器与 G
+
+- 使用 Go amd64 ABIInternal；`g` 在 R14，栈保护在 `g.stackguard0`（当前编译器生成 `CMPQ SP, 0x10(R14)`）。
+- 宿主 Runtime 在所有 M 上维护 R14；Portable 代码不得直接使用宿主 FS/GS TLS。
+- Portable 代码不直接调用 ABI0 Runtime 符号；通过规范 thunk。
+- 不绑定 M、不调用 `LockOSThread`；模块 goroutine 由宿主调度。
+
+### 3.2 规范 Runtime 服务
+
+由 Go fork 的编译器/链接器生成 `sdk/runtime/abi-v1.json`，覆盖：分配/写屏障、栈增长、goroutine 创建/停放/就绪、panic/defer/recover、接口转换/断言、map/channel、GC 辅助、类型查询、模块注册。
+
+宿主为每个规范服务生成 thunk：
+
+- thunk 使用规范 ABI；
+- 需要特殊寄存器/栈语义的服务用汇编 thunk；
+- thunk 有正确的栈图/PC 元数据；
+- thunk 地址写入宿主导出表；
+- HostLoader 把 Portable 模块的规范导入解析到 thunk。
+
+### 3.3 类型、栈、GC、异常
+
+- Portable 模块生成规范 Go 类型描述、pclntab、函数表、栈图、GC 根；宿主 Runtime 注册。
+- Portable 模块类型必须是可移植值类型或宿主不透明类型（通过指针/接口使用）。
+- Portable 模块函数必须被 `findfunc`、栈扫描、GC、异步抢占识别。
+- Portable 模块生成规范展开记录；Windows 加载器转换/注册 SEH 函数表，Linux 使用 pclntab/信号路径。
+- `runtime.morestack_noctxt` 等 Runtime 符号由 HostLoader 解析到宿主 Runtime/thunk；原型已验证可通过 linkname 取得宿主地址，生产版使用生成的宿主 ABI 表，不依赖业务侧 linkname。
+
+### 3.4 标准库实现选择（不是原始要求）
+
+`MyOS原始要求.md` 只规定：标准库允许按 OS 分别构建；业务模块与对应 OS 的宿主/标准库之间的 ABI 必须匹配；用户代码保持普通标准库用法；标准库和运行时行为按各 OS 原生语义验收；可移植标准库需要覆盖。
+
+原始要求没有规定必须使用宿主导出表、thunk 或某个标准库子集。以下内容是**本规格选择的实现方案和当前验证合同**，不是对用户需求的缩减，也不能限制用户代码的普通标准库用法：
+
+- 包路径、符号、函数签名、常量、接口；
+- 可移植值类型布局；
+- 宿主不透明类型（只能通过指针/接口使用）；
+- 错误、超时、取消、并发行为；
+- OS 特定能力通过显式能力接口提供。
+
+宿主标准库按 OS 构建；本规格选择用宿主导出表/thunk 暴露当前验证合同中的标准库 API。`syscall`、`x/sys`、OS 私有布局等 OS 特定 API 归 OS-targeted 模块使用，这是本规格的分类边界。完整标准库覆盖仍是目标。
+
+#### 3.4.1 当前验证合同子集（实现选择，不是原始要求）
+
+当前实现/验证合同只覆盖本表列出的标准库 API；原始要求不要求单份跨 OS 标准库产物，也不要求 Portable 模块只能使用某个子集；完整标准库覆盖仍是目标。不能按测试临时增加条目；新增条目必须先改规格再验证。
+
+每个条目必须明确：包、符号、函数签名、类型/布局、错误/取消/超时/并发语义、ABI 版本、宿主实现、验证状态。
+
+当前已验证的原型子集（不代表完整标准库）：
+
+| 类别 | 条目 | 当前状态 |
+|---|---|---|
+| Runtime 规范服务 | `runtime.makeslice`、`runtime.morestack_noctxt`、`newobject`、`newproc`、写屏障、channel/map/select/defer | Windows 原型已覆盖，Linux 部分覆盖 |
+| 当前验证合同中的标准库函数 | `strings.ToUpper`、`os.ReadFile`、`strings.HasPrefix`、`strconv.Itoa` | 同一 `.myx` 在 Windows/Linux 已通过；当前宿主导出表 ABI=0 |
+| 当前实现：宿主导出表 | 47 项 ABI=0 子集 | 正向解析和 ABI 负向拒绝已做 |
+| 其余标准库 | 其余包/函数/类型 | 原始要求要求可移植标准库覆盖；当前未验证 |
+
+#### 3.4.2 验证矩阵
+
+以下矩阵是本规格的验证计划，不是原始要求；原始要求只规定标准库按 OS 构建、ABI 匹配、用户普通标准库用法和原生语义验收。每个冻结条目必须按以下矩阵验证，不能只跑一个正常路径：
+
+| 维度 | 验证内容 |
+|---|---|
+| 同一模块文件 | Windows/Linux 读取同一 `.myx`，SHA256 相同；业务代码不重编译 |
+| 宿主标准库 | 每个 OS 使用自己的原生标准库；模块导入通过宿主导出表/thunk 解析 |
+| 类型系统 | 宿主 canonical 类型、接口/itab/方法包装器、泛型、反射、类型身份 |
+| Runtime | 单进程、单 Runtime；GC、栈增长、异步抢占、goroutine/channel/netpoll |
+| 异步 I/O | Windows IOCP、Linux io_uring；取消、deadline、close、append、Pread/Pwrite |
+| ABI/负向 | 导出表版本、ABI 不匹配、缺失符号、重复模块、目标不匹配必须 fail-closed |
+| OS-targeted | 原生标准库和原生 ABI；不要求跨 OS；仍共享宿主 Runtime |
+| 热更新/卸载 | 热更新、回滚、排空、退役、物理卸载、GC 根和类型/itab 清理 |
+| 性能 | 原生 Go 对照；模块调用、文件、网络、GC、抢占开销 |
+| 语料 | 完整纯 Go 语料：panic/recover、反射、defer 慢路径、timer/finalizer 等 |
+
+当前验证结论：当前验证合同只覆盖 4 个标准库函数和 47 项宿主导出表；完整标准库覆盖和上述验证矩阵尚未完成，不能声称全部标准库可用。这些数字不是原始要求的范围上限。
+
+### 3.5 OS-targeted 模块
+
+OS-targeted 模块使用目标 OS 原生 ABI、原生标准库和原生异常信息；不做跨 OS 保证。它仍然共享宿主 Runtime，仍然通过 HostLoader 注册为同一进程内的模块，只是模块代码按该 OS 原生编译。它不需要规范 thunk（但宿主仍可用原生 Runtime 符号）。
+
+---
+
+## 4. HostLoader
+
+### 4.1 加载流程
+
+```text
+Load(path):
+  1. 验签、解析容器/清单
+  2. 校验 ModuleClass/Target：Portable 接受任意支持 OS；OS-targeted 只接受匹配 OS/架构
+  3. 校验镜像/ABI/标准库摘要、构建 ID 唯一
+  4. 映射一个镜像；分配代码/数据/跳板区域
+  5. 解析导入：规范 Runtime thunk、便携 stdlib、原生 stdlib、宿主服务
+  6. 应用重定位；外部调用生成/使用跳板；校验范围
+  7. 设置权限（原型可用 RWX；生产要求 W^X）
+  8. 构造 runtime.ModuleDesc；调用 RegisterModule
+  9. 运行初始化；启动入口 goroutine
+ 10. 返回句柄
+```
+
+### 4.2 跳板
+
+- 对每个外部调用目标，在模块映射内分配跳板槽；
+- 跳板指令 `ff 25 00 00 00 00` + 64 位目标地址；
+- 调用点使用 `R_MYOS_PLT32` 指向跳板；
+- 同一目标可复用跳板；
+- 跳板区域大小有上限；耗尽则加载失败；
+- 生产版跳板区域最终设为 RX，调用点区域 RX。
+
+### 4.3 Linux/Windows
+
+- Linux：`mmap/mprotect`；共享区域/模块注册；信号、抢占、栈回溯使用宿主实现。
+- Windows：`VirtualAlloc/VirtualProtect`（或等价的平台后端）映射/保护；模块展开信息注册 `RtlAddFunctionTable`；Runtime 异常路径覆盖所有模块（当前部分路径只检查 `firstmoduledata`）；已 fork `os/file_windows.go` 默认对普通文件设置 `FILE_FLAG_OVERLAPPED` 并接入 Runtime IOCP（item 40），设备/控制台/管道/目录保持同步。
+- 失败语义：Runtime 发布前失败释放映射；发布后失败保留映射/标记失败；不盲目 `munmap`。
+
+### 4.4 宿主实现复用边界（专项方案）
+
+专项方案见 [MyOS宿主加载与运行时复用专项技术方案.md](<MyOS宿主加载与运行时复用专项技术方案.md>)；实现记录和跨 OS 移植指南见 [MyOS宿主加载实现日志与跨OS移植指南.md](<MyOS宿主加载实现日志与跨OS移植指南.md>)。核心结论：
+
+- 模块镜像 `.myx` 是 OS 无关的；PE/ELF 只是宿主自己的可执行格式，hostloader 用它定位宿主符号并构建 hostExports，不是模块格式；
+- 模块加载并注册为 moduledata 后，模块代码的执行完全复用宿主 Go Runtime（调度器、GC、堆、栈、抢占、channel、map、panic/recover、defer、netpoll、标准库）；不创建每模块 Runtime/进程/线程；
+- 宿主侧新增工作集中在：共享的 loader/binder 核心、每 OS 的薄后端（映射/保护/展开/安全/宿主符号）、canonical 类型/GC/栈图/接口 itab 合同、完整宿主导出表/稳定 ABI wrapper、生命周期与异步 I/O；
+- 当前主要缺口不是模块格式分叉，而是类型元数据/GC 根/reflect/接口 itab 的跨 OS 规范化和完整标准库/ABI 导出表。
+
+---
+
+## 5. Runtime
+
+### 5.1 模块注册
+
+```text
+RegisterModule(desc) -> handle
+RunModuleInit(handle) -> error
+StartModuleMain(handle) -> program
+RetireModule(handle) -> status
+UnloadModule(handle) -> status
+```
+
+- 一个模块一个 part/moduledata；不把共享/OS 区域拼成一个模块。
+- `RegisterModule` 在 STW 下更新 moduledata 链、activeModules、GC 根、typelinks、itab、PC 查找。
+- `modulesinit`/`typelinksinit` 需支持动态模块；`findfunc` 通过 `findmoduledatap` 遍历链。
+- 类型身份：`abi.Type` 增加 `ModuleID`/`TypeID`；宿主类型为 0；模块类型唯一；`reflect.Type.PkgPath` 保持源码路径。
+- `typelinksinit` 不能把不同模块/不同构建的同形私有类型合并。
+- Windows 异常/抢占路径覆盖所有模块。
+- 模块上下文（module ID/代际）随 goroutine 继承，供宿主标准库识别调用方。
+- 物理卸载默认 `Busy`/保留映射；只有证明无引用才解除。
+
+### 5.2 初始化/入口/进程语义
+
+- `init` 按链接器顺序；宿主标准库/共享包已初始化。
+- 入口通过有效 `funcval` 在普通 goroutine 中启动。
+- 模块 `main` 返回只表示入口结束；其他 goroutine/回调/定时器/异步请求需单独确认。
+- 模块共享宿主进程级状态：`os.Args`、环境、工作目录、stdio、信号、凭据、`os.Exit`、`GOMAXPROCS`、GC 设置。
+- 默认原生进程级语义；受管模式是显式策略，不创建每模块进程/线程。
+
+---
+
+## 6. 标准库与异步 I/O
+
+### 6.1 标准库
+
+- 宿主按 OS 构建原生标准库。
+- Portable 模块使用便携 ABI 子集；OS-targeted 模块使用原生 ABI。
+- 宿主导出表包含 Runtime 符号、便携 stdlib 符号、原生 stdlib 符号、宿主共享符号、thunk。
+- 宿主保留模块可能导入的符号；宿主体积增大是可接受代价。
+
+### 6.2 异步文件 I/O
+
+- 用户继续用 `os.File` API；异步能力由宿主标准库实现。
+- Linux：普通文件接入 io_uring；按内核/操作码/文件系统/打开标志检测。
+- Windows：**上游默认 `os.Open` 不设置 `FILE_FLAG_OVERLAPPED`，不是自动 IOCP**；宿主 fork 必须为适用普通文件使用重叠打开/完成端口，并保持语义。
+- 网络继续用宿主 netpoll；不建立第二套轮询器。
+- 异步请求状态：Created → Queued → Submitted → Completed → Published → Released；取消只表达意图，仍等原操作终结；Close 阻止新引用并等待/取消存量；缓冲区在确认内核不再访问后释放。
+- 完成通知只关闭一次；唯一终结者写结果后 close；等待者只读完成结果。
+- 异步设施按宿主共享；模块数量不决定线程数。
+
+### 6.3 热更新
+
+- 代际：加载新模块、初始化、就绪、切换路由、观察、回滚、排空、退役。
+- 新旧代共享同一 Runtime/堆；不创建专属进程/线程。
+- 路由请求取快照并增加在途引用；调用锁外执行；`defer` 释放。
+- 回滚只恢复进程内路由，不自动撤销外部事务；状态迁移/幂等由业务合同处理。
+- 物理卸载默认 Busy/保留映射；证明无引用才卸载。
+- 透明监听器代理用于标准库服务；原始 syscall/不可中断循环需显式生命周期或按任务边界更新。
+
+---
+
+## 7. 验证结果与门禁
+
+### 7.1 已实际验证
+
+实验源码在 [research/verify](<research/verify>) 和 [research/proto](<research/proto>)。
+
+1. 同一纯函数 `Add` 的机器码：Linux/Windows 均为 `48 01 d8 c3`（`ADDQ BX,AX; RET`）；对象头/指纹不同。
+2. `var a [len(runtime.GOOS)]byte`：Windows 编译为 7，Linux 编译为 5；Windows 输出 7。
+3. 构建标签：Linux/Windows 选择不同源文件。
+4. Windows 原生异步抢占：`preempt-ok`；关闭异步抢占后外部超时。
+5. Windows PE 含 `.pdata/.xdata`。
+6. Windows 默认 `os.Open` 不设置 `FILE_FLAG_OVERLAPPED`；默认文件路径不是自动 IOCP。
+7. **原型加载器**：解析 Go 对象，提取 `myos/mod.Add` 代码，映射可执行内存，通过 ABI 跳板调用，得到 42。
+8. **重定位原型**：加载 `myos/mod2.AddX` 和全局变量 `X`，应用 `R_PCREL`，得到 27。
+9. **宿主调用原型**：加载 `myos/mod3.CallHost`，通过 PLT 跳板调用宿主 `hostAdd`，得到 42；并解析 `runtime.morestack_noctxt` 地址，未触发栈增长分支。
+10. **镜像打包/独立加载原型**：`myosimage` 把 Go 对象打成 TLV 子集镜像；`myosload` 独立读取、映射、解析导入、生成跳板、应用重定位并调用入口。`mod3.myx` 得到 `CallHost()=42`，`mod2.myx` 得到 `AddX(20)=27`。
+11. **远调用问题**：模块与宿主地址相距超过 ±2GB 时，直接 32 位 PC 相对调用会溢出并崩溃；加入跳板后成功。这验证了 `R_MYOS_PLT32` 的必要性。
+12. **Runtime 注册原型**：通过 overlay 给 runtime 增加 `MyOSRegisterModule`；从可执行文件提取 `CallHost` 的 `pclntab/ftab/go:func.*`，构造 moduledata 注册后，`runtime.FuncForPC` 返回 `"myos/mod3.CallHost"`；模块栈帧存活时触发 GC 通过；深递归调用通过（`deep result=2546490`）。
+13. **模块异步抢占**：模块函数 `Spin` 是无调用循环，`GOMAXPROCS=1` 下由定时器置位数据槽，返回 `spin-preempt-ok`；设置 `GODEBUG=asyncpreemptoff=1` 后外部超时退出 124。
+14. **尚未验证汇总**：Linux 完整 Runtime（跨模块类型身份、透明 io_uring os.File 集成、多模块注册）、类型/itab/init 元数据的规范自包含、OS-targeted 模块导入包 init 依赖、模块语料（反射、更多语料；panic/recover 基础、循环 defer 慢路径、map 删除/迭代、channel 发送/接收、channel close/range、select、多 case selectgo、模块 goroutine、闭包 goroutine、模块 init/main、模块类型断言、接口/itab 方法分派、双 goroutine/全局 channel 和模块全局数据 GC 根已由 item 54/55/56/57/58/59/60/61/62/63/64/65/66/67 验证）、模块级 `os.File` 方法/错误/取消/关闭/append/Pread/Pwrite 路径、完整标准库 ABI 与全部标准库（当前仅 `strings.ToUpper`/`os.ReadFile`/`strings.HasPrefix`/`strconv.Itoa` 等少量）、完整标准库导出表（当前仅 47 项 ABI=0 子集）、moduledata/类型/itab/GC 根卸载、完整纯 Go 语料、正式性能基准（G7 初测未建立）和性能。原型 runtime 补丁不是生产级多模块注册实现；宿主同名类型/reflect 尝试触发运行时崩溃；接口/itab 宿主函数方案触发崩溃，全局接口+宿主 itab 方案已通过；宿主 main 函数从模块调用触发宿主输出/GC 路径崩溃；reflect 导入镜像包含 reflect 内部符号，当前导出表无法解析；接口类型断言 `any→I` 尝试调用 `runtime.typeAssert`/`panicnildottype` 后模块崩溃；宿主函数 ABI/reflect/接口类型断言未解决；类型元数据/类型 GC 根未解决；模块全局数据 GC 根已由 item 67 对 kind 7/9 做保守位图验证。
+15. **目标校验**：`myosload` 拒绝 `linux/amd64` 镜像（退出 3），接受 `windows/amd64` 和 `portable` 镜像（均返回 42）。
+16. **类型与接口**：`mod5` 验证模块把 `any` 传给宿主，宿主反射出 `type=int value=42`；`mod6` 复制类型区域并注册 `md.types/etypes`，宿主反射出 `type=mod6.T name="T" pkg="myos/mod6" value={}`；`mod7` 加载 itab、`UseInterface`、`T.String` 和 `(*T).String` 三个函数，itab 的 `Fun[0]` 指向包装器，宿主通过 `x.String()` 调用模块方法，`T{V:7}` 返回 `"mod7.T7"`。
+17. **纯 Go Runtime 调用**：`mod8` 从宿主自身 PE 符号表解析 `runtime.makeslice`/`runtime.morestack_noctxt`；`GOGC=1` 下 `SumSlice(3)=3`、`SumSlice(10)=45`、`SumSlice(1000000)=499999500000`，模块栈帧存活时 GC 扫描通过。
+18. **已知限制**：`mod7` 的 nil receiver/`runtime.panicwrap` 路径未验证（包装器的 `panicwrap` 调用未解析）；使用 receiver 的方法、包装器 ABI 已验证；Linux Portable `Add`/`SumSlice`/`Spin` 已通过 QEMU 验证（单函数 moduledata/pclntab/GC/异步抢占），但完整 Linux Runtime（跨模块类型身份、透明 io_uring os.File 集成）、类型/itab/init 元数据的规范自包含、OS-targeted 模块导入包 init 依赖、模块语料（反射等；panic/recover 基础、循环 defer 慢路径、map 删除/迭代、channel 发送/接收、channel close/range、select、多 case selectgo、模块 goroutine、闭包 goroutine、模块 init/main、模块类型断言、接口/itab 方法分派、双 goroutine/全局 channel 和模块全局数据 GC 根已由 item 54/55/56/57/58/59/60/61/62/63/64/65/66/67 验证）、泛型模块自定义类型、完整标准库/正式标准库导出表（当前仅 47 项 ABI=0 子集）、热更新物理卸载、正式性能基准（G7 初测未建立）和完整纯 Go 语料尚未验证；自包含 `.myx` 目前仅 SumSlice、mod30 `strings.ToUpper`、mod31 `os.ReadFile`、mod32 多标准库调用、mod14 泛型、mod33 panic/recover、mod35 循环 defer 慢路径、mod36 map 删除/迭代、mod37 channel 发送/接收、mod38 channel close/range、mod39 select、mod40 多 case selectgo、mod41 goroutine + 全局 channel、mod42 闭包 goroutine、mod44 模块 init/main、mod45 模块类型描述符断言、mod46 宿主接口/itab 方法分派、mod47 双 goroutine/全局 channel 与 mod51 模块全局数据 GC 根；宿主同名类型/reflect 尝试触发运行时崩溃；接口/itab 宿主函数方案触发崩溃，全局接口+宿主 itab 方案已通过；宿主 main 函数从模块调用触发宿主输出/GC 路径崩溃；reflect 导入镜像包含 reflect 内部符号，当前导出表无法解析；接口类型断言 `any→I` 尝试调用 `runtime.typeAssert`/`panicnildottype` 后模块崩溃；宿主函数 ABI/reflect/接口类型断言未解决；类型元数据/类型 GC 根未解决；模块全局数据 GC 根已由 item 67 对 kind 7/9 做保守位图验证。
+19. **模块初始化任务**：`mod10` 的 `init` 函数、全局 `X`、`Get` 已加载；构造 `initTask` 并通过 Runtime `doInit` 执行，`Get before=1`、`hostSetValue=7`、`Get after=7`、`init state=2`。这是原型 `MyOSRunInitTask` 路径，生产版需处理初始化依赖、顺序和失败/回滚。
+20. **宿主标准库调用**：`mod11b` 通过 `strings.ToUpper` 调用宿主标准库；宿主解析自身 PE 符号表并生成 trampoline，`Upper("hello")="HELLO"`、`Upper("abc")="ABC"`。模块侧目前用 `//go:linkname` 提供符号名；生产版需由标准库 ABI/宿主导出表生成导入。
+21. **模块 main goroutine**：`mod12` 的 `main.main` 加载后通过 `go callAdd` 启动；`runtime.Stack` 显示 goroutine 18 中的模块 `main.main` 帧，输出 `module-main-ok`；模块入口不是进程主 goroutine，`md.hasmain=0`。
+22. **热更新/回滚（逻辑路由）**：两个 `Version()` 模块版本在同一 Runtime 的两个映射中加载；路由 v1→v2→回滚 v1 正确；在途 goroutine 在 1000 次切换中完成 860 次调用，无崩溃。物理卸载、排空/退役、引用计数和跨代类型冲突尚未验证。
+23. **Windows IOCP 原型**：显式 `FILE_FLAG_OVERLAPPED` 打开 16MB 文件，256 个 64KB 重叠读全部 pending 并通过完成端口全部完成，数据校验通过。后续已修改 `os/file_windows.go` 默认普通文件使用 `FILE_FLAG_OVERLAPPED` 并接入 Runtime IOCP，透明 `os.File` 验证见 item 40；Linux io_uring 未验证。
+24. **泛型**：`mod14` 的 `Max[T int|int64]`/`MaxInt` 加载字典 `..dict.Max[int]`、shape 函数 `Max[go.shape.int]` 和 `MaxInt`；字典指向宿主 canonical `int`；`MaxInt(3,7)=7`、`MaxInt(9,2)=9`。模块自定义类型参数、泛型接口/方法和跨模块类型身份尚未验证。
+25. **真实标准库导入**：`mod11.a` 的 `pkg=1,sym=84` 经对象 `RefNames` 解析为 `strings.ToUpper`；宿主 PE 符号表解析地址后，`Upper("hello")="HELLO"`、`Upper("abc")="ABC"`。`RefNames` 是工具块；生产版需正式宿主导入表/标准库 ABI 导出数据。
+26. **退役、排空与代码卸载**：路由引用计数使 v1 完成 68268 次调用、v2 完成 47374 次调用；v1 退役并在引用归零后解除代码映射，`runtime.GC()` 与 v2 调用正常。无类型模块的代码映射卸载已验证；moduledata/类型/itab/GC 根的运行时移除尚未实现。
+27. **跨模块类型身份**：Go 1.26 `typelinksinit` 会按哈希/结构合并同形类型；Runtime 补丁增加 `myosTypelinksInitModule`，`myos/` 包路径类型保持模块私有，宿主类型去重。两个 `mod15.T` 实例的 reflect 类型指针不同，第二模块 `md.typemap[T]` 指向自身；输出 `type-identity-ok`。生产版需显式 ModuleID/TypeID；跨代类型/itab 冲突未验证。
+28. **模块创建 goroutine**：`mod19.Run` 通过 `runtime.newproc` 启动 `Run.func1`；宿主 PE 符号表解析 `runtime.newproc`；`runtime.Stack` 显示 goroutine 36 中的模块帧，输出 `module-goroutine-ok`。模块 goroutine 内全局 channel + 写屏障已由 item 34 验证；堆闭包/捕获闭包/GCData 已由 item 35 验证。
+29. **Linux 实际运行（便携 QEMU）**：无管理员权限/WSL 不可用；便携 QEMU + Alpine `vmlinuz-virt` + 自建 initramfs；静态 Linux `/init` 用 `syscall.Mmap` 加载同一个 `mod1-portable.myx`，输出 `linux-add(20,22)=42`、`linux-portable-ok`，QEMU exit 0。最小 Linux 宿主未注册 moduledata/pclntab/GC/抢占；io_uring 和完整 Linux Runtime 未验证。
+30. **Linux Runtime 注册与 SumSlice**：`myoslinuxrt` 解析自身 `/init` ELF 符号表和 `/prog8-linux` 的 `.gopclntab`/`go:func.*`，用 Linux `mmap` 映射来自 Windows 的 `mod8.o` 代码，注册 moduledata，调用 `runtime.makeslice`；`SumSlice(3)=3`、`SumSlice(10)=45`、`SumSlice(1000000)=499999500000`，`linux-sum-ok`。验证 Linux 单函数 moduledata/pclntab/GC；Linux 跨模块类型身份、透明 io_uring os.File 集成、OS-targeted 模块和生产多模块注册尚未验证；io_uring 平台读已由 item 42 验证；模块类型已由 item 44 验证；接口/itab 已由 item 45 验证；泛型已由 item 46 验证；自包含 pclntab 镜像 SumSlice 已由 item 47 验证；mod30 `strings.ToUpper` 已由 item 48 验证；mod31 `os.ReadFile` 已由 item 49 验证；宿主导出表/ABI 版本检查已由 item 50 验证；mod32 多标准库调用已由 item 51 验证；mod14 泛型自包含镜像已由 item 52 验证；mod33 panic/recover 自包含镜像已由 item 54 验证；mod35 循环 defer 慢路径已由 item 55 验证；mod36 map 删除/迭代已由 item 56 验证；mod37 channel 发送/接收已由 item 57 验证；mod38 channel close/range 已由 item 58 验证；mod39 select 已由 item 59 验证；mod40 多 case selectgo 已由 item 60 验证；mod41 goroutine + 全局 channel 已由 item 61 验证；mod42 闭包 goroutine 已由 item 62 验证；mod44 模块 init/main 已由 item 63 验证；mod45 模块类型描述符断言已由 item 64 验证；mod47 双 goroutine/全局 channel 已由 item 65 验证；mod46 宿主接口/itab 方法分派已由 item 66 验证；mod51 模块全局数据 GC 根已由 item 67 验证。
+31. **Linux 模块异步抢占**：`myoslinuxspin` 加载 `/prog20-linux`/`mod20.o`，注册 `Spin`，`GOMAXPROCS=1` 下定时器置位 stop，输出 `linux-spin-preempt-ok`；`GODEBUG=asyncpreemptoff=1` 时挂起，QEMU 外部超时退出 124。验证 Linux 模块 pclntab/findfunc 注册和异步抢占。
+32. **模块内部 channel 发送/接收**：`mod22.Run` 执行 `make(chan int,1)`、发送/接收 42；宿主复制 canonical `chan int` 类型描述符和常量 42，经 trampoline 调用 `makechan`/`chansend1`/`chanrecv1`；`Run()=42`，`module-channel-ok`。验证同 goroutine channel 语义、宿主 canonical channel 类型副本和模块栈 GC；select 已由 item 38 验证；close/range 已由 item 37 验证；全局 channel+写屏障已由 item 34 验证；堆闭包/捕获闭包/GCData 已由 item 35 验证。
+33. **OS-targeted 模块（Windows 专用）**：`mod23` 带 `//go:build windows`，导入 `syscall`，`Run` 调用 `syscall.Getpid`；宿主 PE 符号表经 `RefNames` 解析并返回宿主 PID，`modulepid=hostpid`，输出 `os-targeted-ok`。Windows-targeted 镜像交给 Linux 宿主输出 `target mismatch image="windows/amd64" host=linux/amd64` 并拒绝加载。模块 `..inittask`/`syscall..inittask` 未执行；Linux-targeted OS 专用模块已由 item 43 验证。
+34. **模块 goroutine 内全局 channel、写屏障与 GC 根**：`mod18.Run` 创建全局 `ch`、`go func(){ch<-42}()`、`<-ch`；宿主复制 canonical `chan int`、常量 42、静态 funcval，改写 `CMPL runtime.writeBarrier` 为近处 stub，`gcWriteBarrier2` 走 trampoline；`md.bss`/`gcbssmask` 将全局 channel 标记为 GC 根；`Run()=42`，`module-goroutine-channel-ok`。验证模块 goroutine + 全局 channel + 写屏障 + GC 根；堆闭包/捕获闭包/GCData 已由 item 35 验证。
+35. **堆闭包 goroutine 与捕获 channel**：`mod17.Run` 创建 `ch`，`go func(c chan int){c<-42}(ch)`，`return <-ch`；宿主复制闭包类型 152 字节、GCData（偏移 32）和 gc bits，复制 canonical `chan int`、常量 42、funcval，写屏障 stub，`gcWriteBarrier1`/`newobject`/`newproc` 走 trampoline；注册 `Run`/`Run.gowrap1`/`Run.func1`；`Run()=42`，`module-closure-goroutine-ok`。验证堆闭包对象/捕获 channel/GCData；闭包类型 Fields/Str/Equal 未填充，反射/类型等价未验证；select 已由 item 38 验证；open-coded defer 已由 item 39 验证；panic/recover、deferreturn 慢路径未验证；map 已由 item 36、close/range 已由 item 37 验证。
+36. **模块内 map 创建/赋值/读取**：`mod24.Run` 执行 `make(map[int]int,4)`、`m[1]=42`、`return m[1]`；宿主复制 canonical `map[int]int` 类型 128 字节，Key/Elem 指向宿主 int，`runtime.rand`/`mapassign_fast64`/`mapaccess1_fast64` 走 trampoline；`Run()=42`，`module-map-ok`。验证 map 创建/赋值/读取和宿主 map runtime；map 迭代/delete/grow、模块自定义 key/elem 类型和反射未验证。
+37. **模块内 channel close/range**：`mod25.Run` 创建容量 2 的 channel、发送 1/2、`close(ch)`、`for range` 求和；宿主复制 canonical `chan int` 和常量 1/2，`runtime.closechan`/`chanrecv2` 走 trampoline；`Run()=3`，`module-close-range-ok`。验证 close/range 和 chanrecv2 ok 语义；select 已由 item 38 验证；带指针元素 channel、错误路径未验证。
+38. **模块内 select**：`mod26.Run` 创建两个 `chan int`、发送 42、`select` 接收就绪 channel 或 default；宿主复制 canonical `chan int` 和常量 42，`runtime.selectgo` 走 trampoline；`Run()=42`，`module-select-ok`。验证 select 就绪接收/default 分支和宿主 selectgo；阻塞 select、select 发送、带指针元素 channel 未验证。
+39. **模块 open-coded defer**：`mod27.Run` 使用命名返回值 `r` 和 `defer set2(&r)`；宿主加载 `Run`/`Run.deferwrap1`/`set2`，解析 `runtime.deferreturn`/`runtime.morestack`，注册三个函数；`Run()=2`，`module-defer-ok`。未命名返回值版本返回 1 符合 Go 语义；验证 open-coded defer 快速路径；deferreturn 慢路径、panic/recover、多个/循环 defer 未验证。
+40. **Windows 透明异步 os.File**：Go 1.26 已支持显式 `FILE_FLAG_OVERLAPPED` + Runtime IOCP；fork 修改 `os/file_windows.go` 的 `openFileNolog`，默认对普通文件设置 `FILE_FLAG_OVERLAPPED`，设备/控制台/管道/目录保持同步。`asyncfilecheck` 默认 `os.Open` 的 `SetReadDeadline` 成功，显式非 overlapped 的 `os.NewFile` 仍不支持 deadline；`asyncfile` default/overlapped 模式均 `asyncfile-ok`，128 goroutine、`maxThreads=32`、2048 次读取。验证透明 `os.File` 读和线程上限；模块级 `os.ReadFile` 已由 item 41 验证；Linux io_uring 平台读已由 item 42 验证；透明 io_uring os.File 集成、模块级 `os.File` 方法/错误/取消/关闭/append/Pread/Pwrite 路径未验证。
+41. **模块级透明文件 I/O（os.ReadFile）**：`mod28.Run` 调用 `os.ReadFile("research/verify/tmp/mod28data.txt")`，宿主通过 RefNames/PE 符号表解析 `os.ReadFile`，模块字符串常量 33 字节复制；宿主先调用 `os.ReadFile` 强制链接并验证返回 5；模块 `Run()=5`，`module-file-ok`。验证模块通过宿主 `os.ReadFile` 使用已打补丁的透明异步 `os`；模块 `..inittask`/`os..inittask` 未执行，宿主 `os` 包已初始化；模块级 `os.File` 方法/错误/取消/关闭/append/Pread/Pwrite 路径未验证；Linux io_uring 平台读已由 item 42 验证。
+42. **Linux io_uring 平台读**：`iouringtest` 在 QEMU 中调用 `io_uring_setup(8)`、mmap SQ/CQ/SQEs、提交 `IORING_OP_READ`、`io_uring_enter` 等待；CQE `user=0x1234 res=5 data="hello"`，`io-uring-ok`，QEMU exit 0。验证内核 io_uring 读；尚未把 io_uring 接入 Go `os`/`internal/poll` 实现透明 `os.File`；Linux 类型/接口/itab、Linux-targeted OS 专用模块、多模块注册未验证。
+43. **Linux-targeted OS 专用模块**：`mod29` 带 `//go:build linux`，导入 `syscall`，`Run` 调用 `syscall.Getpid`；宿主 `myoslinuxrt2` 通过 ELF 符号表和 RefNames 解析，模块 `Run()=1`，`hostpid=1`，`linux-os-targeted-ok`，QEMU exit 0。`mod29-linux.myx`（`linux/amd64`）交给 Windows `myosload`，输出 `target mismatch: image "linux/amd64", host windows/amd64`，exit 3。模块 `..inittask`/`syscall..inittask` 未执行；其他 OS 专用 API、目标清单和签名未验证。
+44. **Linux 模块定义类型**：`mod6` 的 `T` 空结构体；`myoslinuxrt3` 读取 ELF `runtime.types..etypes`，复制类型区域，按 hash/名称查找 `T`，修补 `*T` Elem，改写 `UseType` 类型加载，设置 `md.types`/`md.etypes`；`hostPrint` 输出 `type=mod6.T name="T" pkg="myos/mod6" value={}`，`linux-module-type-ok`，QEMU exit 0。仅验证空结构体 `T`；接口/itab/方法已由 item 45 验证；泛型已由 item 46 验证；字段类型指针和类型区域全部绝对指针重定位未验证。
+45. **Linux 接口/itab/方法包装器**：`mod7` 的 `T{V int}`、`T.String`、`(*T).String`、`UseInterface`；`myoslinuxrt4` 读取 Linux 类型区域和 itab，修补 interface/T 的 `PtrToThis`，改写 itab 指针和 `Fun[0]` 到包装器；注册三个函数；`hostShow` 输出 `type=mod7.T name="T" pkg="myos/mod7" value="mod7.T7"`，`linux-interface-ok`，QEMU exit 0。验证 Linux 接口/itab/方法包装器；`panicwrap` 路径、跨模块类型身份/多模块 itab 冲突未验证。
+46. **Linux 泛型字典与 shape**：`mod14` 的 `Max[T int|int64]`/`MaxInt`；`myoslinuxrt5` 加载 `MaxInt`/`Max[go.shape.int]`，字典槽指向宿主 `int`；`MaxInt(3,7)=7`、`MaxInt(9,2)=9`，`linux-generics-ok`，QEMU exit 0。验证 Linux 泛型字典/shape；模块自定义类型参数、泛型接口/方法和跨模块类型身份未验证；自包含镜像泛型跨 OS 已由 item 52 验证。
+47. **自包含 .myx 跨 OS 验证（SumSlice）**：`myosimage2` 将 pclntab/`go:func.*` 嵌入 `.myx`；Windows `myosmeta` 与 Linux `myosmetalinux` 只读同一 `mod8-meta.myx`，SHA256=`a31714c9a7e16d662abeb1f2b7385fd97ca154dd3e0b77eb11426e2230b891a9`，`SumSlice(3/10/1M)` 双平台通过，`meta-image-ok`/`meta-image-linux-ok`，QEMU exit 0。验证代码/数据/pclntab 单文件自包含；类型/itab/init 元数据仍来自宿主特定 prog，规范跨 OS 元数据未完成。
+48. **自包含 .myx 跨 OS：strings.ToUpper（mod30）**：`mod30.Run` 调用 `strings.ToUpper("hello")` 返回 5；`mod30-meta.myx` imports=2、relocs=3、SHA256=`84b87f3a7be1258ae9a76dbb75d3f6e99718eebedd449649e993f9969286398e`；Windows `myosmeta` 与 Linux `myosmetalinux` 均 `Run()=5`，`meta-image-ok`/`meta-image-linux-ok`，QEMU exit 0。验证第二个 Portable 模块跨 OS 同一对象、`strings.ToUpper` 宿主 thunk；`myosimage2` 增加 RefNames/`PkgIdxNone` 解析；模块 `strings..inittask` 未执行；完整标准库未验证。至此同一对象跨 OS 的 Portable 模块为 `Add`/`SumSlice`/`Spin`/`mod30`/`mod31`。
+49. **自包含 .myx 跨 OS：os.ReadFile（mod31）**：`mod31.Run` 调用 `os.ReadFile("mod28data.txt")` 返回 5；`mod31-meta.myx` imports=2、relocs=3、SHA256=`f87edd77b95ccc09562614bd56a3ed6fad78dfed4a5b44a6bac82b749b71a014`；Windows `myosmeta` 与 Linux `myosmetalinux` 均 `Run()=5`，`meta-image-ok`/`meta-image-linux-ok`，QEMU exit 0。验证第二个标准库函数 `os.ReadFile` 跨 OS 宿主 thunk；Windows 使用打补丁的透明异步 `os`，Linux 使用正常 `os`；模块 `os..inittask` 未执行；完整标准库和 Linux 透明 io_uring os.File 未验证。
+50. **宿主导出表与 ABI 版本检查**：`myosmeta`/`myosmetalinux` 的 `hostExports` 提供 `type:int`/`type:bool`/`type:string`/`type:map[int]int`/`type:chan int`/`type:noalg.struct { F uintptr; X0 chan int }`/`type:interface {}`/`type:func() int`/`type:myos/mod45.T`/`type:myos/mod46.I`/`runtime.makeslice`/`runtime.morestack_noctxt`/`runtime.gopanic`/`runtime.gorecover`/`runtime.deferreturn`/`runtime.deferproc`/`runtime.morestack`/`runtime.rand`/`runtime.mapassign_fast64`/`runtime.mapdelete_fast64`/`runtime.mapIterStart`/`runtime.mapIterNext`/`runtime.makechan`/`runtime.chansend1`/`runtime.chanrecv1`/`runtime.chanrecv2`/`runtime.closechan`/`runtime.selectnbrecv`/`runtime.selectgo`/`runtime.newproc`/`runtime.gcWriteBarrier1`/`runtime.gcWriteBarrier2`/`runtime.writeBarrier`/`runtime.newobject`/`runtime.panicdottypeE`/`runtime.GC`/`runtime.memequal64`/`runtime.interequal`/`runtime.memequal64·f`/`runtime.interequal·f`/`strings.ToUpper`/`strings.HasPrefix`/`strings.Contains`/`strings.TrimSpace`/`strings.ReplaceAll`/`strconv.Itoa`/`os.ReadFile`（ABI=0）；模块导入通过导出表解析，ABI 不匹配或未知导出拒绝。`mod8`/`mod30`/`mod31`/`mod32`/`mod14`/`mod33`/`mod35`/`mod36`/`mod37`/`mod38`/`mod39`/`mod40`/`mod41`/`mod42`/`mod44`/`mod45`/`mod46`/`mod47`/`mod51`/`mod52` 双平台通过，`export-makeslice`/`export-morestack` 与宿主符号地址一致；`patchabi` 将 `mod8` 镜像导入 ABI 改为 1 后，Windows 加载器输出 `ABI mismatch for type:int: image 1 host 0`，exit 2。当前仅支持 47 项子集，不是完整标准库导出表。
+51. **自包含 .myx 跨 OS：多标准库调用（mod32）**：`mod32.Run` 同时调用 `strings.ToUpper`、`strconv.Itoa`、`strings.HasPrefix` 并返回 42；`mod32-meta.myx` imports=4、relocs=6、SHA256=`40b86d2df97ed7f71d1d0427c5618abc7a7df752211eb1dc74460b653f74bf1d`；Windows/Linux 均 `Run()=42`，`meta-image-ok`/`meta-image-linux-ok`，QEMU exit 0。验证一个 Portable 模块多标准库导入、宿主导出表 8 项；模块 `strings..inittask`/`strconv..inittask` 未执行；完整标准库未验证。
+52. **自包含 .myx 跨 OS：泛型（mod14）**：`mod14` 的 `MaxInt`/`Max[go.shape.int]`/`Max[int]`；`mod14-meta.myx` symbols=22、imports=1、relocs=6、text=166、data=392、SHA256=`e023ea1a563545d5fb980cdb1d38a28f90f2df764d4d11ae01fa2b95149c81af`；Windows/Linux 均 `MaxInt(3,7)=7`、`MaxInt(9,2)=9`，`meta-image-ok`/`meta-image-linux-ok`，QEMU exit 0。加载器泛化为注册镜像内所有有 pclntab 的文本函数，并把字典槽写入宿主 `int` 类型；验证泛型字典/shape 跨 OS 同一镜像；模块自定义泛型类型、接口/itab 和类型身份未验证。回归：`mod8`/`mod30`/`mod31`/`mod32` 在 Windows/Linux 仍通过。
+53. **原型性能基准（G7 初测）**：`myosmeta` 在 `MYOS_BENCH=1` 下对比 Windows 原生函数与模块函数；`module/native` 时间比：`SumSlice(1M)` 0.866–0.993、`SumSlice(10)` 0.877–1.130、`mod30.Run` 1.020–1.125、`mod32.Run` 0.800–1.212、`MaxInt` 1.750–2.333、`mod31.Run` 单次 0.955。结果波动明显；极小函数显示模块调用开销；G7 的 0.97/0.90 目标尚未建立；Linux 侧 QEMU TCG 不能作为原生性能对照，Linux 原生性能未测；需要独立进程、绑核、中位数和长采样的正式基准。
+54. **自包含 .myx 跨 OS：panic/recover（mod33）**：`mod33` 的 `recoverer`/`Run`/`Run.deferwrap1`；`mod33-meta.myx` symbols=25、imports=6、relocs=11、text=231、data=512、SHA256=`9f4eee4842919256600e2b37e51b51ace0a012efa9479a8c3c77e20239dd7a5c`；Windows/Linux 均 `Run()=42`，`meta-image-ok`/`meta-image-linux-ok`，QEMU exit 0。加载器新增 7 字节 RIP 相对类型槽、跳过 R_USEIFACE、`..stmp_0`/`Run.stkobj` 数据修补、宿主导出表 runtime.gopanic/gorecover/deferreturn/morestack；验证 panic/recover/defer 跨 OS 同一镜像；deferreturn 慢路径/多个循环 defer 已由 item 55 验证；模块自定义类型/接口/itab 未验证。
+55. **自包含 .myx 跨 OS：循环 defer 慢路径（mod35）**：`mod35` 的 `inc`/`Run`/`r`/`inc·f`；`mod35-meta.myx` symbols=5、imports=3、relocs=7、text=135、data=24、SHA256=`87ec83fae16bd0c6f343daefa4cd2a8bea279f596c714ab00e0c82ce5f35960c`；Windows/Linux 均 `Run()=0`、`r-after=3`，`module-multi-defer-ok`、`meta-image-ok`/`meta-image-linux-ok`，QEMU exit 0。`Run` 使用 `runtime.deferproc`/两个 `runtime.deferreturn` 慢路径；返回 0 是正确 Go 语义（返回表达式先求值，随后 3 个 defer 执行，全局 r 变 3）；加载器修补 `inc·f` funcval 代码指针并把 `runtime.deferproc` 加入导出表；模块定义类型、闭包/类型描述符、接口/itab 未验证。
+56. **自包含 .myx 跨 OS：map 删除/迭代（mod36）**：`mod36` 的 `Run` 创建 `map[int]int`、赋值、delete、range，返回 9；`mod36-meta.myx` symbols=30、imports=6、relocs=11、text=380、data=1080、SHA256=`35aea6e9b65d0340573dda6405d9a498e420eb456ee59b61f4f3f57fae537660`；Windows/Linux 均 `Run()=9`，`module-map-delete-range-ok`、`meta-image-ok`/`meta-image-linux-ok`，QEMU exit 0。`type:map[int]int` 是对象内本地类型描述符，加载器识别自引用 `type:` 符号并改写到宿主 canonical map 类型槽；宿主导出表增加 `runtime.rand`/mapassign/mapdelete/mapIterStart/mapIterNext/`type:map[int]int`；`Run.stkobj` 的 GCData 偏移 20/36 修补为宿主 gc bits；验证 map 删除/迭代；map grow、指针元素、并发 map、反射和模块定义类型/接口/itab 未验证。
+57. **自包含 .myx 跨 OS：channel 发送/接收（mod37）**：`mod37` 的 `Run` 创建 `chan int`、发送 42、接收并返回 42；`mod37-meta.myx` symbols=9、imports=4、relocs=6、text=90、data=184、SHA256=`8a8bf85e6a70a0fcf9824b2096c009812b9fd5f2c2248271b3b5a2f2f22aeb87`；Windows/Linux 均 `Run()=42`，`module-channel-ok`、`meta-image-ok`/`meta-image-linux-ok`，QEMU exit 0。`type:chan int` 是对象内本地类型描述符，加载器识别自引用 `type:` 符号并改写到宿主 canonical channel 类型槽；宿主导出表增加 `runtime.makechan`/`chansend1`/`chanrecv1`/`type:chan int`；验证同一 goroutine channel 发送/接收；goroutine、闭包、select、指针元素 channel、并发和反射未验证；close/range 已由 item 58 验证。
+58. **自包含 .myx 跨 OS：channel close/range（mod38）**：`mod38` 的 `Run` 创建 `chan int`、发送 1/2、close、range 求和返回 3；`mod38-meta.myx` symbols=10、imports=5、relocs=9、text=153、data=192、SHA256=`0500fe3738b6b7b3ca71cee424dadf6a8c36491827e832de160d097329ed57ce`；Windows/Linux 均 `Run()=3`，`module-channel-close-range-ok`、`meta-image-ok`/`meta-image-linux-ok`，QEMU exit 0。加载器把本地 `type:chan int` 改写到宿主 canonical channel 类型槽；宿主导出表增加 `runtime.closechan`/`runtime.chanrecv2`；宿主 `forceChannel` 强制链接 close/range；验证同一 goroutine channel close/range；goroutine、闭包、指针元素 channel、并发和反射未验证；select 已由 item 59 验证。
+59. **自包含 .myx 跨 OS：select 非阻塞接收（mod39）**：`mod39` 的 `Run` 创建 `chan int`、发送 7、单 case + default select，返回 7；`mod39-meta.myx` symbols=9、imports=4、relocs=6、text=103、data=184、SHA256=`190b65d3950defa2c5b27990aca3fccad759269e6d27c8ddc1d4bfc972e7dae5`；Windows/Linux 均 `Run()=7`，`module-select-ok`、`meta-image-ok`/`meta-image-linux-ok`，QEMU exit 0。加载器把本地 `type:chan int` 改写到宿主 canonical channel 类型槽；宿主导出表增加 `runtime.selectnbrecv`；宿主 `forceSelect` 强制链接 select 运行时；验证单 case + default select；多 case、`selectgo`、阻塞 select、goroutine、闭包、指针元素 channel、并发和反射未验证；多 case selectgo 已由 item 60 验证。
+60. **自包含 .myx 跨 OS：多 case select（mod40）**：`mod40` 的 `Run` 创建两个 `chan int`，只让 ch1 就绪，两 case select 返回 1；`mod40-meta.myx` symbols=22、imports=4、relocs=8、text=173、data=664、SHA256=`53708d7445586a7b91ed7d3d7ea32c40a44ab2c95aabca19ad6cf092a03b39ae`；Windows/Linux 均 `Run()=1`，`module-select-multi-ok`、`meta-image-ok`/`meta-image-linux-ok`，QEMU exit 0。加载器把本地 `type:chan int` 改写到宿主 canonical channel 类型槽；宿主导出表增加 `runtime.selectgo`；`Run.stkobj` 的 GCData 偏移 20 修补为宿主 0x0f gc bits；验证两 case selectgo；阻塞 select、多 case 同时就绪、goroutine、闭包、指针元素 channel、并发和反射未验证；goroutine 已由 item 61 验证。
+61. **自包含 .myx 跨 OS：goroutine + 全局 channel（mod41）**：`mod41` 的 `send`/`Run`/全局 `ch`/`send·f`；`mod41-meta.myx` symbols=11、imports=7、relocs=15、text=186、data=184、SHA256=`8319da1692c5bdd7a83e24fee976e91a747ca48507a85c484d7fbd21f987fef9`；Windows/Linux 均 `Run()=42`，`module-goroutine-ok`、`meta-image-ok`/`meta-image-linux-ok`，QEMU exit 0。加载器把 `runtime.writeBarrier` 比较改为宿主 stub，修补 `send·f` funcval，宿主导出表增加 `runtime.newproc`/`gcWriteBarrier2`/`writeBarrier`；验证一个模块 goroutine + 全局 channel；闭包捕获/闭包类型已由 item 62 验证；多 goroutine/并发竞争、阻塞 select、指针元素 channel、反射未验证；模块全局数据 GC 根已由 item 67 对 kind 7/9 做保守位图验证（本测试通道仍被 `Run` 栈引用）；精确数据 GC 位图未完成。
+62. **自包含 .myx 跨 OS：闭包 goroutine（mod42）**：`mod42` 的 `Run` 在闭包中捕获 channel 并启动 goroutine，返回 42；`mod42-meta.myx` symbols=17、imports=9、relocs=13、text=203、data=440、SHA256=`813edf851757a003c17050a1a4d30d4f73c0ec8f322cc689356e1d1ecb32ffdd`；Windows/Linux 均 `Run()=42`，`module-closure-goroutine-ok`、`meta-image-ok`/`meta-image-linux-ok`，QEMU exit 0。加载器用宿主 `reflect.StructOf` 构造同布局/GCData 的 `{F uintptr; X0 chan int}` 闭包类型并改写本地闭包类型加载；`newobject`/`newproc`/写屏障 stub/`gcWriteBarrier1` 走宿主；验证一个闭包 goroutine；多 goroutine/并发竞争、阻塞 select、指针元素 channel、反射未验证；闭包类型由宿主 `reflect.StructOf` 构造，不是完整模块定义类型系统；模块全局数据 GC 根已由 item 67 对 kind 7/9 做保守位图验证；精确数据 GC 位图未完成。
+63. **自包含 .myx 跨 OS：模块 init/main（mod44）**：`mod44` 的 `main.init.0`/`main.main`/`main.result`；`mod44-meta.myx` symbols=5、imports=0、relocs=2、text=24、data=32、SHA256=`9b92657815dabeafff37181612f0cb683bab960040fb1699a3a825c3a0011a27`；Windows/Linux 均 `result=42`，`module-init-main-ok`、`meta-image-ok`/`meta-image-linux-ok`，QEMU exit 0。宿主加载器调用 `main.init.0`，在 goroutine 中调用 `main.main`，等待后读取 `main.result`；验证简单模块 init/main；导入包 init 依赖、多个 init 顺序、`os.Exit`、panic/退出语义和模块全局数据 GC 根已由 item 67 对 kind 7/9 做保守位图验证；精确数据 GC 位图未完成。
+64. **自包含 .myx 跨 OS：模块类型断言（mod45，模块自身类型描述符）**：`mod45` 的 `type T struct{ X int }`、`global any = T{X:42}`、`Run` 做 `global.(T).X`；`mod45-meta.myx` symbols=13、imports=5、relocs=22、text=93、data=264、SHA256=`3190864b6d26bfaadb888907bfc27d53160cb588c52225faed6e9073daaf1f0e`；Windows/Linux 均 `Run()=42`，`module-type-assert-ok`、`meta-image-ok`/`meta-image-linux-ok`，QEMU exit 0。加载器收集 text+data 重定位，应用类型描述符 data relocs（R_ADDROFF/weak），设置 `md.types`/`md.etypes`，将 `type:myos/mod45.T` 导出覆盖为模块类型描述符地址，`global` 类型指针使用模块类型、数据指针为 `..stmp_0`；`Run` 类型加载/断言使用模块类型；宿主导出表增加 `type:interface {}`/`type:myos/mod45.T`/`runtime.panicdottypeE`/`runtime.memequal64`/`runtime.interequal`/`·f`；验证模块类型描述符+类型断言；宿主同名类型仅作为初始占位/回退；类型名/reflect/GC/栈图类型元数据、模块类型 GC 根、typelinks/跨代/卸载未验证；模块映射已选择宿主类型 ±2GB 内的地址，方法类型已可映射到宿主 canonical 类型；镜像构建器已为 `type:.namedata` 生成 `abi.Name` 头，但 type name/`Str`/Name/TypeAssertionError/类型数据布局仍未完整；模块 `init` 未执行；模块全局数据 GC 根已由 item 67 对 kind 7/9 做保守位图验证。
+65. **自包含 .myx 跨 OS：双 goroutine + 全局 channel（mod47）**：`mod47` 的 `send1`/`send2`/`Run`/全局 `ch1`/`ch2`；`mod47-meta.myx` symbols=15、imports=7、relocs=29、text=357、data=208、SHA256=`ded2640d193f289706e44d163d085d4e28a8bada51a5251e7b5ce3228a456522`；Windows/Linux 均 `Run()=84`，`module-multi-goroutine-ok`、`meta-image-ok`/`meta-image-linux-ok`，QEMU exit 0。加载器修补 `send1·f`/`send2·f` funcval，两个全局 channel 写入走写屏障 stub，两个 `newproc` 进入同一调度器；验证两个模块 goroutine/全局 channel；闭包捕获（item 62 单独覆盖）、并发竞争/race、阻塞 select、模块全局数据 GC 根已由 item 67 对 kind 7/9 做保守位图验证；精确数据 GC 位图未完成；接口/itab 已由 item 66 验证。
+66. **自包含 .myx 跨 OS：接口/itab 方法分派（mod46，宿主接口/itab）**：`mod46` 的 `type I interface{ M() int }`、`global I`、`Run` 调用 `global.M()`；`mod46-meta.myx` symbols=20、imports=5、relocs=34、text=115、data=456、SHA256=`5fdd73960452528f59c08fc4c257db0a08b9a971b5b434d589c4501d6970cbb1`；Windows/Linux 均 `Run()=42`，`module-interface-itab-ok`、`meta-image-ok`/`meta-image-linux-ok`，QEMU exit 0。宿主包 `cmd/myosmeta/mod46` 提供 `I`/`impl`/`MakeI`；宿主 `hostI` 与 `forceInterface` 保持 `impl.M` 可达，加载器把 `hostI` 的 itab/data 写入模块 `global`；宿主导出表增加 `type:myos/mod46.I`；跳过 type 24/type 10 标记；模块接口类型描述符 data relocs（name data、`type:func() int`、`runtime.interequal·f` 等）已加入并重定位；镜像构建器已为 `type:.namedata` 生成 8 字节 `abi.Name` 头 + `Bytes` 指针重定位；验证接口/itab 方法分派；接口类型/实现仍由宿主提供，不是镜像类型元数据；尝试用模块接口类型 + 宿主 impl 调 `runtime.getitab`：在模块映射到宿主类型 ±2GB、模块本地 `func() int` 映射到宿主 `func() int`、`type:.namedata` 生成 `abi.Name` 头后，方法名 `M`/方法类型已 canonical；但仍失败：`getitab` 返回 `missingMethod=*mod46.I`，`TypeAssertionError` 的接口类型名解析触发 slice bounds；模块接口类型的 type name/`Str`/Name/类型数据布局/TypeAssertionError 仍需完整链接器变换；当前仍用宿主接口/itab。类型名/reflect/GC/栈图类型元数据仍未验证；模块全局数据 GC 根已由 item 67 对 kind 7/9 做保守位图验证，精确数据 GC 位图未完成；宿主 main 函数从模块调用触发宿主输出/GC 路径崩溃；reflect 导入镜像包含 reflect 内部符号，当前导出表无法解析；接口类型断言 `any→I` 尝试调用 `runtime.typeAssert`/`panicnildottype` 后模块崩溃；宿主函数 ABI/reflect/接口类型断言未解决。
+67. **自包含 .myx 跨 OS：模块全局数据 GC 根（mod51）**：`mod51` 的 `var ch chan int`、`setup` 创建 channel 并发送 42 后返回、`Run` 调 `runtime.GC()` 后 `<-ch`；`mod51-meta.myx` symbols=11、imports=10、relocs=25、text=167、data=184、SHA256=`6c35de6c0943796b31ea747977756215fdce11519760892af9ce114259a48013`；Windows/Linux 均 `Run()=42`，`module-gc-root-ok`、`meta-image-ok`/`meta-image-linux-ok`，QEMU exit 0。加载器设置 `md.data`/`edata`，用 kind 7/9 数据符号生成保守 `gcdatamask` 并保持位图存活；镜像构建器改为保留 goobj 原始 symbol kind（之前压成 1/2 导致 GC 位图为空）；宿主导出表增加 `runtime.GC`，`forceGC` 保持宿主符号可达；loader 检查 `mod51.ch` 对应 bit 已设置并输出 `gc-mask-ok`；`setup` 返回后只剩模块全局 `ch`，GC 后 `<-ch` 仍返回 42；`mod46`/`mod47` 回归通过；验证模块全局数据 GC 根（保守位图）；精确按类型数据 GC 位图、kind 3/5 静态数据、模块类型/接口/itab GC 元数据、栈图类型元数据、卸载时 GC 根移除未完成。
+68. **自包含 .myx 跨 OS：更多标准库调用（mod52）**：`mod52` 使用 `strings.TrimSpace`/`strings.Contains`/`strings.ReplaceAll`/`strconv.Itoa`；`mod52-meta.myx` symbols=8、imports=7、relocs=11、text=158、data=66、SHA256=`22419ff85ec4a4bbb35eb70eb5f629ffb4e46dd0da7bfe03897f44a3e1c963d5`；Windows/Linux 均 `Run()=7`，`module-stdlib-more-ok`、`meta-image-ok`/`meta-image-linux-ok`，QEMU exit 0。宿主导出表增加 `type:bool`/`strings.Contains`/`strings.TrimSpace`/`strings.ReplaceAll`（当前 47 项）；验证更多标准库函数经宿主导出表解析；仍是标准库子集，不是完整标准库/ABI。
+
+### 7.2 尚未验证/下一步门禁
+
+- Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
+- 模块 moduledata 注册、`findfunc`/GC/栈增长/类型身份/itab 在动态模块上的正确性。
+- Portable 标准库 ABI 子集、宿主 thunk/导出表。
+- 热更新/回滚/排空/退役/物理卸载。
+- Linux 完整 Runtime（跨模块类型身份、透明 io_uring os.File 集成、多模块注册；Portable `Add`/`SumSlice`/`Spin`、io_uring 平台读、Linux-targeted OS 专用模块、模块定义类型、接口/itab、泛型、自包含 `.myx` SumSlice 与 mod30 `strings.ToUpper`、mod31 `os.ReadFile`、mod32 多标准库调用、mod14 泛型、mod33 panic/recover、mod35 循环 defer 慢路径、mod36 map 删除/迭代、mod37 channel 发送/接收、mod38 channel close/range、mod39 select、mod40 多 case selectgo、mod41 goroutine + 全局 channel、mod42 闭包 goroutine、mod44 模块 init/main、mod45 模块类型描述符断言、mod46 宿主接口/itab 方法分派、mod47 双 goroutine/全局 channel、mod51 模块全局数据 GC 根、宿主导出表/ABI 版本检查子集已验证；类型/itab/init 元数据的规范自包含、完整标准库导出表、正式性能基准未完成；G7 初测未建立；宿主同名类型/reflect 尝试触发运行时崩溃；接口/itab 宿主函数方案触发崩溃，全局接口+宿主 itab 方案已通过）。
+- OS-targeted 模块导入包 init 依赖、模块语料（panic/recover、deferreturn 慢路径、反射等）、模块级 `os.File` 方法/错误/取消/关闭/append/Pread/Pwrite 路径、完整纯 Go 语料、性能。
+
+**核心门禁已转移到 Linux 完整 Runtime（类型/接口/itab、io_uring）、类型/itab/GC 根卸载、透明异步的模块级边界和正式标准库 ABI/导出表。** Windows 原型已验证模块 moduledata/pclntab/GC/栈/抢占、类型/接口/itab/泛型、热更新、异步 I/O 等；Linux 已验证 Portable `Add`/`SumSlice`/`Spin`。
+
+### 7.3 环境限制
+
+- 当前机器运行 Kaspersky；用户代码直接调用 `VirtualAlloc` 的二进制会被拒绝读取/执行。原型改用 `syscall.CreateFileMapping`/`MapViewOfFile` 映射可执行内存，验证通过。生产 HostLoader 需要平台后端和 W^X；不能依赖被安全软件拦截的 API 调用模式。
+- `runtime.ThreadCreateProfile` 在 Windows 返回 false，无法用该 API 精确统计线程数；文件 I/O 实验只能做线程上限约束。
+- WSL 无管理员权限不可用；已用便携 QEMU + Alpine 内核 + 自建 initramfs 运行 Linux Portable `Add`、`SumSlice`（单函数 moduledata/pclntab/GC）和 `Spin`（异步抢占）。Linux 完整 Runtime/类型/接口/itab/io_uring 尚未验证。
+
+---
+
+## 8. 实施顺序
+
+| 阶段 | 内容 | 退出条件 |
+|---|---|---|
+| 0 | 修正模块模型、格式、SDK 合同 | 本文档评审通过 |
+| 1 | Go fork 编译器/链接器模块模式、HostLoader、PLT、对象/重定位 | 原型已部分通过；补链接器/镜像 |
+| 2 | Runtime 模块注册、moduledata、类型身份、GC/栈/抢占、Windows 异常 | P2 通过 |
+| 3 | 便携 stdlib ABI、宿主导出表/thunk | P3 通过 |
+| 4 | Portable 完整纯 Go 语料、OS-targeted 模块 | P4 通过 |
+| 5 | 热更新/回滚/排空/退役/卸载 | P5 通过 |
+| 6 | Linux io_uring、Windows IOCP、异步 I/O | P6 通过 |
+| 7 | 性能、稳定性、升级维护 | P7 通过 |
+
+---
+
+## 9. 结论
+
+- 用户澄清后，跨 OS 的是一份 Portable 模块机器码；OS 专用代码按用户意图构建为 OS-targeted 模块，只在目标 OS 运行。两者不再冲突。
+- 原型已经验证：Go 对象解析、原生代码映射、数据重定位、PLT 跳板、模块调用宿主函数、Runtime 符号地址解析。
+- 尚未验证：模块元数据注册及 GC/栈增长/抢占/类型身份；这是下一步核心工作，不能用绕过栈检查的原型结果冒充完整实现。
