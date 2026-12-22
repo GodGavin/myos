@@ -1,0 +1,54 @@
+name: windows-native
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows-native:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup bootstrap Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Prepare patched Go source
+        shell: bash
+        run: |
+          set -eux
+          cd "$RUNNER_TEMP"
+          curl -fsSLO https://go.dev/dl/go1.26.0.src.tar.gz
+          tar -xzf go1.26.0.src.tar.gz
+          SRC="$GITHUB_WORKSPACE/research/toolchain/go/src"
+          cp -r "$SRC/cmd/myosmeta" go/src/cmd/
+          cp -r "$SRC/cmd/myosmetalinux" go/src/cmd/
+          cp -r "$SRC/cmd/myosimage2" go/src/cmd/
+          cp "$SRC/runtime/myos_register.go" go/src/runtime/
+          cp "$SRC/os/file_windows.go" go/src/os/
+
+      - name: Build patched Go toolchain
+        shell: cmd
+        run: |
+          cd /d %RUNNER_TEMP%\go\src
+          for /f "delims=" %%i in ('go env GOROOT') do set GOROOT_BOOTSTRAP=%%i
+          make.bat
+
+      - name: Build Windows host loader
+        shell: cmd
+        run: |
+          set GOROOT=%RUNNER_TEMP%\go
+          set GOTOOLCHAIN=local
+          set GO111MODULE=off
+          set GOPROXY=off
+          if not exist research\verify\bin mkdir research\verify\bin
+          "%GOROOT%\bin\go.exe" build -o research\verify\bin\myosmeta.exe cmd\myosmeta
+
+      - name: Run .myx tests natively
+        shell: pwsh
+        run: pwsh -File research/verify/run-windows-native.ps1
