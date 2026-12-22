@@ -2113,6 +2113,20 @@ module-iface-getitab-ok
 - Linux run [51066794958](https://github.com/GodGavin/myos/actions/runs/51066794958)、Windows run [51067385985](https://github.com/GodGavin/myos/actions/runs/51067385985) 均通过；脚本对 mod53 要求 `module-iface-static-itab-ok` 与 `module-iface-getitab-ok`。
 - 未验证：模块实现 × 宿主接口、跨模块（不同 `.myx`）类型身份、模块类型/itab 的 GC 根与卸载、type switch 的 itab.Hash。
 
+### 1.63 模块实现 × 宿主接口（mod54）
+
+`mod54` 定义 `type T struct{ v int }` 与 `func (t T) M() int`（不导入宿主包），`Run` 返回 `T{v:42}.M()`。loader 收集 `type:myos/mod54.T`，以宿主 `mod46.I` 接口类型调用 `runtime.getitab(host interface, module impl, true)`，再用 `callAdd(it.Fun[0], &recv, 0)` 调用：
+
+```text
+Run()=42 (want 42)
+host-iface-call=42 (want 42)
+module-impl-host-iface-ok
+```
+
+- 镜像 [mod54-meta.myx](<research/proto/build/mod54-meta.myx>)：symbols=28 imports=4 relocs=60 text=120 data=840，SHA256=`4648784b9e24b91b8f7a7935765dc6fcf677737fdc7b1166914f8833e7a32e58`。
+- Linux run [51068959186](https://github.com/GodGavin/myos/actions/runs/51068959186)、Windows run [51069559646](https://github.com/GodGavin/myos/actions/runs/51069559646) 均通过（22 个镜像）；脚本要求 `module-impl-host-iface-ok`。
+- 限制：单方法接口；多方法、未导出方法、嵌入接口、模块内直接引用宿主接口类型赋值、跨模块类型身份未验证。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
