@@ -2097,6 +2097,22 @@ loader 修复：
 
 限制：只验证编译期静态 itab（模块接口 × 模块实现）；`runtime.getitab(模块接口, 模块实现)` 的 UncommonType 方法表路径、模块实现 × 宿主接口、跨模块类型身份未验证。
 
+### 1.62 模块接口 × 模块实现：runtime.getitab 与 UncommonType 方法表（mod53）
+
+在 1.61 的静态 itab 基础上，loader 收集 `type:myos/mod53.I` 与 `type:myos/mod53.impl`，对 `runtime.getitab(模块接口, 模块实现)` 做验证并调用返回 itab 的 `Fun[0]`：
+
+```text
+Run()=42 (want 42)
+module-iface-static-itab-ok
+getitab-call=42 (want 42)
+module-iface-getitab-ok
+```
+
+说明 `itabInit` 走的 UncommonType 方法表（`R_METHODOFF` 的 Mtyp/Ifn 重定位）、`textOff`→`md.textAddr`、方法名/方法类型比较均正确，运行时 itab 表可用。
+
+- Linux run [51066794958](https://github.com/GodGavin/myos/actions/runs/51066794958)、Windows run [51067385985](https://github.com/GodGavin/myos/actions/runs/51067385985) 均通过；脚本对 mod53 要求 `module-iface-static-itab-ok` 与 `module-iface-getitab-ok`。
+- 未验证：模块实现 × 宿主接口、跨模块（不同 `.myx`）类型身份、模块类型/itab 的 GC 根与卸载、type switch 的 itab.Hash。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
