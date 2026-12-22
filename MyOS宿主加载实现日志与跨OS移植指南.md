@@ -363,6 +363,31 @@ loader 新增导出：
 
 这验证了模块代码直接引用标准预声明接口类型（`error`）的导入/ABI 解析、canonical 类型身份与静态 itab 调用。注意：`type:error` 作为宿主导出只覆盖当前标准库子集；`fmt.Stringer`、`io.Reader` 等标准库接口尚未导出，需要按同样方式扩展标准库导出表。
 
+### 2.14 多方法接口 + 未导出方法：mod56（2026-12-22）
+
+`mod56`：接口 `I` 有两个方法——导出方法 `M() int` 与未导出方法 `n() int`；实现 `impl{v int}` 同时实现两者。`Run` 做接口转换 `global = impl{v:41}`，返回 `global.M() + global.n()`（41+42=83）。
+
+覆盖点：
+
+- 编译器生成的静态 itab `go:itab.myos/mod56.impl,myos/mod56.I` 含 2 个 `Fun` 槽；
+- 模块接口类型 `InterfaceType.Methods` 有 2 个 `Imethod`（按名字排序：`M`、`n`）；
+- 实现类型 UncommonType 方法表有 2 个 `Method{Name,Mtyp,Ifn}` 条目，Mtyp/Ifn 分别用 `R_METHODOFF` 重定位，Mtyp → `type:func() int`（canonical typemap）；
+- `Run` 的静态 itab 调用与 `runtime.getitab(模块 I, 模块 impl)` 运行时路径都验证；
+- loader 还额外通过 `it.Fun[0]`/`it.Fun[1]`（Fun 数组第二个槽用 `unsafe.Add` 读取）分别调用两个方法，得到 `getitab methods=41,42 (want 41,42)`。
+
+结果：
+
+```text
+Run()=83 (want 83)
+getitab methods=41,42 (want 41,42)
+module-multi-iface-ok
+meta-image-ok
+```
+
+镜像 [mod56-meta.myx](<research/proto/build/mod56-meta.myx>)：symbols=50 imports=8 relocs=113 text=440 data=1240，SHA256=`0c039b70880b91d0de7a761ea034d2f6138c1419cbc1dba70841d08924c37942`。GitHub CI：Linux [51073529354](https://github.com/GodGavin/myos/actions/runs/51073529354)、Windows [51074087709](https://github.com/GodGavin/myos/actions/runs/51074087709) 均通过（24 个镜像），脚本要求 `module-multi-iface-ok`。
+
+未验证：未导出方法的跨包身份（不同 pkgPath 的同名未导出方法应不匹配）、嵌入接口、接口方法集动态增长；类型/itab 的 GC 根与卸载。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
