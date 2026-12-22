@@ -30,6 +30,8 @@ jobs:
           cp -r "$SRC/cmd/myosimage2" /tmp/go/src/cmd/
           cp "$SRC/runtime/myos_register.go" /tmp/go/src/runtime/
           cp "$SRC/os/file_windows.go" /tmp/go/src/os/
+          cd /tmp/go
+          patch -p1 < "$GITHUB_WORKSPACE/research/proto/runtime_patch/iface_debug.patch"
 
       - name: Build patched Go toolchain
         run: |
@@ -52,3 +54,8 @@ jobs:
 
       - name: Run .myx tests natively
         run: bash research/verify/run-linux-native.sh
+
+      - name: Debug module interface itab
+        run: |
+          ROOT="$GITHUB_WORKSPACE"
+          MYOS_DEBUG_ITAB=1 MYOS_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/mod46-meta.myx" "$ROOT/research/verify/bin/myosmetalinux" 2>&1 | tail -160
