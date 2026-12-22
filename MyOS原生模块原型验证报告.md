@@ -2149,6 +2149,18 @@ module-multi-iface-ok
 
 限制：未导出方法只验证同包（同一模块）匹配；跨包同名未导出方法拒绝、嵌入接口未验证。
 
+### 1.66 标准库接口 fmt.Stringer 与宿主 fmt 回调模块方法（mod57）
+
+`mod57`：模块 `T` 实现 `String() string`，`Run` 执行 `var s fmt.Stringer = T{}; return len(fmt.Sprintf("%s", s))`。
+
+首次 `Run()=2`：宿主 `fmt.Sprintf` 的 `s.(fmt.Stringer)` 断言失败，退化为 `"{}"`。loader 验证 `runtime.getitab(fmt.Stringer, 模块 T)` 返回 `missingMethod=String`。根因是模块本地 `type:func() string` 未成为宿主 canonical 类型（导出表缺少 `type:func() string`），`itabInit` 的 Mtyp 比较失败。
+
+修复：双端宿主导出增加 `type:func() string`、`type:fmt.Stringer`、`type:[]interface {}`、`fmt.Sprintf`、`runtime.zerobase`、`runtime.nilinterequal`（以及已有 `type:interface {}`）。修复后 `Run()=1`、`module-fmt-stringer-ok`，宿主 `fmt` 通过接口断言回调模块 `String()`。
+
+镜像 [mod57-meta.myx](<research/proto/build/mod57-meta.myx>)：symbols=39 imports=12 relocs=80 text=157 data=1072，SHA256=`dfb94350ff6b884c7dca4ad78d1dc514a06034b6e7207f28885310672caf352e`。Linux [51076272052](https://github.com/GodGavin/myos/actions/runs/51076272052)、Windows [51076982940](https://github.com/GodGavin/myos/actions/runs/51076982940) 通过（25 个镜像）。
+
+限制：`fmt..inittask` 依赖任务未执行（type 99 跳过），`io.Reader`/`fmt.Formatter` 等其他接口尚未导出。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
