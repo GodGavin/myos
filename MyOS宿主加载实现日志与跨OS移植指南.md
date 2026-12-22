@@ -221,6 +221,14 @@ internal/abi.Name.Name(...)
 
 ---
 
+对 mod46 镜像的类型/name data 做字节级检查（2026-12-22）：
+
+- `type:myos/mod46.I` 数据：`Type` 48 字节 + `PkgPath Name` 8 字节 + `Methods` slice 24 字节，method data 在 +96；
+- `type:.namedata.*mod46.I.` 数据（跳过 8 字节 `Name` 头）= `01 08 2a6d6f6434362e49`，即 flags=1、len=8、字符串 `*mod46.I`；
+- `type:.namedata.M.` 数据 = `01 01 4d`，即 flags=1、len=1、字符串 `M`；
+- relocs：`Str` at 0x60 type 5 → `type:.namedata.*mod46.I.`（NameOff=0x88）；`PkgPath` at 0x68 type 1 → `type:.importpath.myos/mod46.`；`Methods` ptr at 0x70 → type+96；method `Name` at 0x98 type 5 → `type:.namedata.M.`（NameOff=0xc8）；method `Typ` at 0x9c type 5 → `type:func() int`（TypeOff=0x150）；
+- 因此 name data、`Name` 头、`Str`、`NameOff` 都是合法的；`getitab` 仍返回 `missingMethod=*mod46.I`，且 `TypeAssertionError.Error()` 在 `runtime.rtype.string` 触发 slice bounds，说明问题不在 name data 头，而在 `itabInit`/`TypeAssertionError`/接口类型名的解析路径。下一步需要在 `itabInit` 内打印接口方法名/类型比较并检查 `TypeAssertionError.asserted` 类型名。
+
 ### 2.7 GitHub Actions 原生 Linux runner（2026-12-22）
 
 仓库 [GodGavin/myos](https://github.com/GodGavin/myos) 已创建并公开；workflow [.github/workflows/linux-native.yml](.github/workflows/linux-native.yml)；成功运行 [51038974918](https://github.com/GodGavin/myos/actions/runs/51038974918)。
