@@ -979,6 +979,28 @@ func main() {
 			exports["type:myos/mod45.T"] = hostExport{ABI: 0, Addr: moduleType45}
 		}
 	}
+	// R_ADDROFF is section-relative in the Go linker (target offset within the
+	// types section), and the runtime resolves NameOff/TypeOff as md.types+off.
+	// Compute the module types base before relocations so type descriptors encode
+	// offsets the runtime can resolve.
+	typeMin := uint64(^uint64(0))
+	typeMax := uint64(0)
+	for _, s := range img.syms {
+		if s.section == 1 && s.kind == 3 && s.size > 0 {
+			if uint64(s.offset) < typeMin {
+				typeMin = uint64(s.offset)
+			}
+			if uint64(s.offset+s.size) > typeMax {
+				typeMax = uint64(s.offset + s.size)
+			}
+		}
+	}
+	typesBase := dataBase
+	if typeMax > typeMin {
+		typesBase = dataBase + uintptr(typeMin)
+	}
+	typesLimit := typesBase + uintptr(typeMax-typeMin)
+	canonicalOffs := map[int32]uintptr{}
 	tramps := map[string]uintptr{}
 	for _, r := range img.relocs {
 		site := base + uintptr(r.offset)
@@ -986,6 +1008,7 @@ func main() {
 			site = dataBase + uintptr(r.offset)
 		}
 		var target uintptr
+		var hostTypeAddr uintptr
 		typ := r.typ & 0x7fff
 		if typ == 23 || typ == 24 || typ == 10 || typ == 99 {
 			continue
@@ -1002,7 +1025,15 @@ func main() {
 				target = exp.Addr
 			} else if strings.HasPrefix(sname, "type:") && !strings.HasPrefix(sname, "type:myos/") && (typ == 1 || typ == 5) {
 				if exp, ok := exports[sname]; ok {
-					target = exp.Addr
+					if typ == 5 {
+						// Keep a module-relative TypeOff and record the canonical
+						// host type in md.typemap, so resolveTypeOff returns the
+						// host's type descriptor (canonical identity).
+						target = symAddr[r.symIndex]
+						hostTypeAddr = exp.Addr
+					} else {
+						target = exp.Addr
+					}
 				} else {
 					target = symAddr[r.symIndex]
 				}
@@ -1079,19 +1110,34 @@ func main() {
 		case 1:
 			*(*uint64)(unsafe.Pointer(site)) = uint64(target) + uint64(r.addend)
 		case 5:
-			baseSym := uintptr(0)
-			for i, s := range img.syms {
-				if s.section == r.section && r.offset >= s.offset && r.offset < s.offset+s.size {
-					baseSym = symAddr[i]
-					break
+			var addrBase uintptr
+			if r.symIndex != 0xffffffff && int(r.symIndex) < len(symAddr) {
+				ts := img.syms[r.symIndex]
+				if ts.section == 1 && target >= typesBase && target < typesLimit {
+					addrBase = typesBase
+				} else if ts.section == 0 {
+					addrBase = base
 				}
 			}
-			if baseSym == 0 {
-				panic("R_ADDROFF: containing symbol not found")
+			if addrBase == 0 {
+				// Fallback: offset relative to the containing symbol (legacy
+				// behavior; used only for symbols outside the types section).
+				for i, s := range img.syms {
+					if s.section == r.section && r.offset >= s.offset && r.offset < s.offset+s.size {
+						addrBase = symAddr[i]
+						break
+					}
+				}
 			}
-			off := int64(target) + r.addend - int64(baseSym)
+			if addrBase == 0 {
+				panic("R_ADDROFF: base not found")
+			}
+			off := int64(target) + r.addend - int64(addrBase)
 			if off < -1<<31 || off > 1<<31-1 {
 				panic(fmt.Sprintf("R_ADDROFF out of range: %d", off))
+			}
+			if hostTypeAddr != 0 {
+				canonicalOffs[int32(off)] = hostTypeAddr
 			}
 			*(*uint32)(unsafe.Pointer(site)) = uint32(off)
 		default:
@@ -1115,21 +1161,17 @@ func main() {
 	md.epclntab = uintptr(unsafe.Pointer(&pclnData[0])) + uintptr(len(pclnData))
 	md.data = dataBase
 	md.edata = dataBase + uintptr(len(data))
-	typeMin := uint64(^uint64(0))
-	typeMax := uint64(0)
-	for _, s := range img.syms {
-		if s.section == 1 && s.kind == 3 && s.size > 0 {
-			if s.offset < typeMin {
-				typeMin = s.offset
-			}
-			if s.offset+s.size > typeMax {
-				typeMax = s.offset + s.size
-			}
-		}
-	}
 	if typeMax > typeMin {
 		md.types = dataBase + uintptr(typeMin)
 		md.etypes = dataBase + uintptr(typeMax)
+	}
+	if len(canonicalOffs) > 0 {
+		if md.typemap == nil {
+			md.typemap = make(map[typeOff]*_type, len(canonicalOffs))
+		}
+		for off, addr := range canonicalOffs {
+			md.typemap[typeOff(off)] = (*_type)(unsafe.Pointer(addr))
+		}
 	}
 	md.gcdatamask = buildDataGCMask(img, len(data))
 	md.gcbssmask = bitvector{n: 0, bytedata: &gcDummy}
