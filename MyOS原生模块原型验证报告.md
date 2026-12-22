@@ -2222,6 +2222,14 @@ loader 新增 `runtime.zeroVal` 导出（`hostZeroVal [1024]byte`）。结果：
 
 限制：`%#v`、字段 tag、嵌套/匿名字段未验证。
 
+### 1.73 指针 %T 与 slice %v 反射格式化（mod65）
+
+`mod65` 的 `Run` 返回 `len(fmt.Sprintf("%T", &T{})) + len(fmt.Sprintf("%v", []int{1,2,3}))` = 8 + 7 = 15。loader 增加 `type:[]int`、`runtime.convTslice` 宿主导出。结果：`Run()=15`、`module-reflect-ptr-slice-ok`。
+
+镜像 [mod65-meta.myx](<research/proto/build/mod65-meta.myx>)：symbols=24 imports=12 relocs=55 text=209 data=664，SHA256=`3b6961e8872669cdde8100a504e2ec2374eed9b7da5cb4daf81f77d19a515fa7`。Linux [51099901999](https://github.com/GodGavin/myos/actions/runs/51099901999)、Windows [51100584624](https://github.com/GodGavin/myos/actions/runs/51100584624) 通过（32 个镜像）。
+
+未验证：模块直接 `import "reflect"`（mod63 探针）——对象会引入 reflect 内部方法/类型，尚未实现导出与 canonical 类型 interning。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
