@@ -20,6 +20,9 @@ foreach ($m in $images) {
   if ($rc -ne 0 -or $text -notmatch 'meta-image-ok') {
     Write-Host "FAIL $m rc=$rc"
     $failed += $m
+  } elseif ($m -eq 'mod46' -and $text -notmatch 'module-interface-canonical-ok') {
+    Write-Host "FAIL mod46: module interface itab did not use canonical module interface type"
+    $failed += $m
   }
 }
 if ($failed.Count -gt 0) {
