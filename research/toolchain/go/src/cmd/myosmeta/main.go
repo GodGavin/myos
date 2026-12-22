@@ -1040,6 +1040,18 @@ func main() {
 			} else {
 				target = symAddr[r.symIndex]
 			}
+			// type:.namedata symbols have an 8-byte abi.Name header inserted by
+			// the image builder; references from NameOff/Name.Bytes point at the
+			// name data after that header. The synthetic relocation that fills
+			// the header's Bytes pointer is the only one that keeps the raw
+			// symbol address (it has addend 8 and sits at the header itself).
+			if strings.HasPrefix(sname, "type:.namedata") {
+				rs := img.syms[r.symIndex]
+				synthetic := typ == 1 && r.addend == 8 && r.section == rs.section && r.offset == rs.offset
+				if !synthetic {
+					target = symAddr[r.symIndex] + 8
+				}
+			}
 		} else {
 			if int(r.importIdx) >= len(img.imports) {
 				panic("bad import index")
