@@ -24,7 +24,7 @@ The verified images are:
 
 `mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40 mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54 mod55 mod56 mod57 mod58 mod59 mod60 mod61 mod62 mod63 mod64 mod65 mod66 mod67 mod68 mod69 mod70 mod71 mod72 mod73 mod74 mod75 mod76 mod77 mod78 mod79a mod79b mod80 mod81`.
 
-Verified runs: Linux [51394250424](https://github.com/GodGavin/myos/actions/runs/51394250424), Windows [51395171554](https://github.com/GodGavin/myos/actions/runs/51395171554).
+Verified runs: Linux [51400466092](https://github.com/GodGavin/myos/actions/runs/51400466092), Windows [51399283766](https://github.com/GodGavin/myos/actions/runs/51399283766).
 
 - `mod46`: module-defined interface type × host implementation obtains the itab from `runtime.getitab`; output `module-interface-canonical-ok`.
 - `mod53`: module-defined interface × module implementation through the compiler-generated static itab (`go:itab.*`), including `R_METHODOFF` method tables and a value-receiver method wrapper; output `module-iface-static-itab-ok`. The loader also resolves `runtime.getitab(module interface, module impl)` through the UncommonType method table and calls `itab.Fun[0]`; output `getitab-call=42`, `module-iface-getitab-ok`.
