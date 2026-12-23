@@ -535,6 +535,8 @@ UnloadModule(handle) -> status
 
 105. **G5 generation registry（Busy/排空/回滚/退役）**：新增 `cmd/myoscore/generation.go`，`Ready/Active/Draining/Retired` 状态、`Acquire/Release` refcount、`Drain` 等待、`Retire` 在仍有 ref 时返回 `ErrGenBusy`、`Rollback` 回上一代；双端 loader 多代流程输出 `hot-busy-ok`、`hot-rollback=1`、`hot-retire-ok`、`module-hot-update-ok`；新增 `cmd/myosgencheck` 生命周期检查器；CI Linux [51371945034](https://github.com/GodGavin/myos/actions/runs/51371945034)、Windows [51372620783](https://github.com/GodGavin/myos/actions/runs/51372620783) 通过。边界：仅宿主调用 ref；未覆盖模块内隐藏引用、物理卸载、代际 canonical 类型/GC 根；未完整验收 G5。
 
+106. **mod80 超过 io_uring ring 容量的并发文件 I/O**：320 并发 ReadAt + 320 并发 WriteAt（ring 256 项），整文件校验、Seek/ReadFull、关闭后错误路径。Linux `io-uring submits=644 completions=644`、`module-stress-file-io-ok`；Windows `module-stress-file-io-ok`；CI Linux [51375082030](https://github.com/GodGavin/myos/actions/runs/51375082030)、Windows [51375911046](https://github.com/GodGavin/myos/actions/runs/51375911046) 通过（48 镜像）。验证 SQ 满 backpressure；未验证取消/超时/关闭竞态。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
