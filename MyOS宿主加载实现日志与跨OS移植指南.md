@@ -830,6 +830,8 @@ GitHub Linux CI：run [51241132816](https://github.com/GodGavin/myos/actions/run
 
 继续抽取重定位主循环：新增 [cmd/myoscore/reloc.go](<research/toolchain/go/src/cmd/myoscore/reloc.go>)（`RelocState`/`RelocSymbol`/`RelocImport`/`Reloc`/`Relocate`），双端 loader 只负责提供基址、symAddr、导出表、types 范围和初始 trampoline/type slot 位置，然后调用共享重定位器；Linux [51268304673](https://github.com/GodGavin/myos/actions/runs/51268304673)、Windows [51268715752](https://github.com/GodGavin/myos/actions/runs/51268715752) 通过。当前 loader 行数 1430/1483，共享 core 共 705 行。
 
+继续抽取 runtime 布局类型：新增 [cmd/myoscore/layout.go](<research/toolchain/go/src/cmd/myoscore/layout.go>)（`ModuleData`/`PCHeader`/`Functab`/`BitVector`/`Textsect`/`Modulehash`/`TypeOff`/`PtabEntry`/`InitTask`/`Itab`/`Type`），双端 loader 改为别名并更新字段引用；Linux [51270634167](https://github.com/GodGavin/myos/actions/runs/51270634167)、Windows [51271052936](https://github.com/GodGavin/myos/actions/runs/51271052936) 通过。当前 loader 行数 1361/1414，共享 core 共 799 行。
+
 当前局限（不能宣称“完整复用”已全部完成）：
 
 - 宿主二进制只含链接进去的符号；未链接的标准库函数仍缺符号；
