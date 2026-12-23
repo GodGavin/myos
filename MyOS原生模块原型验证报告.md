@@ -2400,6 +2400,10 @@ mod80 用 320 个并发 ReadAt + 320 个并发 WriteAt（ring 256 项），Linux
 
 mod81 递归 50000 层触发栈增长；panic/recover；模块类型对象经包级全局 `finalizerRoot` 被 `runtime.SetFinalizer` 注册并在 GC 后执行；goroutine + `time.After` select。Linux QEMU/Windows 输出 `Run()=42`、`module-runtime-features-ok`；CI Linux [51378407365](https://github.com/GodGavin/myos/actions/runs/51378407365)、Windows [51379115262](https://github.com/GodGavin/myos/actions/runs/51379115262) 通过（49 镜像）。
 
+### 1.98 共享性能基准（G7 初步）
+
+新增 `cmd/myoscore/bench.go`，为 mod8/mod30/mod31/mod32 提供 native/module 对照，预热 + 3 试验中位数；双端 CI 运行并输出比值。CI Linux [51385384368](https://github.com/GodGavin/myos/actions/runs/51385384368)、Windows [51386340816](https://github.com/GodGavin/myos/actions/runs/51386340816)：Linux 比值 0.906/1.015/1.056/1.731/1.184，Windows 0.882/1.194/1.087/6.118/1.304。波动大且部分低于 0.97，不能视为 G7 通过。曾尝试 mod14 泛型 `MaxInt` 基准，后台 GC 在泛型实例栈展开处崩溃（PC=0x7），已从基准集合移除，记录为待修复问题。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
