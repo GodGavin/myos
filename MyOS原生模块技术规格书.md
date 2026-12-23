@@ -551,6 +551,8 @@ UnloadModule(handle) -> status
 
 113. **OS 专属 build-tag 模块验证**：`prog82` 通过 `//go:build linux`/`windows` 提供不同 `osValue()`；Linux-targeted 镜像 `Run()=1`，Windows-targeted 镜像 `Run()=2`；双端 host 运行并做 target mismatch 检查。CI Linux [51407197774](https://github.com/GodGavin/myos/actions/runs/51407197774)、Windows [51407916596](https://github.com/GodGavin/myos/actions/runs/51407916596) 通过。记录：一次 Linux CI mod65 出现 `runtime.scanblock` 崩溃，重跑通过，模块栈映射不稳定问题仍未解决。
 
+114. **可移植镜像 SHA256 清单**：`research/verify/portable-image-hashes.txt` 记录 50 个镜像 SHA256；双端 CI 执行 `check-image-hashes.sh` 校验 checkout 字节一致性；CI Linux [51409931848](https://github.com/GodGavin/myos/actions/runs/51409931848)、Windows [51410834190](https://github.com/GodGavin/myos/actions/runs/51410834190) 通过。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
