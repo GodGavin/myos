@@ -6,7 +6,7 @@ LOADER="${LOADER:-$ROOT/research/verify/bin/myosmetalinux}"
 
 images=(
   mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40
-  mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54 mod55 mod56 mod57 mod58 mod59 mod60 mod61 mod62 mod64 mod65 mod66 mod67 mod68 mod69 mod70 mod71 mod72 mod73 mod74
+  mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54 mod55 mod56 mod57 mod58 mod59 mod60 mod61 mod62 mod63 mod64 mod65 mod66 mod67 mod68 mod69 mod70 mod71 mod72 mod73 mod74
 )
 
 for m in "${images[@]}"; do
@@ -71,6 +71,10 @@ for m in "${images[@]}"; do
   fi
   if [ "$m" = "mod62" ] && ! echo "$out" | grep -q 'module-reflect-typename-ok'; then
     echo "FAIL mod62: reflect type name failed" >&2
+    exit 1
+  fi
+  if [ "$m" = "mod63" ] && ! echo "$out" | grep -q 'module-reflect-import-ok'; then
+    echo "FAIL mod63: direct reflect import failed" >&2
     exit 1
   fi
   if [ "$m" = "mod64" ] && ! echo "$out" | grep -q 'module-reflect-fieldnames-ok'; then
