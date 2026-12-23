@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"syscall"
 	"unsafe"
 )
@@ -236,6 +237,13 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"strings.HasPrefix":        {ABI: 0, Addr: reflect.ValueOf(strings.HasPrefix).Pointer()},
 		"sort.Ints":                  {ABI: 0, Addr: reflect.ValueOf(sort.Ints).Pointer()},
 		"sort.Slice":                 {ABI: 0, Addr: reflect.ValueOf(sort.Slice).Pointer()},
+		"time.Unix":                  {ABI: 0, Addr: reflect.ValueOf(time.Unix).Pointer()},
+		"time.Time.UTC":              {ABI: 0, Addr: reflect.ValueOf(time.Time.UTC).Pointer()},
+		"time.Time.Year":             {ABI: 0, Addr: reflect.ValueOf(time.Time.Year).Pointer()},
+		"time.Time.Day":              {ABI: 0, Addr: reflect.ValueOf(time.Time.Day).Pointer()},
+		"time.Time.Hour":             {ABI: 0, Addr: reflect.ValueOf(time.Time.Hour).Pointer()},
+		"time.Time.Minute":           {ABI: 0, Addr: reflect.ValueOf(time.Time.Minute).Pointer()},
+		"time.Time.Second":           {ABI: 0, Addr: reflect.ValueOf(time.Time.Second).Pointer()},
 		"strings.(*Builder).WriteString": {ABI: 0, Addr: reflect.ValueOf((*strings.Builder).WriteString).Pointer()},
 		"strings.(*Builder).WriteByte":   {ABI: 0, Addr: reflect.ValueOf((*strings.Builder).WriteByte).Pointer()},
 		"strings.(*Builder).Len":         {ABI: 0, Addr: reflect.ValueOf((*strings.Builder).Len).Pointer()},
@@ -1652,6 +1660,13 @@ func main() {
 			panic("mod70 strings.Builder methods failed")
 		}
 		fmt.Println("module-strings-builder-ok")
+	} else if entryName == "myos/mod71.Run" {
+		r := callAdd(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 2092)\n", r)
+		if r != 2092 {
+			panic("mod71 time.Time methods failed")
+		}
+		fmt.Println("module-time-methods-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
