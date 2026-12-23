@@ -3,7 +3,6 @@ package myoscore
 import (
 	"encoding/json"
 	"os"
-	"strings"
 )
 
 // ManifestEntry is one linker-emitted host symbol/type record.
@@ -12,6 +11,7 @@ type ManifestEntry struct {
 	Addr int64  `json:"addr"`
 	Size int64  `json:"size"`
 	Kind uint8  `json:"kind"`
+	ABI  uint32 `json:"abi"`
 }
 
 // Manifest is the build-time host export manifest emitted by the patched Go
@@ -48,10 +48,10 @@ func (m *Manifest) Exports(base uintptr) map[string]HostExport {
 		return out
 	}
 	for _, e := range m.Entries {
-		if e.Kind != 1 && !strings.HasPrefix(e.Name, "type:") {
+		if e.Name == "" || e.Addr == 0 {
 			continue
 		}
-		out[e.Name] = HostExport{ABI: 0, Addr: base + uintptr(uint64(e.Addr))}
+		out[e.Name] = HostExport{ABI: e.ABI, Addr: base + uintptr(uint64(e.Addr))}
 	}
 	return out
 }
