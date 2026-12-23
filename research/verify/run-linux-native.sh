@@ -121,9 +121,16 @@ for m in "${images[@]}"; do
     echo "FAIL mod74: complex Holder GC scan failed" >&2
     exit 1
   fi
-  if [ "$m" = "mod75" ] && ! echo "$out" | grep -q 'module-file-io-ok'; then
-    echo "FAIL mod75: os file I/O failed" >&2
-    exit 1
+  if [ "$m" = "mod75" ]; then
+    if ! echo "$out" | grep -q 'module-file-io-ok'; then
+      echo "FAIL mod75: os file I/O failed" >&2
+      exit 1
+    fi
+    if ! echo "$out" | grep -Eq 'io-uring submits=[1-9]'; then
+      echo "FAIL mod75: io_uring backend was not used" >&2
+      echo "$out" | tail -20 >&2
+      exit 1
+    fi
   fi
   if [ "$m" = "mod76" ] && ! echo "$out" | grep -q 'module-reflect-value-ok'; then
     echo "FAIL mod76: reflect.Value methods failed" >&2
