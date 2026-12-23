@@ -28,6 +28,7 @@ jobs:
           cp -r "$SRC/cmd/myosmeta" /tmp/go/src/cmd/
           cp -r "$SRC/cmd/myosmetalinux" /tmp/go/src/cmd/
           cp -r "$SRC/cmd/myosimage2" /tmp/go/src/cmd/
+          cp -r "$SRC/cmd/myoscore" /tmp/go/src/cmd/
           cp "$SRC/runtime/myos_register.go" /tmp/go/src/runtime/
           cp "$SRC/os/file_windows.go" /tmp/go/src/os/
           cp "$SRC/os/myos_alias.go" /tmp/go/src/os/
