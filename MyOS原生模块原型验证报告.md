@@ -2416,6 +2416,10 @@ mod14 高频调用崩溃在 `GOGC=off` 和 `GODEBUG=asyncpreemptoff=1` 下仍复
 
 `myosimage2` 增加 `debug/pe` 支持，可从 Windows metadata exe 的 COFF 符号读取 `runtime.pclntab`/`go:func.*`/`runtime.rodata` 生成 `.myx`。Windows CI 新步骤构建 `GOOS=windows` 的 mod14 对象和 metadata exe，生成 `target=windows/amd64` 镜像并由 Windows host 运行成功。CI Windows [51399283766](https://github.com/GodGavin/myos/actions/runs/51399283766)、Linux [51400466092](https://github.com/GodGavin/myos/actions/runs/51400466092) 通过。
 
+### 1.102 目标选择正负验证
+
+Linux 运行 Linux-targeted 镜像成功；Linux 加载 Windows-targeted 镜像被拒绝（`target mismatch: windows/amd64`）。Windows 运行 Windows-targeted 镜像成功；Windows 加载 Linux-targeted 镜像被拒绝（`target mismatch: linux/amd64`）。CI Linux [51401854608](https://github.com/GodGavin/myos/actions/runs/51401854608)、Windows [51402726397](https://github.com/GodGavin/myos/actions/runs/51402726397) 通过。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
