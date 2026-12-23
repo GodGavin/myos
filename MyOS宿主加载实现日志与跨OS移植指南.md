@@ -930,6 +930,21 @@ mod78 在 Linux QEMU 上触发 GC 栈扫描崩溃，根因是：模块 pclntab/g
 
 CI：Linux [51347897277](https://github.com/GodGavin/myos/actions/runs/51347897277)、Windows [51348673097](https://github.com/GodGavin/myos/actions/runs/51348673097) 通过（46 镜像）。限制：未验证 io_uring 取消/关闭竞态/超时；旧镜像未全部重建。
 
+### 2.43 多代模块加载与热更新/回滚原型
+
+把双端 loader 加载流程抽成 `loadModule(path, exports) *loadedModule`，`loadedModule` 持有 `md`、pclnData/ftabData/findFuncData 与符号表；全局 `loadedModules` 保活，避免模块元数据被 GC 回收后 `findfunc` 访问失效。
+
+- Linux/Windows 均支持 `MYOS_IMAGES=a.myx,b.myx` 加载多代模块到同一进程/同一 Runtime；
+- 热更新冒烟：`mod79a` 返回 1，`mod79b` 返回 2；
+  - `hot-gen1=1`（代 1）
+  - `hot-gen2=2`（代 2）
+  - 在路由切到代 2 时启动 goroutine 调用旧代并等待：`hot-drain-old=1`
+  - 回滚到代 1：`hot-rollback=1`
+  - `module-hot-update-ok`
+- Linux QEMU 与 Windows 本地输出相同；CI：Linux [51358182104](https://github.com/GodGavin/myos/actions/runs/51358182104)、Windows [51358918486](https://github.com/GodGavin/myos/actions/runs/51358918486) 通过（47 镜像 + 热更新冒烟）。
+
+边界：两代模块在启动时一起加载，路由是 loader 局部变量；还没有 generation registry、按路由排空计数、Busy/退役/物理卸载，也没有代际 GC 根管理。这是多代同进程/切换/回滚的原型验证，不等于 G5 完整验收。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
