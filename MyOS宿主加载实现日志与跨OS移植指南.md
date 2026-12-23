@@ -603,6 +603,28 @@ loader 新增宿主导出（方法表达式）：
 
 这验证了模块栈上的宿主结构体值（含未导出字段/切片）与直接宿主方法调用 ABI（不需要 itab）。未验证：需要类型描述符的宿主结构体（如 `time.Time`/`sync.Mutex` 反射/接口化）、`Builder.String` 结果传回、结构体指针逃逸到堆。
 
+### 2.28 宿主值类型与值接收者方法：time.Time（mod71）
+
+`mod71`：
+
+```go
+t := time.Unix(1700000000, 0).UTC()
+return t.Year() + t.Day() + t.Hour() + t.Minute() + t.Second() // 2023+14+22+13+20 = 2092
+```
+
+镜像 imports：`time.Unix`、`time.Time.UTC`、`time.Time.Year`、`time.Time.Day`、`time.Time.Hour`、`time.Time.Minute`、`time.Time.Second`、`runtime.morestack_noctxt`、`time..inittask`（init 标记跳过）。
+
+loader 新增宿主导出（函数/方法表达式）：
+
+- `time.Unix`
+- `time.Time.UTC`、`Year`、`Day`、`Hour`、`Minute`、`Second`
+
+结果：`Run()=2092`、`module-time-methods-ok`。验证了宿主函数按值返回的宿主结构体（`time.Time` 含未导出 wall/ext/loc 字段）在模块栈上存储、并通过值接收者方法（直接宿主函数调用）继续传递；使用 UTC 保证跨 OS/时区确定性。
+
+镜像 [mod71-meta.myx](<research/proto/build/mod71-meta.myx>)：symbols=4 imports=9 relocs=9 text=206 data=26，SHA256=`f9264e272fac4aac1d6a91712007cd5fe7bf96d2806ac07f2cb3166c63f4c198`。GitHub CI：Linux [51223515073](https://github.com/GodGavin/myos/actions/runs/51223515073)、Windows [51223951223](https://github.com/GodGavin/myos/actions/runs/51223951223) 均通过（38 个镜像），脚本要求 `module-time-methods-ok`。
+
+未验证：时间 API 的更多函数（Format/Parse/Duration/String）、`time.Time` 进入接口/反射/GC 指针扫描（loc 指针）、`sync.Mutex` 等需地址稳定的宿主结构。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
