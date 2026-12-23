@@ -971,6 +971,20 @@ Linux QEMU 与 Windows 本地一致；新增 `cmd/myosgencheck` 生命周期检�
 
 边界：仍无真实 loading-after-start、按路由多路由表、物理卸载、代际类型 canonical 化、GC 根/栈引用追踪；`ErrGenBusy` 仅基于宿主调用 ref，不覆盖模块内保存函数值/uintptr 的泄漏。G5 只算机制原型，不是完整验收。
 
+### 2.45 mod80：超过 io_uring ring 容量的并发文件 I/O
+
+新增 [mod80/mod.go](<research/proto/mod80/mod.go>)：
+
+- 文件大小 320×4096 字节；
+- 320 个并发 `ReadAt`（每个 4KB），超过 io_uring SQ/CQ ring 的 256 项；
+- 320 个并发 `WriteAt` 到第二个文件并整文件校验；
+- `Seek`+`ReadFull`；
+- 关闭后读错误路径。
+
+Linux QEMU 与 CI 输出 `io-uring submits=644 completions=644`、`Run()=0`、`module-stress-file-io-ok`；Windows 输出 `Run()=0`、`module-stress-file-io-ok`。CI：Linux [51375082030](https://github.com/GodGavin/myos/actions/runs/51375082030)、Windows [51375911046](https://github.com/GodGavin/myos/actions/runs/51375911046) 通过（48 镜像）。
+
+这验证了 SQ 满时的 backpressure 提交循环在超过 ring 容量时不会丢操作/死锁；仍未验证 io_uring 取消/超时/关闭竞态。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
