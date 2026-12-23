@@ -137,7 +137,7 @@
 MyOS 需要长期跟进 Go 版本并移植到其他 OS，因此实现必须遵守以下原则：
 
 1. **共享 core 单一真源。** `.myx` 解析、imports/ABI 解析、重定位、类型 canonical 化、GC/栈图、moduledata 构造、init 顺序、manifest 读取都放在 OS 无关的 `cmd/myoscore`。OS main 只保留薄 backend（符号提取、映射/保护、调用/跳板、OS I/O、unwind/security）。
-   - 当前已落地：`cmd/myoscore` 承载 `HostExport`、`HostTypePtr`、`HostTypeKey`、`HostTypeExports`、`AutoSymbolExports`，以及 pclntab/字符串/GC mask 共享辅助（`ReadString`、`FindFunc`、`FindFuncMaybe`、`BuildDataGCMask`）；Linux/Windows loader 已改为调用它。
+   - 当前已落地：`cmd/myoscore` 承载 `HostExport`、`HostTypePtr`、`HostTypeKey`、`HostTypeExports`、`AutoSymbolExports`，pclntab/字符串/GC mask 共享辅助（`ReadString`、`FindFunc`、`FindFuncMaybe`、`BuildDataGCMask`），以及 OS 无关的 `.myx` 容器解析器（`ParseImage`/`ImageBuilder`）；Linux/Windows loader 已改为调用它。
    - 下一步：把 `.myx` 解析、重定位、GC mask、moduledata 构造、init 顺序、通用入口/测试 harness 也移入 `cmd/myoscore`。
 2. **薄 OS backend 接口。** 新 OS 只实现 `HostSymbols`（ELF/PE/Mach-O）、`Map/Protect`、`Call/Trampoline`、OS I/O、unwind/security；不复制 loader 核心。OS-targeted 模块只切换对应 OS 的 host/stdlib manifest。
 3. **fork overlay 最小化。**
