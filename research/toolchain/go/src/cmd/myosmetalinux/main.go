@@ -201,6 +201,7 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"runtime.newproc":          {ABI: 0, Addr: rt("runtime.newproc", "")},
 		"runtime.gcWriteBarrier1":  {ABI: 0, Addr: rt("runtime.gcWriteBarrier1", "")},
 		"runtime.gcWriteBarrier2":  {ABI: 0, Addr: rt("runtime.gcWriteBarrier2", "")},
+		"runtime.gcWriteBarrier3":    {ABI: 0, Addr: rt("runtime.gcWriteBarrier3", "")},
 		"runtime.gcWriteBarrier4":    {ABI: 0, Addr: rt("runtime.gcWriteBarrier4", "")},
 		"runtime.writeBarrier":     {ABI: 0, Addr: rt("runtime.writeBarrier", "")},
 		"runtime.newobject":        {ABI: 0, Addr: rt("runtime.newobject", "")},
@@ -227,6 +228,7 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"type:interface {}":        {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*any)(nil)).Elem())},
 		"type:func() int":          {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(func() int { return 0 }))},
 		"type:time.Time":             {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(time.Time{}))},
+		"type:*time.Time":            {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*time.Time)(nil)))},
 		"type:func() string":       {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(func() string { return "" }))},
 		"type:myos/mod45.T":        {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(mod45.T{}))},
 		"type:myos/mod46.I":        {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*mod46.I)(nil)).Elem())},
@@ -1687,6 +1689,30 @@ func main() {
 			panic("mod72 saved *time.Time GC root failed")
 		}
 		fmt.Println("module-heap-gc-root-ok")
+	} else if entryName == "myos/mod73.Save" {
+		callAdd(entryAddr, 0, 0)
+		runtime.GC()
+		var sink []*[24]byte
+		for i := 0; i < 20000; i++ {
+			sink = append(sink, new([24]byte))
+		}
+		sink = nil
+		runtime.GC()
+		runIdx := -1
+		for i, s := range img.syms {
+			if s.name == "myos/mod73.Run" && s.section == 0 {
+				runIdx = i
+			}
+		}
+		if runIdx < 0 {
+			panic("mod73 Run symbol not found")
+		}
+		r := callAdd(symAddr[runIdx], 0, 0)
+		fmt.Printf("Run()=%d (want 2072)\n", r)
+		if r != 2072 {
+			panic("mod73 custom Node GC scan failed")
+		}
+		fmt.Println("module-custom-type-gc-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
