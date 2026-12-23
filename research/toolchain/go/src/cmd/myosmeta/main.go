@@ -18,6 +18,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -179,6 +181,20 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"time.Time.Hour":             {ABI: 0, Addr: reflect.ValueOf(time.Time.Hour).Pointer()},
 		"time.Time.Minute":           {ABI: 0, Addr: reflect.ValueOf(time.Time.Minute).Pointer()},
 		"time.Time.Second":           {ABI: 0, Addr: reflect.ValueOf(time.Time.Second).Pointer()},
+		"os.CreateTemp":                  {ABI: 0, Addr: reflect.ValueOf(os.CreateTemp).Pointer()},
+		"os.(*File).Name":                {ABI: 0, Addr: reflect.ValueOf((*os.File).Name).Pointer()},
+		"os.(*File).Write":               {ABI: 0, Addr: reflect.ValueOf((*os.File).Write).Pointer()},
+		"os.(*File).Close":               {ABI: 0, Addr: reflect.ValueOf((*os.File).Close).Pointer()},
+		"os.Remove":                      {ABI: 0, Addr: reflect.ValueOf(os.Remove).Pointer()},
+		"os.ReadFile":                    {ABI: 0, Addr: reflect.ValueOf(os.ReadFile).Pointer()},
+		"sync/atomic.CompareAndSwapPointer": {ABI: 0, Addr: reflect.ValueOf(atomic.CompareAndSwapPointer).Pointer()},
+		"sync/atomic.SwapPointer":        {ABI: 0, Addr: reflect.ValueOf(atomic.SwapPointer).Pointer()},
+		"sync/atomic.StorePointer":       {ABI: 0, Addr: reflect.ValueOf(atomic.StorePointer).Pointer()},
+		"type:*os.dirInfo":               {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*os.MyOSDirInfo)(nil)))},
+		"type:sync/atomic.noCopy":        {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(atomic.MyOSNoCopy{}))},
+		"type:sync.Mutex":                {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(sync.Mutex{}))},
+		"type:[]uintptr":                 {ABI: 0, Addr: hostTypePtr(reflect.TypeOf([]uintptr{}))},
+		"type:[]uint8":                   {ABI: 0, Addr: hostTypePtr(reflect.TypeOf([]byte{}))},
 		"strings.(*Builder).WriteString": {ABI: 0, Addr: reflect.ValueOf((*strings.Builder).WriteString).Pointer()},
 		"strings.(*Builder).WriteByte":   {ABI: 0, Addr: reflect.ValueOf((*strings.Builder).WriteByte).Pointer()},
 		"strings.(*Builder).Len":         {ABI: 0, Addr: reflect.ValueOf((*strings.Builder).Len).Pointer()},
@@ -186,7 +202,6 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"bytes.Equal":                {ABI: 0, Addr: reflect.ValueOf(bytes.Equal).Pointer()},
 		"strconv.Atoi":               {ABI: 0, Addr: reflect.ValueOf(strconv.Atoi).Pointer()},
 		"strconv.Itoa":               {ABI: 0, Addr: reflect.ValueOf(strconv.Itoa).Pointer()},
-		"os.ReadFile":                {ABI: 0, Addr: reflect.ValueOf(os.ReadFile).Pointer()},
 	}
 	for name, e := range exports {
 		if e.Addr == 0 {
@@ -1821,6 +1836,13 @@ func main() {
 			panic("mod63 reflect import failed")
 		}
 		fmt.Println("module-reflect-import-ok")
+	} else if entryName == "myos/mod75.Run" {
+		r := callAdd(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 105)\n", r)
+		if r != 105 {
+			panic("mod75 os file I/O failed")
+		}
+		fmt.Println("module-file-io-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
