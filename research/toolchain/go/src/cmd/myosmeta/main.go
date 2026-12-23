@@ -151,6 +151,27 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"strings.HasPrefix":          {ABI: 0, Addr: reflect.ValueOf(strings.HasPrefix).Pointer()},
 		"sort.Ints":                  {ABI: 0, Addr: reflect.ValueOf(sort.Ints).Pointer()},
 		"sort.Slice":                 {ABI: 0, Addr: reflect.ValueOf(sort.Slice).Pointer()},
+		"reflect.TypeOf":                 {ABI: 0, Addr: reflect.ValueOf(reflect.TypeOf).Pointer()},
+		"reflect.flag.kind":              {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagKind).Pointer()},
+		"reflect.flag.mustBe":            {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagMustBe).Pointer()},
+		"reflect.flag.mustBeAssignable":  {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagMustBeAssignable).Pointer()},
+		"reflect.flag.mustBeAssignableSlow": {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagMustBeAssignableSlow).Pointer()},
+		"reflect.flag.mustBeExported":    {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagMustBeExported).Pointer()},
+		"reflect.flag.mustBeExportedSlow": {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagMustBeExportedSlow).Pointer()},
+		"reflect.flag.panicNotMap":       {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagPanicNotMap).Pointer()},
+		"reflect.flag.ro":                {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagRo).Pointer()},
+		"type:reflect.Type":              {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*reflect.Type)(nil)).Elem())},
+		"type:reflect.ChanDir":           {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(reflect.ChanDir(0)))},
+		"type:reflect.Kind":              {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(reflect.Kind(0)))},
+		"type:reflect.StructField":       {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(reflect.StructField{}))},
+		"type:reflect.Method":            {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(reflect.Method{}))},
+		"type:reflect.flag":              {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(reflect.MyOSFlag(0)))},
+		"type:complex128":                {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(complex128(0)))},
+		"type:float64":                   {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(float64(0)))},
+		"type:int64":                     {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(int64(0)))},
+		"type:uint64":                    {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(uint64(0)))},
+		"type:*internal/abi.Type":        {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*abi.Type)(nil)))},
+		"type:*internal/abi.UncommonType": {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*abi.UncommonType)(nil)))},
 		"time.Unix":                  {ABI: 0, Addr: reflect.ValueOf(time.Unix).Pointer()},
 		"time.Time.UTC":              {ABI: 0, Addr: reflect.ValueOf(time.Time.UTC).Pointer()},
 		"time.Time.Year":             {ABI: 0, Addr: reflect.ValueOf(time.Time.Year).Pointer()},
@@ -1172,7 +1193,7 @@ func main() {
 		var target uintptr
 		var hostTypeAddr uintptr
 		typ := r.typ & 0x7fff
-		if typ == 23 || typ == 24 || typ == 10 || typ == 99 {
+		if typ == 23 || typ == 24 || typ == 10 || typ == 99 || typ == 25 {
 			continue
 		}
 		if r.symIndex != 0xffffffff && int(r.symIndex) < len(symAddr) {
@@ -1793,6 +1814,13 @@ func main() {
 			panic("mod74 complex Holder GC scan failed")
 		}
 		fmt.Println("module-complex-type-gc-ok")
+	} else if entryName == "myos/mod63.Run" {
+		r := callAdd(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 11)\n", r)
+		if r != 11 {
+			panic("mod63 reflect import failed")
+		}
+		fmt.Println("module-reflect-import-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
