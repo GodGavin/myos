@@ -890,6 +890,19 @@ GitHub Linux CI：run [51241132816](https://github.com/GodGavin/myos/actions/run
 
 manifest 现已包含全部 text/data ABI 版本与类型描述符；loader 优先选择 ABIInternal 版本（module image 的 import ABI 字段仍写 0），并删除双端 38 条手工 runtime 导出。当前手工表只剩 loader 自有 stub（zerobase/zeroVal/makeslice/morestack/panicwrap/memequal 等）和 `reflect.flag.*` 包装。下一步继续收敛这些 stub，并加入 ABI 签名 hash/itab。
 
+### 2.40 测试 harness 与 mod46 注入外移到共享 core
+
+继续把 loader 中的模块测试逻辑移出：
+
+- 新增 [cmd/myoscore/harness.go](<research/toolchain/go/src/cmd/myoscore/harness.go>)：`HarnessEnv` + `RunTests`，承载所有 modNN 测试分支、mod46 host itab 注入、mod51 GC mask 检查、mod72/73/74 GC 压力测试、mod75 io_uring 统计打印；
+- 双端 loader 删除整段 `if entryName == "myos/modNN..."` 测试分支、模块类型变量收集（moduleType45/46/53/54/56/57）和 mod46 注入代码，只实现 `HarnessEnv`（callAdd、符号表、GC data、UringStats）后调用 `myoscore.RunTests`；
+- Linux 的 `UringStats` 调用 `poll.MyOSUringStats()`，Windows 返回 unavailable；
+- 当前 loader 行数：Linux 743 / Windows 806；共享 core 共 1345 行（其中 harness 396 行）。
+
+CI：Linux [51326492964](https://github.com/GodGavin/myos/actions/runs/51326492964)、Windows [51327065105](https://github.com/GodGavin/myos/actions/runs/51327065105) 通过；本地 Windows 44 镜像、QEMU Linux mod75 通过。
+
+loader 主流程现在只负责 OS 映射/符号表/调用/注册/启动，测试语义集中在共享 harness；下一步继续把 loader 加载流程本身抽成共享 core + OS backend，并推进链接器直接输出 `.myx`。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
