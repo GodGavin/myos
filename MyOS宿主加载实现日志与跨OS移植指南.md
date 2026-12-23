@@ -945,6 +945,32 @@ CI：Linux [51347897277](https://github.com/GodGavin/myos/actions/runs/513478972
 
 边界：两代模块在启动时一起加载，路由是 loader 局部变量；还没有 generation registry、按路由排空计数、Busy/退役/物理卸载，也没有代际 GC 根管理。这是多代同进程/切换/回滚的原型验证，不等于 G5 完整验收。
 
+### 2.44 G5 host generation registry：Busy、排空、回滚、退役
+
+新增共享 [cmd/myoscore/generation.go](<research/toolchain/go/src/cmd/myoscore/generation.go>)：
+
+- `Generation`：`ID/Name/state/refs`，状态 `Ready -> Active -> Draining -> Retired`；
+- `GenerationManager`：`Add`、`Activate/Switch`、`Rollback`、`Acquire`/`Release`、`Drain`、`Retire`、`Current`/`State`；
+- `Acquire` 对当前代 `refs++`；切换时旧代转 `Draining`；`Retire` 在仍有 ref 时返回 `ErrGenBusy`；`Drain` 等待 refs 归零；`Rollback` 回到上一个仍非 retired 的代；
+- 这是宿主生命周期策略，不改变模块代码和 Go 语义；当前只做逻辑退役/状态管理，不释放代码映射。
+
+双端 loader 在 `MYOS_IMAGES` 多代分支接入 manager，验证输出：
+
+```text
+hot-modules=2
+hot-gen1=1
+hot-gen2=2
+hot-busy-ok
+hot-rollback=1
+hot-retire-ok
+hot-gen2-after-retire=2
+module-hot-update-ok
+```
+
+Linux QEMU 与 Windows 本地一致；CI：Linux [51361488086](https://github.com/GodGavin/myos/actions/runs/51361488086)、Windows [51362202869](https://github.com/GodGavin/myos/actions/runs/51362202869) 通过（47 镜像 + 热更新生命周期流程）。
+
+边界：仍无真实 loading-after-start、按路由多路由表、物理卸载、代际类型 canonical 化、GC 根/栈引用追踪；`ErrGenBusy` 仅基于宿主调用 ref，不覆盖模块内保存函数值/uintptr 的泄漏。G5 只算机制原型，不是完整验收。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
