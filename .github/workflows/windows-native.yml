@@ -94,6 +94,10 @@ jobs:
           export GOTOOLCHAIN=local GO111MODULE=off GOPROXY=off GOOS=windows GOARCH=amd64 CGO_ENABLED=0
           "$GOROOT/bin/go.exe" run cmd/myosgencheck
 
+      - name: Verify portable image hashes
+        shell: bash
+        run: bash research/verify/check-image-hashes.sh
+
       - name: Run module benchmarks
         shell: pwsh
         run: |
