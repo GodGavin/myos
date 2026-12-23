@@ -2412,6 +2412,10 @@ mod14 高频调用崩溃在 `GOGC=off` 和 `GODEBUG=asyncpreemptoff=1` 下仍复
 
 模块栈检查调用 ABI0 `runtime.morestack_noctxt`/`runtime.morestack`；此前 manifest 统一选 ABIInternal 包装器。已修正为对这两个符号选 ABI0。CI Linux [51394250424](https://github.com/GodGavin/myos/actions/runs/51394250424)、Windows [51395171554](https://github.com/GodGavin/myos/actions/runs/51395171554) 通过。mod14 高频调用崩溃仍存在，说明泛型/栈映射问题未被该修正解决。
 
+### 1.101 PE metadata 与 Windows-targeted 模块
+
+`myosimage2` 增加 `debug/pe` 支持，可从 Windows metadata exe 的 COFF 符号读取 `runtime.pclntab`/`go:func.*`/`runtime.rodata` 生成 `.myx`。Windows CI 新步骤构建 `GOOS=windows` 的 mod14 对象和 metadata exe，生成 `target=windows/amd64` 镜像并由 Windows host 运行成功。CI Windows [51399283766](https://github.com/GodGavin/myos/actions/runs/51399283766)、Linux [51400466092](https://github.com/GodGavin/myos/actions/runs/51400466092) 通过。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
