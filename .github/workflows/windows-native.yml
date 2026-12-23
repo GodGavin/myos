@@ -31,6 +31,7 @@ jobs:
           cp -r "$SRC/cmd/myosimage2" go/src/cmd/
           cp "$SRC/runtime/myos_register.go" go/src/runtime/
           cp "$SRC/os/file_windows.go" go/src/os/
+          cp "$SRC/reflect/myos_alias.go" go/src/reflect/
 
       - name: Build patched Go toolchain
         shell: cmd
