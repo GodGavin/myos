@@ -12,7 +12,8 @@ type myosManifestEntry struct {
 	Name   string `json:"name"`
 	Addr   int64 `json:"addr"`
 	Size   int64 `json:"size"`
-	Kind   uint8  `json:"kind"` // 1 = type descriptor
+	Kind   uint8  `json:"kind"` // 1=type, 2=text, 3=data
+	ABI    uint32 `json:"abi"`
 }
 
 type myosManifest struct {
@@ -32,7 +33,25 @@ func myosWriteManifest(ctxt *Link) {
 	for i := 1; i < ctxt.loader.NDef(); i++ {
 		s := loader.Sym(i)
 		name := ctxt.loader.SymName(s)
-		if !strings.HasPrefix(name, "type:") {
+		if name == "" {
+			continue
+		}
+		version := ctxt.loader.SymVersion(s)
+		var kind uint8
+		switch {
+		case strings.HasPrefix(name, "type:"):
+			kind = 1
+		case ctxt.loader.SymType(s).IsText():
+			if version != 0 {
+				continue
+			}
+			kind = 2
+		case ctxt.loader.SymType(s).IsData():
+			if version != 0 {
+				continue
+			}
+			kind = 3
+		default:
 			continue
 		}
 		addr := ctxt.loader.SymValue(s)
@@ -43,7 +62,8 @@ func myosWriteManifest(ctxt *Link) {
 			Name: name,
 			Addr: addr,
 			Size: ctxt.loader.SymSize(s),
-			Kind: 1,
+			Kind: kind,
+			ABI:  uint32(version),
 		})
 	}
 	b, err := json.Marshal(man)
