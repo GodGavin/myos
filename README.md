@@ -24,7 +24,7 @@ The verified images are:
 
 `mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40 mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54 mod55 mod56 mod57 mod58 mod59 mod60 mod61 mod62 mod63 mod64 mod65 mod66 mod67 mod68 mod69 mod70 mod71 mod72 mod73 mod74 mod75 mod76`.
 
-Verified runs: Linux [51303444585](https://github.com/GodGavin/myos/actions/runs/51303444585), Windows [51303969265](https://github.com/GodGavin/myos/actions/runs/51303969265).
+Verified runs: Linux [51322905659](https://github.com/GodGavin/myos/actions/runs/51322905659), Windows [51323588871](https://github.com/GodGavin/myos/actions/runs/51323588871).
 
 - `mod46`: module-defined interface type × host implementation obtains the itab from `runtime.getitab`; output `module-interface-canonical-ok`.
 - `mod53`: module-defined interface × module implementation through the compiler-generated static itab (`go:itab.*`), including `R_METHODOFF` method tables and a value-receiver method wrapper; output `module-iface-static-itab-ok`. The loader also resolves `runtime.getitab(module interface, module impl)` through the UncommonType method table and calls `itab.Fun[0]`; output `getitab-call=42`, `module-iface-getitab-ok`.
@@ -53,7 +53,7 @@ Verified runs: Linux [51303444585](https://github.com/GodGavin/myos/actions/runs
 - `mod76`: module directly uses `reflect.Value` methods — `reflect.ValueOf(42)`, `v.Int()`, `v.String()`; output `Run()=53`, `module-reflect-value-ok`.
 - Shared loader core: automatic host symbol/type exports, `.myx` parsing, init ordering, relocation, runtime layout and moduledata construction live in `cmd/myoscore`; module-specific data patches for mod14/33/35/36/40/41/45/47 were removed after rebuilding images with the current builder. Linux regular files use io_uring; Windows regular files use `FILE_FLAG_OVERLAPPED`/runtime IOCP.
 - Full stdlib host: fork `cmd/link` adds `-myoskeepall`; `gen-stdlib-imports.sh` blank-imports the complete non-internal standard library and hosts build with `-ldflags=-myoskeepall`. Host loader now relies on automatic symbol/type exports for standard-library calls (35 manual stdlib function exports removed); module-specific data patches for mod14/33/35/36/40/41/45/47 were removed after rebuilding images with the current builder.
-- Build-time manifest: fork `cmd/link` adds `-myosmanifest` to emit ABI0 text/data symbols plus all `type:` descriptors (PE addresses normalized to RVA); the loader reads `<host>.myosmanifest`, and the two loaders no longer carry manual `type:` entries (43 removed per side). Runtime stub fallbacks remain for special ABI/runtime symbols.
+- Build-time manifest: fork `cmd/link` adds `-myosmanifest` to emit all text/data ABI versions plus `type:` descriptors (PE addresses normalized to RVA); the loader prefers ABIInternal text symbols, reads `<host>.myosmanifest`, and the two loaders no longer carry manual `type:` entries (43 removed per side) or manual runtime entries (38 removed per side). Only loader-owned stubs and `reflect.flag.*` wrappers remain.
 
 Repository scope: this repository currently contains the minimal CI set (MyOS-specific Go source files, the 44 `.myx` images, docs, workflows and test scripts). The full module source corpus and verification tools remain in the local workspace and have not all been pushed yet.
 
