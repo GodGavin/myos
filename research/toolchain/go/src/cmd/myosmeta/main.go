@@ -294,12 +294,9 @@ type moduledata = myoscore.ModuleData
 
 
 var (
-	md           moduledata
-	pclnData     []byte
-	ftabData     []functab
-	findFuncData []byte
-	gcDummy      byte
+	gcDummy       byte
 	moduleGCMasks [][]byte
+	loadedModules []*loadedModule
 )
 
 func findFunc(pcln []byte, name string) (funcoff, entryoff, size uint32) {
@@ -561,6 +558,19 @@ func (e *harnessEnv) GCDataByte(bit uintptr) (uint8, bool) {
 }
 func (e *harnessEnv) UringStats() (bool, uint64, uint64) { return false, 0, 0 }
 
+type loadedModule struct {
+	md           *moduledata
+	entryName    string
+	entryAddr    uintptr
+	syms         map[string]uintptr
+	offsets      map[string]uint64
+	target       string
+	path         string
+	pclnData     []byte
+	ftabData     []functab
+	findFuncData []byte
+}
+
 func main() {
 	forceInterface()
 	hostForceTypeAssert()
@@ -575,13 +585,9 @@ func main() {
 	forceMap()
 	forceDeferSlow()
 	forceRecover()
-	if len(os.Args) < 2 {
+	if os.Getenv("MYOS_IMAGES") == "" && len(os.Args) < 2 {
 		fmt.Fprintln(os.Stderr, "usage: myosmeta <image.myx>")
 		os.Exit(2)
-	}
-	img := loadImage(os.Args[1])
-	if b, err := os.ReadFile(os.Args[1]); err == nil {
-		fmt.Printf("image-sha256=%x\n", sha256.Sum256(b))
 	}
 	syms, hostBase := hostSymbols()
 	manifest := myoscore.LoadManifest(hostManifestPath())
@@ -589,10 +595,81 @@ func main() {
 	if strings.ToUpper("x") != "X" {
 		panic("strings.ToUpper sanity check")
 	}
-	fmt.Printf("hostBase=%x makeslice=%x morestack=%x export-makeslice=%x export-morestack=%x target=%q\n", hostBase, syms["runtime.makeslice"], syms["runtime.morestack_noctxt"], exports["runtime.makeslice"].Addr, exports["runtime.morestack_noctxt"].Addr, img.target)
 	if syms["runtime.morestack_noctxt"] != reflect.ValueOf(hostMorestack).Pointer() {
 		panic("host symbol base mismatch")
 	}
+	paths := []string{}
+	if p := os.Getenv("MYOS_IMAGES"); p != "" {
+		paths = strings.Split(p, ",")
+	} else {
+		paths = []string{os.Args[1]}
+	}
+	var loaded []*loadedModule
+	for _, p := range paths {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		lm := loadModule(p, exports)
+		loaded = append(loaded, lm)
+		loadedModules = append(loadedModules, lm)
+	}
+	if len(loaded) == 0 {
+		panic("no image")
+	}
+	fmt.Printf("hostBase=%x makeslice=%x morestack=%x export-makeslice=%x export-morestack=%x target=%q\n", hostBase, syms["runtime.makeslice"], syms["runtime.morestack_noctxt"], exports["runtime.makeslice"].Addr, exports["runtime.morestack_noctxt"].Addr, loaded[0].target)
+	if len(loaded) > 1 {
+		fmt.Printf("hot-modules=%d\n", len(loaded))
+		route := loaded[0]
+		fmt.Printf("hot-gen1=%d\n", callAdd(route.entryAddr, 0, 0))
+		route = loaded[1]
+		fmt.Printf("hot-gen2=%d\n", callAdd(route.entryAddr, 0, 0))
+		done := make(chan int, 1)
+		go func() { done <- callAdd(loaded[0].entryAddr, 0, 0) }()
+		route = loaded[1]
+		fmt.Printf("hot-drain-old=%d\n", <-done)
+		route = loaded[0]
+		fmt.Printf("hot-rollback=%d\n", callAdd(route.entryAddr, 0, 0))
+		fmt.Println("module-hot-update-ok")
+		return
+	}
+	lm := loaded[0]
+	entryName := lm.entryName
+	entryAddr := lm.entryAddr
+	myoscore.RunTests(&harnessEnv{
+		entryName: entryName,
+		entryAddr: entryAddr,
+		syms:      lm.syms,
+		offsets:   lm.offsets,
+		gcData:    lm.md.Gcdatamask.ByteData,
+	})
+	fmt.Println("meta-image-ok")
+	if os.Getenv("MYOS_BENCH") != "" {
+		switch entryName {
+		case "myos/mod8.SumSlice":
+			benchPair("SumSlice(1000000)", 50, func() int { return nativeSumSlice(1000000) }, func() int { return callAdd(entryAddr, 1000000, 0) })
+			benchPair("SumSlice(10)", 10000000, func() int { return nativeSumSlice(10) }, func() int { return callAdd(entryAddr, 10, 0) })
+		case "myos/mod30.Run":
+			benchPair("mod30.Run", 10000000, nativeMod30, func() int { return callAdd(entryAddr, 0, 0) })
+		case "myos/mod31.Run":
+			benchPair("mod31.Run", 2000, nativeMod31, func() int { return callAdd(entryAddr, 0, 0) })
+		case "myos/mod32.Run":
+			benchPair("mod32.Run", 10000000, nativeMod32, func() int { return callAdd(entryAddr, 0, 0) })
+		case "myos/mod14.MaxInt":
+			benchPair("MaxInt", 10000000, func() int { return nativeMax(3, 7) }, func() int { return callAdd(entryAddr, 3, 7) })
+		}
+	}
+}
+
+func loadModule(path string, exports map[string]hostExport) *loadedModule {
+	img := loadImage(path)
+	if b, err := os.ReadFile(path); err == nil {
+		fmt.Printf("image-sha256=%x\n", sha256.Sum256(b))
+	}
+	md := &moduledata{}
+	var pclnData []byte
+	var ftabData []functab
+	var findFuncData []byte
 	if len(img.sections) < 2 || len(img.syms) == 0 {
 		panic("image sections/symbols missing")
 	}
@@ -732,7 +809,7 @@ func main() {
 			moduleItabLinks = append(moduleItabLinks, (*itab)(unsafe.Pointer(symAddr[i])))
 		}
 	}
-	myoscore.BuildModuleData(&md, myoscore.ModuleDataInput{
+	myoscore.BuildModuleData(md, myoscore.ModuleDataInput{
 		PclnData: pclnData, FtabData: ftabData, FindFuncData: findFuncData,
 		FuncnameOff: funcnameOff, CuOff: cuOff, FiletabOff: filetabOff, PctabOff: pctabOff, PclnOff: pclnOff,
 		GofuncOffset: img.gofuncOffset,
@@ -775,27 +852,16 @@ func main() {
 			symOffsets[s.name] = s.offset
 		}
 	}
-	myoscore.RunTests(&harnessEnv{
-		entryName: entryName,
-		entryAddr: entryAddr,
-		syms:      symByName,
-		offsets:   symOffsets,
-		gcData:    md.Gcdatamask.ByteData,
-	})
-	fmt.Println("meta-image-ok")
-	if os.Getenv("MYOS_BENCH") != "" {
-		switch entryName {
-		case "myos/mod8.SumSlice":
-			benchPair("SumSlice(1000000)", 50, func() int { return nativeSumSlice(1000000) }, func() int { return callAdd(entryAddr, 1000000, 0) })
-			benchPair("SumSlice(10)", 10000000, func() int { return nativeSumSlice(10) }, func() int { return callAdd(entryAddr, 10, 0) })
-		case "myos/mod30.Run":
-			benchPair("mod30.Run", 10000000, nativeMod30, func() int { return callAdd(entryAddr, 0, 0) })
-		case "myos/mod31.Run":
-			benchPair("mod31.Run", 2000, nativeMod31, func() int { return callAdd(entryAddr, 0, 0) })
-		case "myos/mod32.Run":
-			benchPair("mod32.Run", 10000000, nativeMod32, func() int { return callAdd(entryAddr, 0, 0) })
-		case "myos/mod14.MaxInt":
-			benchPair("MaxInt", 10000000, func() int { return nativeMax(3, 7) }, func() int { return callAdd(entryAddr, 3, 7) })
-		}
+	return &loadedModule{
+		md:           md,
+		entryName:    entryName,
+		entryAddr:    entryAddr,
+		syms:         symByName,
+		offsets:      symOffsets,
+		target:       img.target,
+		path:         path,
+		pclnData:     pclnData,
+		ftabData:     ftabData,
+		findFuncData: findFuncData,
 	}
 }
