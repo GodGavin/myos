@@ -2358,6 +2358,12 @@ fork 链接器新增 `-myoskeepall`，保留所有 defined symbols；通过 `go 
 
 限制：宿主通过 blank import 全部标准库 + keepall 实现，体积约 33MB；构建期 manifest/ABI hash、通用 canonical interning、手工类型 fallback/别名清理尚未完成。
 
+### 1.90 构建期类型 manifest 与自动类型导出
+
+fork 链接器新增 `-myosmanifest`，在布局/重定位后输出所有 `type:` 符号的 name/addr/size/kind JSON；PE 地址归一化为 RVA。新增 `cmd/myoscore/manifest.go`，loader 读取 manifest 并提供类型导出；双端 loader 删除全部 43 条手工 `type:` 条目。manifest 使用 `.myosmanifest` 后缀避免 Windows SxS 冲突。
+
+本地 Windows 44 镜像、QEMU Linux 带 manifest 的 mod75 通过；CI：Linux [51298178210](https://github.com/GodGavin/myos/actions/runs/51298178210)、Windows [51298997347](https://github.com/GodGavin/myos/actions/runs/51298997347) 通过。manifest 目前只包含类型；函数/数据/itab/ABI hash 扩展待做。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
