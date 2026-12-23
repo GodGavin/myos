@@ -750,6 +750,34 @@ func Run() int {
 
 未验证：`-l=4` 构建（78 个导入，大量 `reflect.(*rtype).*` 方法表达式，需要更多包装/导出）；`reflect.Value` 的方法（Int/String/Interface/Set 等）、未导出 `*reflect.rtype` 类型的 canonical interning、模块直接使用其他标准库包（time/os/net 等）的更完整 API 面。
 
+### 2.33 模块直接使用 os 文件 API 与 sync/atomic 导出（mod75）
+
+`mod75`：
+
+```go
+f, err := os.CreateTemp(".", "myos75-*")
+name := f.Name()
+n, err := f.Write([]byte("hello"))
+f.Close()
+data, err := os.ReadFile(name)
+os.Remove(name)
+// 成功时返回 len(data)+100 = 105
+```
+
+镜像 imports（25 项）：`os.CreateTemp`、`os.(*File).Name/Write/Close`、`os.Remove`、`os.ReadFile`、`runtime.morestack_noctxt`、`os..inittask`、`sync/atomic.CompareAndSwapPointer/SwapPointer/StorePointer`、`type:*os.dirInfo`、`type:unsafe.Pointer`、`runtime.memequal64`、`runtime.memequal0`、`type:sync/atomic.noCopy`、`type:bool`、`runtime.memequal_varlen`、`type:uintptr`、`type:[]uintptr`、`type:[]uint8`、`type:sync.Mutex`、`type:int`、`type:uint8`。其中 `sync/atomic.*` 与 `*os.dirInfo`/`sync.Mutex` 来自模块对象中内联的标准库代码/类型引用。
+
+实现：
+
+1. 新增 fork 文件 [os/myos_alias.go](<research/toolchain/go/src/os/myos_alias.go>)（`type MyOSDirInfo = dirInfo`）和 [sync/atomic/myos_alias.go](<research/toolchain/go/src/sync/atomic/myos_alias.go>)（`type MyOSNoCopy = noCopy`），为未导出类型提供 canonical 宿主类型描述符；两个 workflow 的复制步骤加入这两个文件。
+2. 双端 loader 新增宿主导出：`os.CreateTemp`、`os.(*File).Name/Write/Close`、`os.Remove`、`sync/atomic.CompareAndSwapPointer/SwapPointer/StorePointer`；类型 `type:*os.dirInfo`、`type:sync/atomic.noCopy`、`type:sync.Mutex`、`type:[]uintptr`、`type:[]uint8`。`os.ReadFile` 与 `type:uint8` 原本已存在，本轮去除了重复项。
+3. 本地环境 `os.CreateTemp("", ...)` 访问系统临时目录被拒绝（`Access is denied`，与本 loader 无关）；测试改用当前目录 `"."`，CI 工作目录可写。
+
+结果：`Run()=105`、`module-file-io-ok`。镜像 [mod75-meta.myx](<research/proto/build/mod75-meta.myx>)：symbols=124 imports=25 relocs=305 text=1002 data=4360，SHA256=`ccfa1330a7c2bc1001c2cdb3ef847c6d4102561db26ac66059e28d749376ec9c`。GitHub CI：Linux [51234682359](https://github.com/GodGavin/myos/actions/runs/51234682359)、Windows [51235087506](https://github.com/GodGavin/myos/actions/runs/51235087506) 均通过（43 个镜像），脚本要求 `module-file-io-ok`。
+
+Windows 宿主 `os/file_windows.go` 已把普通文件默认设为 `FILE_FLAG_OVERLAPPED` 并走 runtime IOCP；本测试在 Windows runner 上通过 `os.CreateTemp`/`Write`/`Close`/`ReadFile`/`Remove` 验证该路径与模块 ABI 兼容。Linux 透明 io_uring 文件 I/O 仍未实现，不能把本测试等同于 G 级异步 I/O 验收。
+
+未验证：模块直接调用 `os.Open`/`os.OpenFile`/`(*os.File).Read/Seek/ReadAt/WriteAt`、目录操作、权限/错误路径、大文件/并发 I/O、Linux io_uring 路径。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
