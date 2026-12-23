@@ -496,7 +496,7 @@ imports 新增 `runtime.zeroVal`；loader 增加宿主导出 `runtime.zeroVal`�
 
 结果：`Run()=15`、`module-reflect-ptr-slice-ok`。镜像 [mod65-meta.myx](<research/proto/build/mod65-meta.myx>)：symbols=24 imports=12 relocs=55 text=209 data=664，SHA256=`3b6961e8872669cdde8100a504e2ec2374eed9b7da5cb4daf81f77d19a515fa7`。GitHub CI：Linux [51099901999](https://github.com/GodGavin/myos/actions/runs/51099901999)、Windows [51100584624](https://github.com/GodGavin/myos/actions/runs/51100584624) 均通过（32 个镜像）。
 
-补充：模块自己 `import "reflect"` 的探针（mod63）**尚未通过**。对象里会出现 `reflect.flag.kind`、`reflect.flag.mustBe*`、`reflect.flag.panicNotMap`、`reflect.flag.ro` 等未导出内部方法，以及 `type:reflect.Kind/StructField/Method`、`type:*internal/abi.Type` 等类型；其中 `-l=4` 构建会产生 78 个导入（大量 `reflect.(*rtype).*` 方法）。运行还需要：跳过 marker reloc 25（R_USENAMEDMETHOD）并导出这些符号；未导出类型（`reflect.flag`/`*reflect.rtype`）无法用宿主 reflect 直接取得，需要 stdlib 内部导出或 canonical 类型 interning。该问题记录为后续工作，不算已验证能力。
+补充：模块自己 `import "reflect"` 的探针（mod63）当时尚未通过；其阻塞点与后续修复见 2.32 节（现已通过）。
 
 ### 2.23 通用模块 init task 执行（MyOSRunInitTask）与 mod66
 
@@ -722,6 +722,33 @@ loader：`Save` → `runtime.GC()` → 20000×64 字节分配压力 → `runtime
 镜像 [mod74-meta.myx](<research/proto/build/mod74-meta.myx>)：symbols=28 imports=18 relocs=77 text=576 data=824，SHA256=`d8dfdac411aa362167c90687fe5ca473fd4b727afbaa7baf855814f948f53d62`。GitHub CI：Linux [51229042808](https://github.com/GodGavin/myos/actions/runs/51229042808)、Windows [51229474734](https://github.com/GodGavin/myos/actions/runs/51229474734) 均通过（41 个镜像），脚本要求 `module-complex-type-gc-ok`。
 
 未验证：map/函数/字符串字段（含指针到数组/对象）、大对象与堆外分配（noscan span 精确位图）、并发 GC 压力/写屏障竞争、卸载移除 GC 根。
+
+### 2.32 模块直接 import reflect（mod63）
+
+`mod63`：
+
+```go
+package mod63
+import "reflect"
+type T struct{ V int }
+func Run() int {
+    t := reflect.TypeOf(T{})
+    return len(t.PkgPath()) + len(t.Name()) // "myos/mod63"(10) + "T"(1) = 11
+}
+```
+
+镜像 imports 共 35 项，包括 `reflect.TypeOf`、8 个 `reflect.flag.*` 内部方法、`type:reflect.Type/ChanDir/Kind/StructField/Method/flag`、`type:*internal/abi.Type`、`type:*internal/abi.UncommonType`、`type:complex128/float64/int64/uint64`、`type:bool/string/[]int/int/uintptr/unsafe.Pointer`、`runtime.zeroVal/memequal64/interequal/memequal_varlen/morestack_noctxt`，以及 marker 重定位产生的 `pkg=0` 和空名 import。
+
+实现（双端 loader 相同）：
+
+1. fork 新增 [reflect/myos_alias.go](<research/toolchain/go/src/reflect/myos_alias.go>)：`type MyOSFlag = flag`，并为 8 个未导出方法提供 `//go:noinline` 导出包装（`MyOSFlagKind`、`MyOSFlagMustBe`、`MyOSFlagMustBeExported[Slow]`、`MyOSFlagMustBeAssignable[Slow]`、`MyOSFlagPanicNotMap`、`MyOSFlagRo`）。包装函数保持原方法 ABI（相同 receiver/参数），loader 以 `reflect.ValueOf(reflect.MyOSFlagKind).Pointer()` 等方式导出到模块看到的内部符号名。
+2. 两个 loader 在重定位循环开头跳过 marker 类型 10/23/24/25/99（新增 25，即 `R_USENAMEDMETHOD`）；这些重定位指向的 `pkg=0`/空名 import 因此不会被解析。
+3. 宿主导出新增 `reflect.TypeOf`、上述 8 个 `reflect.flag.*`，以及类型描述符：`type:reflect.Type`（接口类型 `reflect.TypeOf((*reflect.Type)(nil)).Elem()`）、`type:reflect.ChanDir`、`type:reflect.Kind`、`type:reflect.StructField`、`type:reflect.Method`、`type:reflect.flag`（`reflect.TypeOf(reflect.MyOSFlag(0))`）、`type:complex128`、`type:float64`、`type:int64`、`type:uint64`、`type:*internal/abi.Type`、`type:*internal/abi.UncommonType`。
+4. CI 两个 workflow 的 "复制 MyOS 专属 Go 源文件" 步骤增加 `cp "$SRC/reflect/myos_alias.go" .../go/src/reflect/`。
+
+结果：`Run()=11`、`module-reflect-import-ok`。镜像 [mod63-meta.myx](<research/proto/build/mod63-meta.myx>)：symbols=340 imports=35 relocs=631 text=6133 data=8360，SHA256=`1bb3d4328a0f9d3c29ac527c9de4921b91e76f6faaa9ca59ebf6e7acfb7028cc`。GitHub CI：Linux [51232065581](https://github.com/GodGavin/myos/actions/runs/51232065581)、Windows [51232593657](https://github.com/GodGavin/myos/actions/runs/51232593657) 均通过（42 个镜像），脚本要求 `module-reflect-import-ok`。
+
+未验证：`-l=4` 构建（78 个导入，大量 `reflect.(*rtype).*` 方法表达式，需要更多包装/导出）；`reflect.Value` 的方法（Int/String/Interface/Set 等）、未导出 `*reflect.rtype` 类型的 canonical interning、模块直接使用其他标准库包（time/os/net 等）的更完整 API 面。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 
