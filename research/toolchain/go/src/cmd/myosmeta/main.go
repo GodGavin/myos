@@ -5,7 +5,6 @@ package main
 import (
 	"bytes"
 	"cmd/myoscore"
-	"cmd/myosmeta/mod45"
 	"cmd/myosmeta/mod46"
 	"crypto/sha256"
 	"debug/pe"
@@ -18,14 +17,23 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
 )
 
 func callAdd(fn uintptr, a, b int) int
+
+func hostManifestPath() string {
+	if p := os.Getenv("MYOS_MANIFEST"); p != "" {
+		return p
+	}
+	if exe, err := os.Executable(); err == nil && exe != "" {
+		return exe + ".manifest"
+	}
+	return "/init.manifest"
+}
+
 
 //go:linkname runtimeGetItab runtime.getitab
 func runtimeGetItab(inter *abi.InterfaceType, typ *abi.Type, canfail bool) *abi.ITab
@@ -62,7 +70,7 @@ func hostEqualFunc(t reflect.Type) uintptr {
 type hostExport = myoscore.HostExport
 
 
-func hostExports(syms map[string]uintptr) map[string]hostExport {
+func hostExports(syms map[string]uintptr, hostBase uintptr, manifest *myoscore.Manifest) map[string]hostExport {
 	rt := func(name, alt string) uintptr {
 		if v := syms[name]; v != 0 {
 			return v
@@ -76,21 +84,12 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 	for name, exp := range myoscore.HostTypeExports() {
 		exports[name] = exp
 	}
+	if manifest != nil {
+		for name, exp := range manifest.Exports(hostBase) {
+			exports[name] = exp
+		}
+	}
 	manual := map[string]hostExport{
-		"type:int":                   {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(0))},
-		"type:bool":                  {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(false))},
-		"type:[]int":                 {ABI: 0, Addr: hostTypePtr(reflect.TypeOf([]int{}))},
-		"type:uint8":                 {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(uint8(0)))},
-		"type:uint16":               {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(uint16(0)))},
-		"type:uint32":                {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(uint32(0)))},
-		"type:int32":                 {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(int32(0)))},
-		"type:uintptr":               {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(uintptr(0)))},
-		"type:unsafe.Pointer":        {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(unsafe.Pointer(nil)))},
-		"type:*uint8":                {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*uint8)(nil)))},
-		"type:string":                {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(""))},
-		"type:error":                 {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*error)(nil)).Elem())},
-		"type:fmt.Stringer":          {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*fmt.Stringer)(nil)).Elem())},
-		"type:[]interface {}":        {ABI: 0, Addr: hostTypePtr(reflect.TypeOf([]any{}))},
 		"runtime.zerobase":           {ABI: 0, Addr: uintptr(unsafe.Pointer(&hostZerobase))},
 		"runtime.zeroVal": {ABI: 0, Addr: uintptr(unsafe.Pointer(&hostZeroVal))},
 		"runtime.makeslice":          {ABI: 0, Addr: reflect.ValueOf(hostMakeslice).Pointer()},
@@ -122,7 +121,6 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"runtime.writeBarrier":       {ABI: 0, Addr: rt("runtime.writeBarrier", "")},
 		"runtime.newobject":          {ABI: 0, Addr: rt("runtime.newobject", "")},
 		"runtime.panicwrap":          {ABI: 0, Addr: reflect.ValueOf(hostPanicwrap).Pointer()},
-		"type:noalg.struct { F uintptr; X0 chan int }": {ABI: 0, Addr: hostTypePtr(hostClosureType)},
 		"runtime.panicdottypeE":      {ABI: 0, Addr: rt("runtime.panicdottypeE", "")},
 		"runtime.panicdottypeI":      {ABI: 0, Addr: rt("runtime.panicdottypeI", "")},
 		"runtime.panicBounds":        {ABI: 0, Addr: rt("runtime.panicBounds", "")},
@@ -140,17 +138,6 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"runtime.interequal·f":       {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf((*any)(nil)).Elem())},
 		"runtime.memequal64":         {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf(0))},
 		"runtime.interequal":         {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf((*any)(nil)).Elem())},
-		"type:interface {}":          {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*any)(nil)).Elem())},
-		"type:func() int":            {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(func() int { return 0 }))},
-		"type:runtime.scase":          {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(runtime.MyOSScase{}))},
-		"type:time.Time":             {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(time.Time{}))},
-		"type:*time.Time":            {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*time.Time)(nil)))},
-		"type:func() string":         {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(func() string { return "" }))},
-		"type:myos/mod45.T":          {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(mod45.T{}))},
-		"type:myos/mod46.I":          {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*mod46.I)(nil)).Elem())},
-		"type:map[int]int":           {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(map[int]int{}))},
-		"type:chan int":              {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(make(chan int)))},
-		"type:reflect.Value":             {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(reflect.Value{}))},
 		"reflect.flag.kind":              {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagKind).Pointer()},
 		"reflect.flag.mustBe":            {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagMustBe).Pointer()},
 		"reflect.flag.mustBeAssignable":  {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagMustBeAssignable).Pointer()},
@@ -159,23 +146,6 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"reflect.flag.mustBeExportedSlow": {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagMustBeExportedSlow).Pointer()},
 		"reflect.flag.panicNotMap":       {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagPanicNotMap).Pointer()},
 		"reflect.flag.ro":                {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagRo).Pointer()},
-		"type:reflect.Type":              {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*reflect.Type)(nil)).Elem())},
-		"type:reflect.ChanDir":           {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(reflect.ChanDir(0)))},
-		"type:reflect.Kind":              {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(reflect.Kind(0)))},
-		"type:reflect.StructField":       {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(reflect.StructField{}))},
-		"type:reflect.Method":            {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(reflect.Method{}))},
-		"type:reflect.flag":              {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(reflect.MyOSFlag(0)))},
-		"type:complex128":                {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(complex128(0)))},
-		"type:float64":                   {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(float64(0)))},
-		"type:int64":                     {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(int64(0)))},
-		"type:uint64":                    {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(uint64(0)))},
-		"type:*internal/abi.Type":        {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*abi.Type)(nil)))},
-		"type:*internal/abi.UncommonType": {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*abi.UncommonType)(nil)))},
-		"type:*os.dirInfo":               {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*os.MyOSDirInfo)(nil)))},
-		"type:sync/atomic.noCopy":        {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(atomic.MyOSNoCopy{}))},
-		"type:sync.Mutex":                {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(sync.Mutex{}))},
-		"type:[]uintptr":                 {ABI: 0, Addr: hostTypePtr(reflect.TypeOf([]uintptr{}))},
-		"type:[]uint8":                   {ABI: 0, Addr: hostTypePtr(reflect.TypeOf([]byte{}))},
 	}
 	for name, e := range manual {
 		exports[name] = e
@@ -646,7 +616,8 @@ func main() {
 		fmt.Printf("image-sha256=%x\n", sha256.Sum256(b))
 	}
 	syms, hostBase := hostSymbols()
-	exports := hostExports(syms)
+	manifest := myoscore.LoadManifest(hostManifestPath())
+	exports := hostExports(syms, hostBase, manifest)
 	if strings.ToUpper("x") != "X" {
 		panic("strings.ToUpper sanity check")
 	}
