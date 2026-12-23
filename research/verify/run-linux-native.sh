@@ -162,6 +162,27 @@ for m in "${images[@]}"; do
   fi
 done
 
+echo "=== target-linux"
+set +e
+out="$(MYOS_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/mod14-linux-target-meta.myx" "$LOADER" 2>&1)"
+rc=$?
+set -e
+echo "$out" | tail -8
+if [ $rc -ne 0 ] || ! echo "$out" | grep -q 'meta-image-linux-ok'; then
+  echo "FAIL target-linux" >&2
+  exit 1
+fi
+echo "=== target-mismatch-windows"
+set +e
+out="$(MYOS_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/mod14-win-meta.myx" "$LOADER" 2>&1)"
+rc=$?
+set -e
+echo "$out" | tail -5
+if [ $rc -eq 0 ] || ! echo "$out" | grep -q 'target mismatch: windows/amd64'; then
+  echo "FAIL target-mismatch-windows" >&2
+  exit 1
+fi
+
 echo "=== hot-update"
 set +e
 out="$(MYOS_TEST=1 MYOS_IMAGES="$ROOT/research/proto/build/mod79a-meta.myx,$ROOT/research/proto/build/mod79b-meta.myx" "$LOADER" 2>&1)"
