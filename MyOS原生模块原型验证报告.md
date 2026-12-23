@@ -2362,7 +2362,7 @@ fork 链接器新增 `-myoskeepall`，保留所有 defined symbols；通过 `go 
 
 fork 链接器新增 `-myosmanifest`，在布局/重定位后输出 ABI0 text/data 符号与全部 `type:` 描述符的 name/addr/size/kind/abi JSON；PE 地址归一化为 RVA。新增 `cmd/myoscore/manifest.go`，loader 读取 manifest 并提供类型/符号导出；双端 loader 删除全部 43 条手工 `type:` 条目。manifest 使用 `.myosmanifest` 后缀避免 Windows SxS 冲突。
 
-本地 Windows 44 镜像、QEMU Linux 带 manifest 的 mod75 通过；CI：Linux [51303444585](https://github.com/GodGavin/myos/actions/runs/51303444585)、Windows [51303969265](https://github.com/GodGavin/myos/actions/runs/51303969265) 通过。loader 仍保留少量 runtime/stub 手工 fallback；ABI 签名 hash/itab 与 fallback 收敛待做。
+manifest 已扩展为全部 text/data ABI 版本 + 类型描述符；loader 优先选择 ABIInternal 版本，并删除双端 38 条手工 runtime 导出（剩余 loader 自有 stub 与 reflect.flag 包装）。本地 Windows 44 镜像、QEMU Linux 带 manifest 的 mod75 通过；CI：Linux [51322905659](https://github.com/GodGavin/myos/actions/runs/51322905659)、Windows [51323588871](https://github.com/GodGavin/myos/actions/runs/51323588871) 通过。ABI 签名 hash/itab 与 stub 收敛待做。
 
 ## 2. 跨 OS 与宿主机制验证
 
