@@ -340,6 +340,7 @@ func main() {
 	putRecord(&recs, 5, tbuf.Bytes())
 	var pclnData []byte
 	goFuncOffset := 0
+	sectionCount := uint32(2)
 	if metadataExe != "" {
 		f, err := elf.Open(metadataExe)
 		if err != nil {
@@ -357,16 +358,31 @@ func main() {
 		}
 		pclnData = append([]byte(nil), readELFRange(f, pclnSym.Value, epclnSym.Value)...)
 		goFuncOffset = int(goFuncSym.Value - pclnSym.Value)
+		rodataSym := findELFSymbol(syms, "runtime.rodata")
+		erodataSym := findELFSymbol(syms, "runtime.erodata")
+		var rodata []byte
+		if rodataSym != nil && erodataSym != nil && erodataSym.Value > rodataSym.Value {
+			rodata = append([]byte(nil), readELFRange(f, rodataSym.Value, erodataSym.Value)...)
+		}
 		f.Close()
 		putRecord(&recs, 6, pclnData)
 		var gbuf bytes.Buffer
 		_ = binary.Write(&gbuf, binary.LittleEndian, uint64(goFuncOffset))
 		putRecord(&recs, 7, gbuf.Bytes())
+		if len(rodata) > 0 {
+			var p bytes.Buffer
+			putString(&p, "rodata")
+			_ = binary.Write(&p, binary.LittleEndian, uint32(0x1)) // R
+			_ = binary.Write(&p, binary.LittleEndian, uint32(len(rodata)))
+			p.Write(rodata)
+			putRecord(&recs, 1, p.Bytes())
+			sectionCount = 3
+		}
 	}
 	var hdr bytes.Buffer
 	hdr.WriteString("MYXP")
 	_ = binary.Write(&hdr, binary.LittleEndian, uint32(1))
-	_ = binary.Write(&hdr, binary.LittleEndian, uint32(2))
+	_ = binary.Write(&hdr, binary.LittleEndian, sectionCount)
 	_ = binary.Write(&hdr, binary.LittleEndian, uint32(len(syms)))
 	_ = binary.Write(&hdr, binary.LittleEndian, uint32(len(imports)))
 	_ = binary.Write(&hdr, binary.LittleEndian, uint32(len(rels)))
