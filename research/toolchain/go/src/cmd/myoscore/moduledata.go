@@ -19,6 +19,7 @@ type ModuleDataInput struct {
 	PctabOff     int
 	PclnOff      int
 	GofuncOffset int
+	Rodata       uintptr
 
 	Base     uintptr
 	DataBase uintptr
@@ -57,6 +58,7 @@ func BuildModuleData(md *ModuleData, in ModuleDataInput) {
 	md.Text = in.Base
 	md.Etext = in.Base + in.TextSize
 	md.Gofunc = uintptr(unsafe.Pointer(&in.PclnData[in.GofuncOffset]))
+	md.Rodata = in.Rodata
 	md.Epclntab = uintptr(unsafe.Pointer(&in.PclnData[0])) + uintptr(len(in.PclnData))
 	md.Data = in.DataBase
 	md.Edata = in.DataBase + in.DataSize
