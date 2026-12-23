@@ -828,6 +828,8 @@ GitHub Linux CI：run [51241132816](https://github.com/GodGavin/myos/actions/run
 
 继续抽取 init 依赖排序：新增 [cmd/myoscore/initorder.go](<research/toolchain/go/src/cmd/myoscore/initorder.go>)（`InitSymbol`/`InitReloc`/`InitTaskOrder`），双端 loader 改为调用共享实现，并删除不再使用的旧 object 解析死代码（`extractObject`/`refName`/`loadObject` 等）；Linux [51265834266](https://github.com/GodGavin/myos/actions/runs/51265834266)、Windows [51266283291](https://github.com/GodGavin/myos/actions/runs/51266283291) 通过。当前 loader 行数 1585/1638，共享 core 共 471 行。
 
+继续抽取重定位主循环：新增 [cmd/myoscore/reloc.go](<research/toolchain/go/src/cmd/myoscore/reloc.go>)（`RelocState`/`RelocSymbol`/`RelocImport`/`Reloc`/`Relocate`），双端 loader 只负责提供基址、symAddr、导出表、types 范围和初始 trampoline/type slot 位置，然后调用共享重定位器；Linux [51268304673](https://github.com/GodGavin/myos/actions/runs/51268304673)、Windows [51268715752](https://github.com/GodGavin/myos/actions/runs/51268715752) 通过。当前 loader 行数 1430/1483，共享 core 共 705 行。
+
 当前局限（不能宣称“完整复用”已全部完成）：
 
 - 宿主二进制只含链接进去的符号；未链接的标准库函数仍缺符号；
