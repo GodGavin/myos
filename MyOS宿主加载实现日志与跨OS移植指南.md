@@ -692,6 +692,37 @@ loader 调 `Save` → `runtime.GC()` → 分配 20000 个 24 字节对象（强�
 
 未验证：接口/切片/map 等复杂类型字段的 GC 位图、大对象/大数组、并发 GC 压力与写屏障竞争、卸载时移除 GC 根/类型元数据。
 
+### 2.31 接口/切片/指针混合字段的模块类型 GC 位图（mod74）
+
+`mod74`：
+
+```go
+type Node struct{ V int }
+type Holder struct {
+	Any any
+	Sl  []int
+	P   *Node
+	T   *time.Time
+}
+var root *Holder
+func Save() {
+	t := time.Unix(1700000000, 0).UTC()
+	n := &Node{V: 42}
+	root = &Holder{Any: n, Sl: []int{7, 8, 9}, P: n, T: &t}
+}
+func Run() int { /* 检查字段非空后返回 n.V + root.P.V + root.T.Year() + root.Sl[2] = 2116 */ }
+```
+
+loader：`Save` → `runtime.GC()` → 20000×64 字节分配压力 → `runtime.GC()` → `Run`。
+
+镜像 imports：`type:time.Time`、`runtime.newobject`、`time.Unix`、`time.Time.UTC`、`runtime.writeBarrier`、`runtime.gcWriteBarrier1/2/8`、`runtime.morestack_noctxt`、`time.Time.Year`、`runtime.panicBounds`、`time..inittask`（跳过）、`type:int`、`type:interface {}`、`type:[]int`、`type:*time.Time`、`runtime.memequal64`、`runtime.memequal_varlen`。新增导出：`runtime.gcWriteBarrier8`。
+
+结果：`Run()=2116`（42+42+2023+9）、`module-complex-type-gc-ok`。验证 `Holder` 的 GC 位图对 interface 字段（2 字）、slice 字段（3 字）与指针字段的精确标记在两次 GC+分配压力后仍保活 `n`、切片 backing array、`*time.Time`，且 `root.Any.(*Node)` 类型断言在 GC 后可用。
+
+镜像 [mod74-meta.myx](<research/proto/build/mod74-meta.myx>)：symbols=28 imports=18 relocs=77 text=576 data=824，SHA256=`d8dfdac411aa362167c90687fe5ca473fd4b727afbaa7baf855814f948f53d62`。GitHub CI：Linux [51229042808](https://github.com/GodGavin/myos/actions/runs/51229042808)、Windows [51229474734](https://github.com/GodGavin/myos/actions/runs/51229474734) 均通过（41 个镜像），脚本要求 `module-complex-type-gc-ok`。
+
+未验证：map/函数/字符串字段（含指针到数组/对象）、大对象与堆外分配（noscan span 精确位图）、并发 GC 压力/写屏障竞争、卸载移除 GC 根。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
