@@ -29,9 +29,9 @@ func hostManifestPath() string {
 		return p
 	}
 	if exe, err := os.Executable(); err == nil && exe != "" {
-		return exe + ".manifest"
+		return exe + ".myosmanifest"
 	}
-	return "/init.manifest"
+	return "/init.myosmanifest"
 }
 
 
