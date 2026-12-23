@@ -593,49 +593,11 @@ func loadObject(path string) objCode {
 }
 
 func findFunc(pcln []byte, name string) (funcoff, entryoff, size uint32) {
-	funcnameOff := int(binary.LittleEndian.Uint64(pcln[32:]))
-	pclnOff := int(binary.LittleEndian.Uint64(pcln[64:]))
-	nfunc := int(binary.LittleEndian.Uint64(pcln[8:]))
-	base := pcln[pclnOff:]
-	for i := 0; i < nfunc; i++ {
-		e := binary.LittleEndian.Uint32(base[i*8:])
-		fc := binary.LittleEndian.Uint32(base[i*8+4:])
-		fn := base[int(fc):]
-		nameOff := int32(binary.LittleEndian.Uint32(fn[4:]))
-		start := funcnameOff + int(nameOff)
-		end := start
-		for end < len(pcln) && pcln[end] != 0 {
-			end++
-		}
-		if string(pcln[start:end]) == name {
-			next := binary.LittleEndian.Uint32(base[(i+1)*8:])
-			return fc, e, next - e
-		}
-	}
-	panic("function not found: " + name)
+	return myoscore.FindFunc(pcln, name)
 }
 
 func findFuncMaybe(pcln []byte, name string) (funcoff, entryoff, size uint32, ok bool) {
-	funcnameOff := int(binary.LittleEndian.Uint64(pcln[32:]))
-	pclnOff := int(binary.LittleEndian.Uint64(pcln[64:]))
-	nfunc := int(binary.LittleEndian.Uint64(pcln[8:]))
-	base := pcln[pclnOff:]
-	for i := 0; i < nfunc; i++ {
-		e := binary.LittleEndian.Uint32(base[i*8:])
-		fc := binary.LittleEndian.Uint32(base[i*8+4:])
-		fn := base[int(fc):]
-		nameOff := int32(binary.LittleEndian.Uint32(fn[4:]))
-		start := funcnameOff + int(nameOff)
-		end := start
-		for end < len(pcln) && pcln[end] != 0 {
-			end++
-		}
-		if string(pcln[start:end]) == name {
-			next := binary.LittleEndian.Uint32(base[(i+1)*8:])
-			return fc, e, next - e, true
-		}
-	}
-	return 0, 0, 0, false
+	return myoscore.FindFuncMaybe(pcln, name)
 }
 
 type imgSection struct{ data []byte }
@@ -668,31 +630,19 @@ type myImage struct {
 }
 
 func buildDataGCMask(img myImage, dataLen int) bitvector {
-	nbits := dataLen / 8
-	if nbits == 0 {
-		return bitvector{n: 0, bytedata: &gcDummy}
+	syms := make([]myoscore.GCSymbol, len(img.syms))
+	for i, s := range img.syms {
+		syms[i] = myoscore.GCSymbol{Section: s.section, Offset: s.offset, Size: s.size, Kind: s.kind}
 	}
-	mask := make([]byte, (nbits+7)/8)
-	for _, s := range img.syms {
-		if s.section == 1 && (s.kind == 7 || s.kind == 9) && s.size > 0 {
-			for off := uint64(0); off < s.size; off += 8 {
-				bit := (s.offset + off) / 8
-				if bit < uint64(nbits) {
-					mask[bit/8] |= 1 << (bit % 8)
-				}
-			}
-		}
+	n, bd, mask := myoscore.BuildDataGCMask(syms, dataLen)
+	if mask != nil {
+		moduleGCMasks = append(moduleGCMasks, mask)
 	}
-	moduleGCMasks = append(moduleGCMasks, mask)
-	return bitvector{n: int32(nbits), bytedata: &mask[0]}
+	return bitvector{n: n, bytedata: bd}
 }
 
 func readString(b []byte, off *int) string {
-	n := int(binary.LittleEndian.Uint32(b[*off:]))
-	*off += 4
-	s := string(b[*off : *off+n])
-	*off += n
-	return s
+	return myoscore.ReadString(b, off)
 }
 
 func loadImage(path string) myImage {
