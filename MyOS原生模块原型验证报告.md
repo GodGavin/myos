@@ -2386,6 +2386,12 @@ manifest 已扩展为全部 text/data ABI 版本 + 类型描述符；loader 优�
 
 限制：两代在启动时同时加载，路由是局部变量；无 generation registry、Busy/退役/卸载、代际 GC 根管理；未完整验收 G5。
 
+### 1.95 G5 generation registry：Busy/排空/回滚/退役
+
+新增共享 `cmd/myoscore/generation.go`，实现 `Ready/Active/Draining/Retired` 状态、调用引用计数、`Busy` 退役拒绝、排空等待、回滚到上一代。loader 多代流程输出 `hot-busy-ok`、`hot-rollback=1`、`hot-retire-ok`、`hot-gen2-after-retire=2`、`module-hot-update-ok`。Linux QEMU/Windows 本地一致；CI Linux [51361488086](https://github.com/GodGavin/myos/actions/runs/51361488086)、Windows [51362202869](https://github.com/GodGavin/myos/actions/runs/51362202869) 通过。
+
+边界：仅宿主调用 ref；不覆盖模块内收藏的 uintptr/函数值/接口等隐藏引用；无物理卸载、代际类型 canonical 化/GC 根管理；未完整验收 G5。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
