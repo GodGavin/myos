@@ -1095,6 +1095,21 @@ CI：Linux [51409931848](https://github.com/GodGavin/myos/actions/runs/514099318
 
 该清单只保证镜像字节一致性，仍不能替代“同一镜像在两个 OS 上实际加载并运行”的测试（后者已由日常矩阵提供）。
 
+### 2.54 全部 50 个镜像统一补齐 rodata section
+
+此前只有部分镜像在加入 rodata 修复后重新推送，远端仍有 43+ 个旧 2-section 镜像（`md.Rodata=0`），导致 stack object GC mask 在部分模块/时机读到无效地址（如 mod65 的 `runtime.scanblock` 崩溃）。
+
+本轮重新构建并上传全部 50 个可移植镜像，包括此前缺失的 mod8/mod44：
+
+- 所有镜像均为 3-section（text/data/rodata）；
+- 更新 `portable-image-hashes.txt` 为 50 个新镜像的 SHA256；
+- 双端 CI 先做 hash 校验，再运行模块测试/benchmark/热更新；
+- 本地 Windows 50 镜像全部通过。
+
+CI：Linux [51415260935](https://github.com/GodGavin/myos/actions/runs/51415260935)、Windows [51417007440](https://github.com/GodGavin/myos/actions/runs/51417007440) 通过。
+
+注意：mod14 高频调用崩溃仍与本次 rodata 修复无关；模块函数栈映射/元数据问题仍需链接器级解决。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
