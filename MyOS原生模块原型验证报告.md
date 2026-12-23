@@ -2228,7 +2228,7 @@ loader 新增 `runtime.zeroVal` 导出（`hostZeroVal [1024]byte`）。结果：
 
 镜像 [mod65-meta.myx](<research/proto/build/mod65-meta.myx>)：symbols=24 imports=12 relocs=55 text=209 data=664，SHA256=`3b6961e8872669cdde8100a504e2ec2374eed9b7da5cb4daf81f77d19a515fa7`。Linux [51099901999](https://github.com/GodGavin/myos/actions/runs/51099901999)、Windows [51100584624](https://github.com/GodGavin/myos/actions/runs/51100584624) 通过（32 个镜像）。
 
-未验证：模块直接 `import "reflect"`（mod63 探针）——对象会引入 reflect 内部方法/类型，尚未实现导出与 canonical 类型 interning。
+补充：模块直接 `import "reflect"`（mod63）现已通过，见 1.83 节。
 
 ### 1.74 通用模块 init task 执行与 mod66
 
@@ -2305,6 +2305,14 @@ mod67：`sub.Base=calc()=40`，`mod67.offset=sub.Base+2=42`，`Run` 返回 `sub.
 结果：`Run()=2116`（42+42+2023+9）、`module-complex-type-gc-ok`。新增导出 `runtime.gcWriteBarrier8`。镜像 [mod74-meta.myx](<research/proto/build/mod74-meta.myx>)：symbols=28 imports=18 relocs=77 text=576 data=824，SHA256=`d8dfdac411aa362167c90687fe5ca473fd4b727afbaa7baf855814f948f53d62`。Linux [51229042808](https://github.com/GodGavin/myos/actions/runs/51229042808)、Windows [51229474734](https://github.com/GodGavin/myos/actions/runs/51229474734) 通过（41 个镜像）。
 
 限制：map/函数/字符串字段、大对象精确位图、并发 GC 压力、卸载移除根未验证。
+
+### 1.83 模块直接 import reflect（mod63）
+
+`mod63` 调用 `reflect.TypeOf(T{})` 并返回 `len(PkgPath())+len(Name())` = `10+1=11`。为支持内联后的 reflect 代码，fork 新增 `reflect/myos_alias.go`（`type MyOSFlag = flag` + 8 个 noinline 导出包装），loader 跳过 marker reloc 类型 25 并导出 `reflect.TypeOf`、`reflect.flag.*` 及 `reflect.Type/ChanDir/Kind/StructField/Method/flag`、`*internal/abi.Type/UncommonType`、`complex128/float64/int64/uint64` 等类型；CI 复制该 fork 文件。
+
+结果：`Run()=11`、`module-reflect-import-ok`。镜像 [mod63-meta.myx](<research/proto/build/mod63-meta.myx>)：symbols=340 imports=35 relocs=631 text=6133 data=8360，SHA256=`1bb3d4328a0f9d3c29ac527c9de4921b91e76f6faaa9ca59ebf6e7acfb7028cc`。Linux [51232065581](https://github.com/GodGavin/myos/actions/runs/51232065581)、Windows [51232593657](https://github.com/GodGavin/myos/actions/runs/51232593657) 通过（42 个镜像）。
+
+限制：`-l=4` 构建（78 个导入、大量 `reflect.(*rtype).*` 方法）、`reflect.Value` 的方法、未导出 `*reflect.rtype` canonical interning 未验证。
 
 ## 2. 跨 OS 与宿主机制验证
 
