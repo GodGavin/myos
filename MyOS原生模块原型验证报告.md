@@ -2436,6 +2436,10 @@ Linux 运行 Linux-targeted 镜像成功；Linux 加载 Windows-targeted 镜像�
 
 `myosimage2` 现在拒绝没有 `runtime.rodata` 的 metadata exe，防止生成缺少 stack object GC mask 的 2-section 镜像。CI Linux [51419339674](https://github.com/GodGavin/myos/actions/runs/51419339674)、Windows [51420247116](https://github.com/GodGavin/myos/actions/runs/51420247116) 通过。
 
+### 1.107 host 栈增长对照：mod14 加载后异常
+
+在基准试次前调用宿主递归 `benchGrowStack(10000)`：mod8/mod30/mod31/mod32 正常；mod14 在 `benchGrowStack` 中崩溃（PC=0x7），且独立 patched Go 递归 10000 层正常。说明 mod14 加载后的 host runtime 栈增长/findfunc 路径存在异常，问题不限于模块函数体内；根因待对比 mod14 与 mod8 的 moduledata/类型/符号布局。未修复。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
