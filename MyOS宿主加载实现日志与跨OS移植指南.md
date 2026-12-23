@@ -778,6 +778,23 @@ Windows 宿主 `os/file_windows.go` 已把普通文件默认设为 `FILE_FLAG_OV
 
 未验证：模块直接调用 `os.Open`/`os.OpenFile`/`(*os.File).Read/Seek/ReadAt/WriteAt`、目录操作、权限/错误路径、大文件/并发 I/O、Linux io_uring 路径。
 
+### 2.34 模块直接使用 reflect.Value 方法（mod76）
+
+`mod76`：
+
+```go
+v := reflect.ValueOf(42)
+return int(v.Int()) + len(v.String()) // 42 + len("<int Value>") = 53
+```
+
+镜像 imports 36 项：在 mod63 基础上新增 `reflect.ValueOf`、`reflect.Value.Int`、`reflect.Value.String` 与 `type:reflect.Value`，其余仍为 mod63 已导出的 `reflect.flag.*`/类型描述符等。
+
+loader 新增宿主导出：`reflect.ValueOf`、`reflect.Value.Int`、`reflect.Value.String`（方法表达式）和 `type:reflect.Value`。
+
+结果：`Run()=53`、`module-reflect-value-ok`。镜像 [mod76-meta.myx](<research/proto/build/mod76-meta.myx>)：symbols=335 imports=36 relocs=615 text=6133 data=8136，SHA256=`0045510ffbc232afcc74fa94d80a2725f8f148e23d908d94da4d135cb99033e1`。GitHub CI：Linux [51236746653](https://github.com/GodGavin/myos/actions/runs/51236746653)、Windows [51237191759](https://github.com/GodGavin/myos/actions/runs/51237191759) 均通过（44 个镜像），脚本要求 `module-reflect-value-ok`。
+
+未验证：`reflect.Value` 的其他方法（Interface/Elem/Field/Set/Call/MapIndex 等）、`-l=4` 构建下的 `reflect.(*rtype).*` 方法表达式、未导出 `*reflect.rtype` 类型的 canonical interning。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
