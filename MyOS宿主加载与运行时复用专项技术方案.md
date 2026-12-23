@@ -132,6 +132,23 @@
 └─────────────────────────────────────────────────────────────┘
 ```
 
+### 3.4 可维护性、跨 Go 版本、跨 OS 的硬约束
+
+MyOS 需要长期跟进 Go 版本并移植到其他 OS，因此实现必须遵守以下原则：
+
+1. **共享 core 单一真源。** `.myx` 解析、imports/ABI 解析、重定位、类型 canonical 化、GC/栈图、moduledata 构造、init 顺序、manifest 读取都放在 OS 无关的 `cmd/myoscore`。OS main 只保留薄 backend（符号提取、映射/保护、调用/跳板、OS I/O、unwind/security）。
+   - 当前已落地：`cmd/myoscore` 承载 `HostExport`、`HostTypePtr`、`HostTypeKey`、`HostTypeExports`、`AutoSymbolExports`；Linux/Windows loader 已改为调用它。
+   - 下一步：把 `.myx` 解析、重定位、GC mask、moduledata 构造、init 顺序、通用入口/测试 harness 也移入 `cmd/myoscore`。
+2. **薄 OS backend 接口。** 新 OS 只实现 `HostSymbols`（ELF/PE/Mach-O）、`Map/Protect`、`Call/Trampoline`、OS I/O、unwind/security；不复制 loader 核心。OS-targeted 模块只切换对应 OS 的 host/stdlib manifest。
+3. **fork overlay 最小化。**
+   - 优先新增文件并加 build tag：`runtime/myos_register.go`、`reflect/myos_alias.go`、`os/myos_alias.go`、`sync/atomic/myos_alias.go`、`internal/poll/uring_linux.go`、`internal/poll/uring_stub.go`；
+   - 对上游文件的修改保持最小 hunk（例如 `internal/poll/fd_unix.go` 的少量 hook），记录在 patch 系列/文档；
+   - 每次升级 Go：重新应用 overlay，跑双端 CI + 语料；manifest/ABI hash/build ID 检查防止漂移；
+   - loader 核心不放 `modNN` 测试分支；测试由外部 harness/脚本驱动。
+4. **自动导出优先于手工表。** 宿主导出从宿主二进制符号表 + runtime typelinks（后续是构建期 manifest）自动生成；手工 `hostExports` 只作 fallback。最终 manifest + canonical interning 完成后删除逐 API 条目和按类型加的 fork 别名。
+5. **OS 中立 manifest。** manifest 包含 Go 版本、GOOS/GOARCH、build ID、函数/数据符号、ABI/签名 hash、类型描述符、itab 地址；格式跨 OS 一致，生成器只隔离 OS 符号提取部分。
+6. **新 OS 移植清单。** 实现 backend + manifest generator + OS I/O 后端，复用同一 `.myx` 格式、同一 core、同一 ABI 规则；portable 模块只依赖跨 OS 一致的符号/ABI，OS 专属模块使用对应 OS manifest。
+
 ### 3.2 模块加载流程（目标版）
 
 ```text
@@ -545,32 +562,40 @@ Loaded → Registered → Initialized → Active
 
 ---
 
+### 当前状态与下一步（2026-12-23）
+
+- 已通过双端 CI 的镜像：44 个（含 mod63 direct reflect、mod75 os 文件 API、mod76 reflect.Value）。
+- 已完成：自动宿主导出（宿主符号表 + runtime typelinks）第一版；共享 `cmd/myoscore` 导出/类型键代码；Linux io_uring 普通文件后端（mod75 `io-uring submits=3 completions=3`）；Windows 普通文件 `FILE_FLAG_OVERLAPPED`/runtime IOCP 路径。
+- 正在进行/下一步：构建期 manifest 生成器与 loader manifest 读取；完整标准库宿主（强制保留全部 stdlib 符号/类型/itab）；通用 canonical 类型 interning；ABI 签名/版本哈希；继续把 loader 核心移入 `cmd/myoscore`、移除 loader 中的 `modNN` 分支和逐 API 手工导出。
+- 未完成：跨模块类型身份、热更新/回滚/排空/退役/受限物理卸载、G7/G8/G9、完整纯 Go 语料、生产级安全（W^X/SEH/CFG/CET/签名）。
+
 ## 11. 当前进展与缺口对照
 
 ### 已实际验证（原型）
 
-- 19 个自包含 `.myx` 在 Windows/Linux 使用同一 SHA256 通过；
-- 43 项宿主导出表 ABI=0；ABI 负向拒绝；
-- 单进程/共享 Go Runtime：模块 goroutine、闭包 goroutine、双 goroutine、模块 init/main、模块 main 在普通 goroutine；
+- 44 个自包含 `.myx` 在 Windows/Linux 使用同一 SHA256 通过；
+- 自动宿主导出（宿主符号表 + runtime typelinks）第一版；手工表作 fallback；
+- 单进程/共享 Go Runtime：模块 goroutine、闭包 goroutine、双 goroutine、模块 init/main、多包/多 init 顺序、模块 main 在普通 goroutine；
 - 原生机器码、无解释器/VM；
 - panic/recover、循环 defer 慢路径、map、channel、select、selectgo；
 - 泛型基础类型（mod14）；
-- 类型断言（mod45，宿主同名类型）；
-- 接口/itab 方法分派（mod46，宿主 itab 注入）；
+- 模块接口 × 模块实现（静态 itab/getitab）、模块实现 × 宿主接口、error、fmt.Stringer、多方法/未导出方法、any→I 类型断言、类型 switch、断言失败路径；
+- 宿主 fmt/reflect 格式化模块类型（%v/%+v/%T/指针/slice）、模块直接 import reflect（mod63）、reflect.Value（mod76）；
+- 模块堆分配宿主类型、模块全局 GC 根、模块自定义类型 GCData/interface/slice/pointer 字段精确 GC 位图（mod72/73/74）；
+- 标准库调用：sort/strings/bytes/strconv、sort.Slice 回调模块闭包、strings.Builder、time.Time、os 文件 API（mod68-71/75）；
+- Linux io_uring 普通文件后端（mod75，CI run 51253620736）；
 - 双端同镜像的 Windows/Linux 测试输出和 QEMU 结果。
 
 ### 未完成
 
-- canonical 类型元数据/GC 根/栈图/reflect/接口类型断言；
-- 宿主 main 函数直接调用路径（当前失败）；
-- reflect 导入镜像内部符号解析（当前失败）；
-- 完整标准库/ABI 导出表（当前 43 项/4 个标准库函数）；
-- Linux 透明 io_uring `os.File`；
-- Linux/跨 OS 热更新/回滚/排空/退役/物理卸载；
+- 完整标准库宿主（强制保留全部 stdlib 符号/类型/itab）与构建期 export manifest；
+- ABI 签名/版本/类型布局哈希校验；
+- 通用 canonical 类型 interning（不再按未导出类型逐个加 fork 别名）；
+- 跨模块类型身份；
+- Linux/跨 OS 热更新/回滚/排空/退役/受限物理卸载；
+- loader 核心完全移入 `cmd/myoscore`、移除 loader 中的 `modNN` 测试分支与逐 API 手工导出；
 - Windows 生产级 W^X/SEH/CFG/CET/签名；
-- G7 性能目标；
-- G8/G9；
-- 完整纯 Go 语料。
+- G7 性能目标、G8/G9、完整纯 Go 语料与可复现证据。
 
 ### 结论
 
