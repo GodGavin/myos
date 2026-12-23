@@ -114,7 +114,7 @@ $hot = & $loader 2>&1
 $hotrc = $LASTEXITCODE
 $hottext = ($hot | Out-String)
 Write-Host ($hottext.Trim())
-if ($hotrc -ne 0 -or $hottext -notmatch 'module-hot-update-ok') {
+if ($hotrc -ne 0 -or $hottext -notmatch 'module-hot-update-ok' -or $hottext -notmatch 'hot-busy-ok' -or $hottext -notmatch 'hot-retire-ok') {
   Write-Host 'FAIL hot-update'
   exit 1
 }
