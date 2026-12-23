@@ -73,7 +73,7 @@ jobs:
           export CGO_ENABLED=0
           export GOOS=linux
           export GOARCH=amd64
-          "$GOROOT/bin/go" test cmd/myoscore
+          "$GOROOT/bin/go" run cmd/myosgencheck
 
       - name: Run .myx tests natively
         run: bash research/verify/run-linux-native.sh
