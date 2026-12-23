@@ -110,3 +110,31 @@ func MyOSLookupTypeMap(p unsafe.Pointer, off int32) unsafe.Pointer {
 	}
 	return unsafe.Pointer(md.typemap[typeOff(off)])
 }
+
+// MyOSHostTypes returns the unique type descriptors registered in the host
+// moduledata typelinks. The MyOS host loader uses it to build a canonical
+// "type:<name>" export table automatically instead of listing host types by
+// hand.
+func MyOSHostTypes() []unsafe.Pointer {
+	var out []unsafe.Pointer
+	seen := make(map[*_type]bool)
+	for _, md := range activeModules() {
+		for _, tl := range md.typelinks {
+			var t *_type
+			if md.typemap == nil {
+				t = (*_type)(unsafe.Pointer(md.types + uintptr(tl)))
+			} else {
+				t = md.typemap[typeOff(tl)]
+			}
+			if t == nil || seen[t] {
+				continue
+			}
+			if myosIsModulePrivate(t) {
+				continue
+			}
+			seen[t] = true
+			out = append(out, unsafe.Pointer(t))
+		}
+	}
+	return out
+}
