@@ -824,6 +824,8 @@ GitHub Linux CI：run [51241132816](https://github.com/GodGavin/myos/actions/run
 
 后续继续把 pclntab/字符串/GC mask 辅助移入共享包：新增 [cmd/myoscore/image.go](<research/toolchain/go/src/cmd/myoscore/image.go>)（`ReadString`、`FindFunc`、`FindFuncMaybe`、`GCSymbol`、`BuildDataGCMask`），双端 loader 已改为调用；Linux [51256447266](https://github.com/GodGavin/myos/actions/runs/51256447266)、Windows [51256958367](https://github.com/GodGavin/myos/actions/runs/51256958367) 通过，mod75 仍输出 `io-uring submits=3 completions=3`。
 
+继续抽取 `.myx` 容器解析：新增 [cmd/myoscore/imageparse.go](<research/toolchain/go/src/cmd/myoscore/imageparse.go>)（`ImageBuilder`、`ParseImage`），双端 loader 保留本地 `myImage` 类型，仅实现 builder 回调；Linux [51258737403](https://github.com/GodGavin/myos/actions/runs/51258737403)、Windows [51259222476](https://github.com/GodGavin/myos/actions/runs/51259222476) 通过。
+
 当前局限（不能宣称“完整复用”已全部完成）：
 
 - 宿主二进制只含链接进去的符号；未链接的标准库函数仍缺符号；
