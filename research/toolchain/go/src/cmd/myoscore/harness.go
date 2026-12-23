@@ -417,6 +417,13 @@ func RunTests(env HarnessEnv) {
 			panic("mod80 stress file I/O failed")
 		}
 		fmt.Println("module-stress-file-io-ok")
+	} else if entryName == "myos/mod81.Run" {
+		r := env.Call(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 42)\n", r)
+		if r != 42 {
+			panic("mod81 finalizer/timer/stack/panic failed")
+		}
+		fmt.Println("module-runtime-features-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
