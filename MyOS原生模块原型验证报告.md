@@ -2266,6 +2266,14 @@ mod67：`sub.Base=calc()=40`，`mod67.offset=sub.Base+2=42`，`Run` 返回 `sub.
 
 限制：回调 panic、异步保留闭包、指针/结构体元素排序、SliceStable 未验证。
 
+### 1.78 宿主命名结构体与指针接收者方法：strings.Builder（mod70）
+
+`mod70` 在模块栈上声明 `var b strings.Builder`，调用 `b.WriteString("ab")`、`b.WriteByte('c')`、`b.Len()`，`Run` 返回 3。loader 新增三个方法表达式的宿主导出：`strings.(*Builder).WriteString`/`WriteByte`/`Len`。
+
+结果：`Run()=3`、`module-strings-builder-ok`。镜像 [mod70-meta.myx](<research/proto/build/mod70-meta.myx>)：symbols=7 imports=5 relocs=7 text=86 data=72，SHA256=`d48ca9f20389c40866de053c001124e386bd68357b151c54ce8d3d7ec7fdf287`。Linux [51221815675](https://github.com/GodGavin/myos/actions/runs/51221815675)、Windows [51222222240](https://github.com/GodGavin/myos/actions/runs/51222222240) 通过（37 个镜像）。
+
+限制：需要类型描述符/反射/接口化的宿主结构体（time.Time、sync.Mutex 等）未验证；指针逃逸到堆、unsafe 结构体布局检查未验证。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
