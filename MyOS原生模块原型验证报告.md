@@ -2428,6 +2428,10 @@ Linux 运行 Linux-targeted 镜像成功；Linux 加载 Windows-targeted 镜像�
 
 新增 50 个可移植镜像的 SHA256 清单与校验脚本，双端 CI 在测试前校验 checkout 中镜像字节未被改写。CI Linux [51409931848](https://github.com/GodGavin/myos/actions/runs/51409931848)、Windows [51410834190](https://github.com/GodGavin/myos/actions/runs/51410834190) 通过。
 
+### 1.105 全部 50 个镜像统一补齐 rodata
+
+重新构建并上传全部 50 个可移植镜像（含 mod8/mod44），统一为 text/data/rodata 三段；`portable-image-hashes.txt` 更新为新字节。CI Linux [51415260935](https://github.com/GodGavin/myos/actions/runs/51415260935)、Windows [51417007440](https://github.com/GodGavin/myos/actions/runs/51417007440) 通过。之前 mod65 的 stack scan 崩溃高度怀疑来自旧 2-section 镜像（md.Rodata=0）；但模块栈映射/元数据不稳定问题不能据此视为解决。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
