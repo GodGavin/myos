@@ -1083,6 +1083,18 @@ CI：Linux [51407197774](https://github.com/GodGavin/myos/actions/runs/514071977
 
 已知风险：此前一次 Linux CI 在常规 mod65 上出现 `runtime.scanblock` 崩溃（`PC=0x460485`），去掉临时 mod82 harness 分支并重跑后通过。该现象与 mod14 的栈扫描不稳定问题同类，说明模块函数 GC 栈映射仍有潜在问题，不能因本次通过而视为解决。
 
+### 2.53 可移植镜像 SHA256 清单（G1 证据）
+
+新增 [portable-image-hashes.txt](<research/verify/portable-image-hashes.txt>) 与 [check-image-hashes.sh](<research/verify/check-image-hashes.sh>)：
+
+- 记录 50 个可移植 `.myx` 镜像的 SHA256；
+- 双端 CI 在测试前执行 `sha256sum -c`，确认 checkout 的同一份模块文件未被 OS/构建过程改写；
+- 哈希清单从仓库远端 main 的实际镜像内容生成，不依赖本机构建产物。
+
+CI：Linux [51409931848](https://github.com/GodGavin/myos/actions/runs/51409931848)、Windows [51410834190](https://github.com/GodGavin/myos/actions/runs/51410834190) 通过；`Verify portable image hashes` 步骤成功。
+
+该清单只保证镜像字节一致性，仍不能替代“同一镜像在两个 OS 上实际加载并运行”的测试（后者已由日常矩阵提供）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
