@@ -4,7 +4,6 @@ package main
 
 import (
 	"bytes"
-	"cmd/internal/goobj"
 	"cmd/myoscore"
 	"cmd/myosmeta/mod45"
 	"cmd/myosmeta/mod46"
@@ -314,62 +313,6 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 	return exports
 }
 
-func extractObject(b []byte) ([]byte, error) {
-	if !bytes.HasPrefix(b, []byte("!<arch>\n")) {
-		return b, nil
-	}
-	off := 8
-	for off+60 <= len(b) {
-		h := b[off : off+60]
-		name := string(bytes.TrimSpace(h[:16]))
-		sizeField := string(bytes.TrimSpace(h[48:58]))
-		var size int
-		if _, err := fmt.Sscanf(sizeField, "%d", &size); err != nil {
-			return nil, err
-		}
-		data := b[off+60 : off+60+size]
-		if name == "_go_.o" || bytes.HasPrefix(data, []byte("go object ")) && name != "__.PKGDEF" {
-			if i := bytes.IndexByte(data, '\n'); i >= 0 {
-				data = data[i+1:]
-			}
-			markers := 0
-			for i := 0; i+2 < len(data); i++ {
-				if data[i] == '\n' && data[i+1] == '$' && data[i+2] == '$' {
-					markers++
-				}
-				if data[i] == '\n' && data[i+1] == '!' && data[i+2] == '\n' && markers%2 == 0 {
-					return data[i+3:], nil
-				}
-			}
-			return nil, fmt.Errorf("export data terminator not found")
-		}
-		off += 60 + size
-		if off%2 != 0 {
-			off++
-		}
-	}
-	return nil, fmt.Errorf("no Go object member found")
-}
-
-func refName(r *goobj.Reader, sr goobj.SymRef) string {
-	switch sr.PkgIdx {
-	case goobj.PkgIdxSelf:
-		return r.Sym(sr.SymIdx).Name(r)
-	case goobj.PkgIdxHashed64:
-		return r.Sym(uint32(r.NSym())+sr.SymIdx).Name(r)
-	case goobj.PkgIdxHashed:
-		return r.Sym(uint32(r.NSym()+r.NHashed64def())+sr.SymIdx).Name(r)
-	case goobj.PkgIdxNone:
-		base := uint32(r.NSym() + r.NHashed64def() + r.NHasheddef())
-		return r.Sym(base + sr.SymIdx).Name(r)
-	case goobj.PkgIdxBuiltin:
-		name, _ := goobj.BuiltinName(int(sr.SymIdx))
-		return name
-	default:
-		return fmt.Sprintf("pkg=%d", sr.PkgIdx)
-	}
-}
-
 func findELFSymbol(syms []elf.Symbol, name string) *elf.Symbol {
 	for i := range syms {
 		if syms[i].Name == name {
@@ -446,47 +389,6 @@ func loadPcln(path string) ([]byte, int) {
 		panic("go:func.* outside pclntab")
 	}
 	return pclnData, goFuncOffset
-}
-
-type objReloc struct {
-	off    int
-	typ    int
-	target string
-}
-type objCode struct {
-	code   []byte
-	relocs []objReloc
-}
-
-func loadObject(path string) objCode {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		panic(err)
-	}
-	obj, err := extractObject(b)
-	if err != nil {
-		panic(err)
-	}
-	r := goobj.NewReaderFromBytes(obj, true)
-	if r == nil {
-		panic("cannot read Go object")
-	}
-	var out objCode
-	for i := 0; i < r.NSym(); i++ {
-		s := r.Sym(uint32(i))
-		if s.Name(r) != "myos/mod8.SumSlice" {
-			continue
-		}
-		out.code = append([]byte(nil), r.Data(uint32(i))...)
-		for j := 0; j < r.NReloc(uint32(i)); j++ {
-			rel := r.Reloc(uint32(i), j)
-			out.relocs = append(out.relocs, objReloc{off: int(rel.Off()), typ: int(rel.Type()), target: refName(r, rel.Sym())})
-		}
-	}
-	if out.code == nil {
-		panic("SumSlice not found")
-	}
-	return out
 }
 
 func findFunc(pcln []byte, name string) (funcoff, entryoff, size uint32) {
@@ -1279,65 +1181,28 @@ func main() {
 			*(*uintptr)(unsafe.Pointer(dataBase + uintptr(s.offset+8))) = words[1]
 		}
 	}
-	// Run every module package init task in dependency order before the entry
-	// point. Module packages defined in the image each have a <pkg>..inittask
-	// symbol; R_INITORDER relocations (type 99) inside a task name its
-	// dependencies (also tasks in the image). Imported host packages are
-	// already initialized by the host runtime.
+	// Run every module package init task in dependency order before the entry point.
 	{
-		taskSet := map[int]bool{}
-		var taskSyms []int
+		initSyms := make([]myoscore.InitSymbol, len(img.syms))
 		for i, s := range img.syms {
-			if s.section == 1 && strings.HasSuffix(s.name, "..inittask") {
-				taskSet[i] = true
-				taskSyms = append(taskSyms, i)
-			}
+			initSyms[i] = myoscore.InitSymbol{Name: s.name, Section: s.section, Offset: s.offset, Size: s.size}
 		}
-		if len(taskSyms) > 0 {
-			deps := map[int][]int{}
-			for _, r := range img.relocs {
-				if r.typ&0x7fff != 99 || r.symIndex == 0xffffffff || int(r.symIndex) >= len(symAddr) || r.section != 1 {
-					continue
-				}
-				for _, ti := range taskSyms {
-					s := img.syms[ti]
-					if r.offset >= s.offset && r.offset < s.offset+s.size {
-						deps[ti] = append(deps[ti], int(r.symIndex))
-						break
-					}
-				}
+		initRelocs := make([]myoscore.InitReloc, len(img.relocs))
+		for i, r := range img.relocs {
+			initRelocs[i] = myoscore.InitReloc{Section: r.section, Offset: r.offset, Typ: r.typ, SymIndex: r.symIndex}
+		}
+		total := 0
+		for _, ti := range myoscore.InitTaskOrder(initSyms, initRelocs) {
+			p := unsafe.Pointer(symAddr[ti])
+			nfns := *(*uint32)(unsafe.Add(p, 4))
+			if nfns == 0 {
+				continue
 			}
-			seen := map[int]bool{}
-			var order []int
-			var visit func(int)
-			visit = func(ti int) {
-				if seen[ti] {
-					return
-				}
-				seen[ti] = true
-				for _, d := range deps[ti] {
-					if taskSet[d] {
-						visit(d)
-					}
-				}
-				order = append(order, ti)
-			}
-			for _, ti := range taskSyms {
-				visit(ti)
-			}
-			total := 0
-			for _, ti := range order {
-				p := unsafe.Pointer(symAddr[ti])
-				nfns := *(*uint32)(unsafe.Add(p, 4))
-				if nfns == 0 {
-					continue
-				}
-				runtime.MyOSRunInitTask(p)
-				total += int(nfns)
-			}
-			if total > 0 {
-				fmt.Printf("module-init-task=%d\n", total)
-			}
+			runtime.MyOSRunInitTask(p)
+			total += int(nfns)
+		}
+		if total > 0 {
+			fmt.Printf("module-init-task=%d\n", total)
 		}
 	}
 	fmt.Printf("FuncForPC=%q\n", runtime.FuncForPC(entryAddr).Name())
