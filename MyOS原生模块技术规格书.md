@@ -533,6 +533,8 @@ UnloadModule(handle) -> status
 
 104. **多代模块加载与热更新/回滚原型**：双端 loader 抽出 `loadModule`，支持 `MYOS_IMAGES=a,b` 同进程加载两代模块；`loadedModule`/`loadedModules` 保活 moduledata/pclntab/ftab/findFuncData。mod79a=1、mod79b=2；输出 `hot-gen1=1`、`hot-gen2=2`、切换期间旧代 goroutine `hot-drain-old=1`、回滚 `hot-rollback=1`、`module-hot-update-ok`；CI Linux [51358182104](https://github.com/GodGavin/myos/actions/runs/51358182104)、Windows [51358918486](https://github.com/GodGavin/myos/actions/runs/51358918486) 通过。限制：两代启动时同时加载，路由为局部变量；无 generation registry、Busy/退役/物理卸载、代际 GC 根管理；未完整验收 G5。
 
+105. **G5 generation registry（Busy/排空/回滚/退役）**：新增 `cmd/myoscore/generation.go`，`Ready/Active/Draining/Retired` 状态、`Acquire/Release` refcount、`Drain` 等待、`Retire` 在仍有 ref 时返回 `ErrGenBusy`、`Rollback` 回上一代；双端 loader 多代流程输出 `hot-busy-ok`、`hot-rollback=1`、`hot-retire-ok`、`module-hot-update-ok`；CI Linux [51361488086](https://github.com/GodGavin/myos/actions/runs/51361488086)、Windows [51362202869](https://github.com/GodGavin/myos/actions/runs/51362202869) 通过。边界：仅宿主调用 ref；未覆盖模块内隐藏引用、物理卸载、代际 canonical 类型/GC 根；未完整验收 G5。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
