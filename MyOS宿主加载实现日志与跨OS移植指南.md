@@ -1116,6 +1116,23 @@ CI：Linux [51415260935](https://github.com/GodGavin/myos/actions/runs/514152609
 
 这样可防止再次产生 2-section 镜像导致 `md.Rodata=0` 的回归。CI Linux [51419339674](https://github.com/GodGavin/myos/actions/runs/51419339674)、Windows [51420247116](https://github.com/GodGavin/myos/actions/runs/51420247116) 通过；`Verify portable image hashes` 与 50 镜像测试通过。
 
+### 2.56 进一步定位：mod14 加载后 host 栈增长本身异常
+
+在确认 mod14 高频调用崩溃后，又做了 host 侧对照实验：
+
+- 用宿主自己的递归函数 `benchGrowStack(10000)` 在每次试次前扩大 goroutine 栈；
+- 对 mod8/mod30/mod31/mod32，栈增长正常，基准通过；
+- 对 mod14，崩溃发生在 `benchGrowStack`（宿主函数），还未执行本次模块调用，出现同样 `PC=0x7`；
+- 不含模块的 patched Go 独立程序递归 10000 层正常。
+
+这说明问题不只是“mod14 模块函数自身执行错误”，而可能是**加载 mod14 的 moduledata 后，host runtime 的栈增长/栈切换路径被破坏**。可能方向：
+
+- moduledata 字段/地址范围（`minpc/maxpc`、`text/etext`、`gofunc`、`rodata`、`ftab`）在 mod14 场景下与 host runtime 状态不一致；
+- 模块注册后 `findmoduledatap`/`findfunc` 在使用 host PC 时得到错误结果；
+- 模块 `types`/`typelinks` 或全局 GC mask 影响 host 栈/GC 状态。
+
+注意：mod8 等镜像同样注册 moduledata 却未触发，说明还需要对比 mod14 与 mod8 的 `moduledata`/符号/类型布局；该问题仍未修复，不能把本轮实验当作解决。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
