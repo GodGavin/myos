@@ -2258,6 +2258,14 @@ mod67：`sub.Base=calc()=40`，`mod67.offset=sub.Base+2=42`，`Run` 返回 `sub.
 
 限制：`sort.Slice` 回调、`strings.Builder`/`bytes.Buffer` 等方法表类型、更多 stdlib 函数未验证。
 
+### 1.77 宿主标准库回调模块闭包：sort.Slice（mod69）
+
+`mod69` 用 `sort.Slice(a, func(i,j int) bool { return a[i]<a[j] })` 排序 `[]int{5,2,9,1}` → `[1,2,5,9]`，`Run` 返回 `1259`。loader 新增 `sort.Slice`、`runtime.panicBounds` 导出。
+
+结果：`Run()=1259`、`module-sort-slice-callback-ok`。验证宿主 stdlib 回调模块闭包（host → module 函数值）与 reflectlite 访问模块 `[]int`。镜像 [mod69-meta.myx](<research/proto/build/mod69-meta.myx>)：symbols=22 imports=11 relocs=39 text=257 data=536，SHA256=`b2dde8c94e36a03934f8041254c3e5314212b0a650259faff3d5084d95bcc367`。Linux [51219973296](https://github.com/GodGavin/myos/actions/runs/51219973296)、Windows [51220465214](https://github.com/GodGavin/myos/actions/runs/51220465214) 通过（36 个镜像）。
+
+限制：回调 panic、异步保留闭包、指针/结构体元素排序、SliceStable 未验证。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
