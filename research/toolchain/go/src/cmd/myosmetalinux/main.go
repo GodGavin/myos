@@ -236,6 +236,9 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"strings.HasPrefix":        {ABI: 0, Addr: reflect.ValueOf(strings.HasPrefix).Pointer()},
 		"sort.Ints":                  {ABI: 0, Addr: reflect.ValueOf(sort.Ints).Pointer()},
 		"sort.Slice":                 {ABI: 0, Addr: reflect.ValueOf(sort.Slice).Pointer()},
+		"strings.(*Builder).WriteString": {ABI: 0, Addr: reflect.ValueOf((*strings.Builder).WriteString).Pointer()},
+		"strings.(*Builder).WriteByte":   {ABI: 0, Addr: reflect.ValueOf((*strings.Builder).WriteByte).Pointer()},
+		"strings.(*Builder).Len":         {ABI: 0, Addr: reflect.ValueOf((*strings.Builder).Len).Pointer()},
 		"strings.Split":              {ABI: 0, Addr: reflect.ValueOf(strings.Split).Pointer()},
 		"bytes.Equal":                {ABI: 0, Addr: reflect.ValueOf(bytes.Equal).Pointer()},
 		"strconv.Atoi":               {ABI: 0, Addr: reflect.ValueOf(strconv.Atoi).Pointer()},
@@ -1642,6 +1645,13 @@ func main() {
 			panic("mod69 sort.Slice callback failed")
 		}
 		fmt.Println("module-sort-slice-callback-ok")
+	} else if entryName == "myos/mod70.Run" {
+		r := callAdd(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 3)\n", r)
+		if r != 3 {
+			panic("mod70 strings.Builder methods failed")
+		}
+		fmt.Println("module-strings-builder-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
