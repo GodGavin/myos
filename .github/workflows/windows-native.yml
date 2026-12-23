@@ -71,7 +71,7 @@ jobs:
           set -eux
           export GOROOT="$RUNNER_TEMP/go"
           export GOTOOLCHAIN=local GO111MODULE=off GOPROXY=off GOOS=windows GOARCH=amd64 CGO_ENABLED=0
-          "$GOROOT/bin/go.exe" test cmd/myoscore
+          "$GOROOT/bin/go.exe" run cmd/myosgencheck
 
       - name: Run .myx tests natively
         shell: pwsh
