@@ -1323,26 +1323,65 @@ func main() {
 			*(*uintptr)(unsafe.Pointer(dataBase + uintptr(s.offset+8))) = words[1]
 		}
 	}
-	// Run the module package init task before the entry point. The compiler
-	// emits <pkg>..inittask with state/nfns and function pointers already
-	// relocated by the loader; imported host packages are already initialized.
+	// Run every module package init task in dependency order before the entry
+	// point. Module packages defined in the image each have a <pkg>..inittask
+	// symbol; R_INITORDER relocations (type 99) inside a task name its
+	// dependencies (also tasks in the image). Imported host packages are
+	// already initialized by the host runtime.
 	{
-		pkg := entryName
-		if i := strings.LastIndex(pkg, "."); i >= 0 {
-			pkg = pkg[:i]
-		}
-		itName := pkg + "..inittask"
+		taskSet := map[int]bool{}
+		var taskSyms []int
 		for i, s := range img.syms {
-			if s.section != 1 || s.name != itName {
-				continue
+			if s.section == 1 && strings.HasSuffix(s.name, "..inittask") {
+				taskSet[i] = true
+				taskSyms = append(taskSyms, i)
 			}
-			p := symAddr[i]
-			nfns := *(*uint32)(unsafe.Add(unsafe.Pointer(p), 4))
-			if nfns > 0 {
-				runtime.MyOSRunInitTask(unsafe.Pointer(p))
-				fmt.Printf("module-init-task=%d\n", nfns)
+		}
+		if len(taskSyms) > 0 {
+			deps := map[int][]int{}
+			for _, r := range img.relocs {
+				if r.typ&0x7fff != 99 || r.symIndex == 0xffffffff || int(r.symIndex) >= len(symAddr) || r.section != 1 {
+					continue
+				}
+				for _, ti := range taskSyms {
+					s := img.syms[ti]
+					if r.offset >= s.offset && r.offset < s.offset+s.size {
+						deps[ti] = append(deps[ti], int(r.symIndex))
+						break
+					}
+				}
 			}
-			break
+			seen := map[int]bool{}
+			var order []int
+			var visit func(int)
+			visit = func(ti int) {
+				if seen[ti] {
+					return
+				}
+				seen[ti] = true
+				for _, d := range deps[ti] {
+					if taskSet[d] {
+						visit(d)
+					}
+				}
+				order = append(order, ti)
+			}
+			for _, ti := range taskSyms {
+				visit(ti)
+			}
+			total := 0
+			for _, ti := range order {
+				p := unsafe.Pointer(symAddr[ti])
+				nfns := *(*uint32)(unsafe.Add(p, 4))
+				if nfns == 0 {
+					continue
+				}
+				runtime.MyOSRunInitTask(p)
+				total += int(nfns)
+			}
+			if total > 0 {
+				fmt.Printf("module-init-task=%d\n", total)
+			}
 		}
 	}
 	fmt.Printf("FuncForPC=%q\n", runtime.FuncForPC(entryAddr).Name())
@@ -1576,6 +1615,13 @@ func main() {
 			panic("mod66 multiple init funcs/order failed")
 		}
 		fmt.Println("module-multi-init-ok")
+	} else if entryName == "myos/mod67.Run" {
+		r := callAdd(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 42)\n", r)
+		if r != 42 {
+			panic("mod67 multi-package init/order failed")
+		}
+		fmt.Println("module-multi-package-init-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
