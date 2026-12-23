@@ -2350,6 +2350,14 @@ QEMU mod75：`io-uring submits=3 completions=3`、`Run()=105`、`module-file-io-
 
 本地 Windows 44 个重建镜像全部通过；loader 行数 Linux 1244 / Windows 1297，共享 core 880 行。
 
+### 1.89 -myoskeepall 与全标准库宿主
+
+fork 链接器新增 `-myoskeepall`，保留所有 defined symbols；通过 `go list std` 生成 blank-import 覆盖全部非 internal/vendor 标准库包，宿主以 `-ldflags=-myoskeepall` 构建。删除 loader 中 35 个手工标准库函数导出，改为自动符号导出。
+
+本地 Windows 44 个镜像通过；QEMU 全标准库 keepall Linux 宿主运行 mod75 通过（`io-uring submits=3 completions=3`）。CI：Linux [51287126259](https://github.com/GodGavin/myos/actions/runs/51287126259)、Windows [51287784298](https://github.com/GodGavin/myos/actions/runs/51287784298) 通过。
+
+限制：宿主通过 blank import 全部标准库 + keepall 实现，体积约 33MB；构建期 manifest/ABI hash、通用 canonical interning、手工类型 fallback/别名清理尚未完成。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
