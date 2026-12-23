@@ -3,7 +3,7 @@ $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $loader = Join-Path $root 'research\verify\bin\myosmeta.exe'
 $images = @(
   'mod8', 'mod30', 'mod31', 'mod32', 'mod14', 'mod33', 'mod35', 'mod36', 'mod37', 'mod38',
-  'mod39', 'mod40', 'mod41', 'mod42', 'mod44', 'mod45', 'mod46', 'mod47', 'mod51', 'mod52', 'mod53', 'mod54', 'mod55', 'mod56', 'mod57', 'mod58', 'mod59', 'mod60', 'mod61', 'mod62', 'mod63', 'mod64', 'mod65', 'mod66', 'mod67', 'mod68', 'mod69', 'mod70', 'mod71', 'mod72', 'mod73', 'mod74', 'mod75'
+  'mod39', 'mod40', 'mod41', 'mod42', 'mod44', 'mod45', 'mod46', 'mod47', 'mod51', 'mod52', 'mod53', 'mod54', 'mod55', 'mod56', 'mod57', 'mod58', 'mod59', 'mod60', 'mod61', 'mod62', 'mod63', 'mod64', 'mod65', 'mod66', 'mod67', 'mod68', 'mod69', 'mod70', 'mod71', 'mod72', 'mod73', 'mod74', 'mod75', 'mod76'
 )
 $failed = @()
 foreach ($m in $images) {
@@ -91,6 +91,9 @@ foreach ($m in $images) {
     $failed += $m
   } elseif ($m -eq 'mod75' -and $text -notmatch 'module-file-io-ok') {
     Write-Host "FAIL mod75: os file I/O failed"
+    $failed += $m
+  } elseif ($m -eq 'mod76' -and $text -notmatch 'module-reflect-value-ok') {
+    Write-Host "FAIL mod76: reflect.Value methods failed"
     $failed += $m
   }
 }
