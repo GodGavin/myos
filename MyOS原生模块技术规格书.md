@@ -523,6 +523,8 @@ UnloadModule(handle) -> status
 
 99. **复用 Go 链接器：-myoskeepall 与全标准库宿主**：fork `cmd/link` 增加 `-myoskeepall`（deadcode 保留全部 defined symbols）；`gen-stdlib-imports.sh` 用 `go list std` 生成全标准库 blank-import（Linux 176、Windows 172 包）；workflow 以 `-ldflags=-myoskeepall` 构建宿主；loader 删除 35 个手工标准库函数导出，依赖自动符号导出。本地 Windows 44 镜像、QEMU mod75 通过；CI Linux [51287126259](https://github.com/GodGavin/myos/actions/runs/51287126259)、Windows [51287784298](https://github.com/GodGavin/myos/actions/runs/51287784298) 通过。宿主体积约 33MB；manifest/ABI hash/通用 canonical interning 未完成。
 
+100. **构建期类型 manifest 与自动类型导出**：链接器 `-myosmanifest` 输出 `type:` 符号 name/addr/size/kind JSON（PE 归一化为 RVA）；`cmd/myoscore/manifest.go` 读取并生成类型导出；双端 loader 删除 43 条手工 `type:` 条目；manifest 使用 `.myosmanifest` 后缀避免 Windows SxS 冲突。本地 Windows 44 镜像、QEMU mod75 通过；CI Linux [51298178210](https://github.com/GodGavin/myos/actions/runs/51298178210)、Windows [51298997347](https://github.com/GodGavin/myos/actions/runs/51298997347) 通过。manifest 目前仅类型；函数/数据/itab/ABI hash 扩展待做。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
