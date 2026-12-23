@@ -405,6 +405,18 @@ func RunTests(env HarnessEnv) {
 			panic("mod78 concurrent file I/O failed")
 		}
 		fmt.Println("module-concurrent-file-io-ok")
+	} else if entryName == "myos/mod80.Run" {
+		ok, beforeSub, beforeComp := env.UringStats()
+		r := env.Call(entryAddr, 0, 0)
+		if ok {
+			_, afterSub, afterComp := env.UringStats()
+			fmt.Printf("io-uring submits=%d completions=%d\n", afterSub-beforeSub, afterComp-beforeComp)
+		}
+		fmt.Printf("Run()=%d (want 0)\n", r)
+		if r != 0 {
+			panic("mod80 stress file I/O failed")
+		}
+		fmt.Println("module-stress-file-io-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
