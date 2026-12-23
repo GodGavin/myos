@@ -1037,6 +1037,22 @@ mod14（泛型 `MaxInt` 包装器）在高频调用时出现 `PC=0x7` 崩溃。�
 
 注意：即使选择 ABI0，mod14 的 10M 基准调用仍崩溃，说明 ABI 选择只是栈检查路径的一个独立修正，泛型/模块函数在高频抢占/栈展开下的 pclntab/栈映射问题仍未解决。
 
+### 2.50 PE metadata 与 Windows-targeted 模块
+
+[myosimage2](<research/toolchain/go/src/cmd/myosimage2/main.go>) 之前只支持从 ELF metadata exe 读取 `runtime.pclntab..epclntab`、`go:func.*`、`runtime.rodata..erodata`，无法为 Windows-targeted 模块生成镜像。
+
+本轮增加 `debug/pe` 支持：
+
+- 通过 PE COFF symbol 表读取 `runtime.pclntab`/`runtime.epclntab`/`go:func.*`/`runtime.rodata`/`runtime.erodata`；
+- 按 `Section.VirtualAddress + Symbol.Value` 计算 RVA，按 section 原始数据读取范围并处理零填充；
+- 生成包含 pclntab/gofunc/rodata 的 `.myx`；
+- Windows workflow 新增步骤：用 Go 工具链为 `GOOS=windows` 构建对象与 metadata exe，用 `myosimage2.exe` 生成 `target=windows/amd64` 镜像，再由 Windows host 加载运行。
+
+验证：CI Windows [51399283766](https://github.com/GodGavin/myos/actions/runs/51399283766) 通过；该步骤输出：
+`sections=2 symbols=22 imports=5 relocs=30 entry=0 text=166 data=408`，并成功运行 `myos/mod14.MaxInt`。Linux CI [51400466092](https://github.com/GodGavin/myos/actions/runs/51400466092) 通过常规 49 镜像/benchmark/热更新流程。
+
+这验证了 G2 中 OS-targeted 模块的构建/运行路径：Windows 专属编译产物作为 windows-targeted `.myx` 在 Windows host 上运行。注意仍在 Linux CI 中验证 target mismatch 拒绝，尚未加入专门负向测试。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
