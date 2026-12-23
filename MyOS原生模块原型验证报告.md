@@ -2404,6 +2404,10 @@ mod81 递归 50000 层触发栈增长；panic/recover；模块类型对象经包
 
 新增 `cmd/myoscore/bench.go`，为 mod8/mod30/mod31/mod32 提供 native/module 对照，预热 + 3 试验中位数；双端 CI 运行并输出比值。CI Linux [51385384368](https://github.com/GodGavin/myos/actions/runs/51385384368)、Windows [51386340816](https://github.com/GodGavin/myos/actions/runs/51386340816)：Linux 比值 0.906/1.015/1.056/1.731/1.184，Windows 0.882/1.194/1.087/6.118/1.304。波动大且部分低于 0.97，不能视为 G7 通过。曾尝试 mod14 泛型 `MaxInt` 基准，后台 GC 在泛型实例栈展开处崩溃（PC=0x7），已从基准集合移除，记录为待修复问题。
 
+### 1.99 泛型包装器预抢占崩溃根因分析
+
+mod14 高频调用崩溃在 `GOGC=off` 和 `GODEBUG=asyncpreemptoff=1` 下仍复现，1000 次不崩溃、1000 万次崩溃；模块对象 `MaxInt` 70 字节/`Max[go.shape.int]` 偏移 0x50，metadata exe 对应间距 0x60。代码字节一致但函数边界/padding 不同，说明当前 `.myx` 使用独立 metadata exe 的 pclntab/栈映射，无法保证与模块对象在泛型实例上完全一致，触发抢占/栈展开错误。mod14 已从 benchmark 移除；根治方向是链接器直接输出 `.myx`。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
