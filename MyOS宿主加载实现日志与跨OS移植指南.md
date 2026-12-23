@@ -832,6 +832,8 @@ GitHub Linux CI：run [51241132816](https://github.com/GodGavin/myos/actions/run
 
 继续抽取 runtime 布局类型：新增 [cmd/myoscore/layout.go](<research/toolchain/go/src/cmd/myoscore/layout.go>)（`ModuleData`/`PCHeader`/`Functab`/`BitVector`/`Textsect`/`Modulehash`/`TypeOff`/`PtabEntry`/`InitTask`/`Itab`/`Type`），双端 loader 改为别名并更新字段引用；Linux [51270634167](https://github.com/GodGavin/myos/actions/runs/51270634167)、Windows [51271052936](https://github.com/GodGavin/myos/actions/runs/51271052936) 通过。当前 loader 行数 1361/1414，共享 core 共 799 行。
 
+继续抽取 moduledata 构造/注册：新增 [cmd/myoscore/moduledata.go](<research/toolchain/go/src/cmd/myoscore/moduledata.go>)（`ModuleDataInput`/`BuildModuleData`），双端 loader 只传入 pclntab/ftab/地址/GC mask/itablinks/pluginpath 等参数；Linux [51273135085](https://github.com/GodGavin/myos/actions/runs/51273135085)、Windows [51273620424](https://github.com/GodGavin/myos/actions/runs/51273620424) 通过。当前 loader 行数 1337/1390，共享 core 共 880 行。
+
 当前局限（不能宣称“完整复用”已全部完成）：
 
 - 宿主二进制只含链接进去的符号；未链接的标准库函数仍缺符号；
