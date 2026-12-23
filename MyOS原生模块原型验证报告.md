@@ -2364,6 +2364,12 @@ fork 链接器新增 `-myosmanifest`，在布局/重定位后输出 ABI0 text/da
 
 manifest 已扩展为全部 text/data ABI 版本 + 类型描述符；loader 优先选择 ABIInternal 版本，并删除双端 38 条手工 runtime 导出（剩余 loader 自有 stub 与 reflect.flag 包装）。本地 Windows 44 镜像、QEMU Linux 带 manifest 的 mod75 通过；CI：Linux [51322905659](https://github.com/GodGavin/myos/actions/runs/51322905659)、Windows [51323588871](https://github.com/GodGavin/myos/actions/runs/51323588871) 通过。ABI 签名 hash/itab 与 stub 收敛待做。
 
+### 1.91 测试 harness 与 mod46 注入外移
+
+新增 [cmd/myoscore/harness.go](<research/toolchain/go/src/cmd/myoscore/harness.go>)（`HarnessEnv`/`RunTests`），将双端 loader 的 modNN 测试分支、mod46 host itab 注入、mod51 GC mask 检查、mod72/73/74 GC 压力、mod75 io_uring 统计全部移入共享 core。loader 删除模块类型变量收集和测试分支，只实现 HarnessEnv 后调用 RunTests。
+
+当前 loader 行数 Linux 743 / Windows 806，共享 core 1345 行。本地 Windows 44 镜像、QEMU Linux mod75 通过；CI：Linux [51326492964](https://github.com/GodGavin/myos/actions/runs/51326492964)、Windows [51327065105](https://github.com/GodGavin/myos/actions/runs/51327065105) 通过。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
