@@ -795,6 +795,43 @@ loader 新增宿主导出：`reflect.ValueOf`、`reflect.Value.Int`、`reflect.V
 
 未验证：`reflect.Value` 的其他方法（Interface/Elem/Field/Set/Call/MapIndex 等）、`-l=4` 构建下的 `reflect.(*rtype).*` 方法表达式、未导出 `*reflect.rtype` 类型的 canonical interning。
 
+### 2.35 Linux 普通文件 io_uring 后端（mod75）
+
+在 fork 的 `internal/poll` 增加 Linux/amd64 io_uring 文件后端：
+
+- [uring_linux.go](<research/toolchain/go/src/internal/poll/uring_linux.go>)：进程级全局 io_uring（256 项 SQ/CQ）、eventfd 注册到 ring、completion goroutine 通过 runtime netpoll 等待 eventfd；`FD.Init` 对普通文件设置 `uring` 标记；`FD.Read`/`Write`/`Pread`/`Pwrite` 走 io_uring；ring 初始化失败自动回退阻塞 syscall。
+- [uring_stub.go](<research/toolchain/go/src/internal/poll/uring_stub.go>)：非 linux/amd64 的 no-op stub。
+- [fd_unix.go](<research/toolchain/go/src/internal/poll/fd_unix.go>)：在 `FD.Init`/`Read`/`Write`/`Pread`/`Pwrite` 加入少量 hook，保持上游 diff 最小。
+- 为每次操作使用匿名 mmap 缓冲区，避免把 Go 栈/堆地址交给内核异步访问；eventfd 等待复用 runtime netpoll，没有每模块 runtime/线程/进程。
+
+本地 QEMU（Alpine 内核）用 mod75 验证：`io-uring submits=3 completions=3`、`Run()=105`、`module-file-io-ok`、`meta-image-linux-ok`。
+
+GitHub Linux CI：run [51241132816](https://github.com/GodGavin/myos/actions/runs/51241132816) 首次通过；后续自动导出/共享 core run [51253620736](https://github.com/GodGavin/myos/actions/runs/51253620736) 再次输出 `io-uring submits=3 completions=3`。Windows CI run [51254210675](https://github.com/GodGavin/myos/actions/runs/51254210675) 回归通过。
+
+未验证：io_uring 取消/超时、并发压力、大文件、错误路径、更多 `os` API、非 amd64 Linux、完整异步语义（G 级验收）。Windows 普通文件继续使用 `FILE_FLAG_OVERLAPPED`/runtime IOCP。
+
+### 2.36 自动宿主导出与共享 loader core
+
+针对“加载后完全复用宿主 Runtime/标准库”的目标，导出表不再逐 API 手工维护：
+
+- [runtime/myos_register.go](<research/toolchain/go/src/runtime/myos_register.go>) 新增 `MyOSHostTypes()`，遍历宿主 `moduledata.typelinks` 返回类型描述符；
+- [reflect/myos_alias.go](<research/toolchain/go/src/reflect/myos_alias.go>) 新增 `MyOSTypeFromABI(*abi.Type) Type`；
+- 新增共享包 [cmd/myoscore/types.go](<research/toolchain/go/src/cmd/myoscore/types.go>)：`HostExport`、`HostTypePtr`、`HostTypeKey`、`HostTypeExports`、`AutoSymbolExports`；
+- 双端 loader 的 `hostExports` 现在先自动导出宿主二进制符号表中的函数/数据符号，再自动导出 typelinks 中的类型（`type:<完整包路径/结构键>`，同时提供 reflect 短名别名），最后才用手工表作 fallback/覆盖；
+- 两个 workflow 都复制 `cmd/myoscore` 到 patched Go 源码树。
+
+本地 Windows 44 个镜像全部通过；双端 CI：自动导出 run Linux [51251487438](https://github.com/GodGavin/myos/actions/runs/51251487438)、Windows [51251853016](https://github.com/GodGavin/myos/actions/runs/51251853016)；共享 core run Linux [51253620736](https://github.com/GodGavin/myos/actions/runs/51253620736)、Windows [51254210675](https://github.com/GodGavin/myos/actions/runs/51254210675) 均通过。
+
+当前局限（不能宣称“完整复用”已全部完成）：
+
+- 宿主二进制只含链接进去的符号；未链接的标准库函数仍缺符号；
+- typelinks 只含被宿主类型系统引用的类型；未导出类型（如 `sync/atomic.noCopy`）仍可能依赖手工别名；
+- 手工 `hostExports` 表仍存在，作为 fallback；
+- 尚无构建期 manifest、ABI 签名/版本哈希、通用 canonical interning；
+- loader 中仍有 `modNN` 测试分支，后续要移到外部 harness。
+
+下一步：构建期 manifest（函数/数据/类型/itab/ABI hash/build ID）+ 完整标准库宿主（强制保留全部 stdlib 符号/类型/itab）+ 通用 canonical 类型 interning；同时继续把 `.myx` 解析、重定位、GC mask、moduledata/init、测试 harness 移入 `cmd/myoscore`，OS main 只保留薄 backend。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
