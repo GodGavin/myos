@@ -288,13 +288,10 @@ type moduledata = myoscore.ModuleData
 
 
 var (
-	md           moduledata
-	pclnData     []byte
-	ftabData     []functab
-	findFuncData []byte
-	gcDummy      byte
+	gcDummy       byte
 	moduleGCMasks [][]byte
-	imagePath    = "/mod8-meta.myx"
+	loadedModules []*loadedModule
+	imagePath     = "/mod8-meta.myx"
 )
 
 func alignUp(x, a int) int { return (x + a - 1) &^ (a - 1) }
@@ -499,6 +496,19 @@ func (e *harnessEnv) GCDataByte(bit uintptr) (uint8, bool) {
 }
 func (e *harnessEnv) UringStats() (bool, uint64, uint64) { return poll.MyOSUringStats() }
 
+type loadedModule struct {
+	md           *moduledata
+	entryName    string
+	entryAddr    uintptr
+	syms         map[string]uintptr
+	offsets      map[string]uint64
+	target       string
+	path         string
+	pclnData     []byte
+	ftabData     []functab
+	findFuncData []byte
+}
+
 func main() {
 	if p := os.Getenv("MYOS_IMAGE"); p != "" {
 		imagePath = p
@@ -517,10 +527,6 @@ func main() {
 	forceDeferSlow()
 	forceRecover()
 	debug.SetGCPercent(1)
-	img := loadImage(imagePath)
-	if b, err := os.ReadFile(imagePath); err == nil {
-		fmt.Printf("image-sha256=%x\n", sha256.Sum256(b))
-	}
 	syms, hostBase := hostSymbols()
 	manifest := myoscore.LoadManifest(hostManifestPath())
 	exports := hostExports(syms, hostBase, manifest)
@@ -530,10 +536,72 @@ func main() {
 	makeslice := syms["runtime.makeslice"]
 	morestack := reflect.ValueOf(hostMorestack).Pointer()
 	syms["runtime.morestack_noctxt"] = morestack
-	fmt.Printf("linux-host-base=%x makeslice=%x morestack=%x export-makeslice=%x export-morestack=%x target=%q\n", hostBase, makeslice, morestack, exports["runtime.makeslice"].Addr, exports["runtime.morestack_noctxt"].Addr, img.target)
 	if morestack == 0 {
 		panic("host symbols not found")
 	}
+	paths := []string{imagePath}
+	if p := os.Getenv("MYOS_IMAGES"); p != "" {
+		paths = strings.Split(p, ",")
+	}
+	var loaded []*loadedModule
+	for _, p := range paths {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		lm := loadModule(p, exports)
+		loaded = append(loaded, lm)
+		loadedModules = append(loadedModules, lm)
+	}
+	if len(loaded) == 0 {
+		panic("no image")
+	}
+	fmt.Printf("linux-host-base=%x makeslice=%x morestack=%x export-makeslice=%x export-morestack=%x target=%q\n", hostBase, makeslice, morestack, exports["runtime.makeslice"].Addr, exports["runtime.morestack_noctxt"].Addr, loaded[0].target)
+	if len(loaded) > 1 {
+		fmt.Printf("hot-modules=%d\n", len(loaded))
+		route := loaded[0]
+		fmt.Printf("hot-gen1=%d\n", callAdd(route.entryAddr, 0, 0))
+		route = loaded[1]
+		fmt.Printf("hot-gen2=%d\n", callAdd(route.entryAddr, 0, 0))
+		done := make(chan int, 1)
+		go func() { done <- callAdd(loaded[0].entryAddr, 0, 0) }()
+		route = loaded[1]
+		fmt.Printf("hot-drain-old=%d\n", <-done)
+		route = loaded[0]
+		fmt.Printf("hot-rollback=%d\n", callAdd(route.entryAddr, 0, 0))
+		fmt.Println("module-hot-update-ok")
+		return
+	}
+	lm := loaded[0]
+	myoscore.RunTests(&harnessEnv{
+		entryName: lm.entryName,
+		entryAddr: lm.entryAddr,
+		syms:      lm.syms,
+		offsets:   lm.offsets,
+		gcData:    lm.md.Gcdatamask.ByteData,
+	})
+	fmt.Println("meta-image-linux-ok")
+	if os.Getenv("MYOS_TEST") != "" {
+		return
+	}
+	syscall.Sync()
+	if err := syscall.Reboot(syscall.LINUX_REBOOT_CMD_POWER_OFF); err != nil {
+		fmt.Printf("linux-reboot-error: %v\n", err)
+	}
+	for {
+		runtime.Gosched()
+	}
+}
+
+func loadModule(path string, exports map[string]hostExport) *loadedModule {
+	img := loadImage(path)
+	if b, err := os.ReadFile(path); err == nil {
+		fmt.Printf("image-sha256=%x\n", sha256.Sum256(b))
+	}
+	md := &moduledata{}
+	var pclnData []byte
+	var ftabData []functab
+	var findFuncData []byte
 	if len(img.sections) < 2 || len(img.syms) == 0 {
 		panic("image sections/symbols missing")
 	}
@@ -674,7 +742,7 @@ func main() {
 			moduleItabLinks = append(moduleItabLinks, (*itab)(unsafe.Pointer(symAddr[i])))
 		}
 	}
-	myoscore.BuildModuleData(&md, myoscore.ModuleDataInput{
+	myoscore.BuildModuleData(md, myoscore.ModuleDataInput{
 		PclnData: pclnData, FtabData: ftabData, FindFuncData: findFuncData,
 		FuncnameOff: funcnameOff, CuOff: cuOff, FiletabOff: filetabOff, PctabOff: pctabOff, PclnOff: pclnOff,
 		GofuncOffset: img.gofuncOffset,
@@ -717,22 +785,16 @@ func main() {
 			symOffsets[s.name] = s.offset
 		}
 	}
-	myoscore.RunTests(&harnessEnv{
-		entryName: entryName,
-		entryAddr: entryAddr,
-		syms:      symByName,
-		offsets:   symOffsets,
-		gcData:    md.Gcdatamask.ByteData,
-	})
-	fmt.Println("meta-image-linux-ok")
-	if os.Getenv("MYOS_TEST") != "" {
-		return
-	}
-	syscall.Sync()
-	if err := syscall.Reboot(syscall.LINUX_REBOOT_CMD_POWER_OFF); err != nil {
-		fmt.Printf("linux-reboot-error: %v\n", err)
-	}
-	for {
-		runtime.Gosched()
+	return &loadedModule{
+		md:           md,
+		entryName:    entryName,
+		entryAddr:    entryAddr,
+		syms:         symByName,
+		offsets:      symOffsets,
+		target:       img.target,
+		path:         path,
+		pclnData:     pclnData,
+		ftabData:     ftabData,
+		findFuncData: findFuncData,
 	}
 }
