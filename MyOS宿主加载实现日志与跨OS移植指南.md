@@ -991,13 +991,28 @@ Linux QEMU 与 CI 输出 `io-uring submits=644 completions=644`、`Run()=0`、`m
 
 - 递归 50000 层触发模块栈增长；
 - `panic`/`recover` 返回 7；
-- 模块定义类型 `box`、包级全局指针 `finalizerRoot`、`runtime.SetFinalizer`，两次以上 `runtime.GC` 后 finalizer 观察到 `v==42`；
+- 模块定义类型 `box`、包级全局指针 `finalizerRoot` + 包级 `finalized` 计数、静态无捕获 finalizer 回调、`runtime.SetFinalizer`，最多 2 秒内 `runtime.GC` 后 finalizer 观察到 `v==42`；
 - goroutine + `time.After` select 验证模块 goroutine 与定时器；
 - 全部通过返回 42。
 
 Linux QEMU 与 Windows 本地均输出 `Run()=42`、`module-runtime-features-ok`；CI Linux [51378407365](https://github.com/GodGavin/myos/actions/runs/51378407365)、Windows [51379115262](https://github.com/GodGavin/myos/actions/runs/51379115262) 通过（49 镜像）。
 
-注意：测试最初用局部变量 `b = nil` 后 finalizer 未运行，是 Go 编译器仍将局部变量保活到函数末尾导致（不是运行时缺陷）；改为模块包级全局指针并在 GC 前置 nil 后通过，同时验证了模块全局数据 GC 根扫描。
+注意：测试最初用局部变量 `b = nil` 后 finalizer 未运行，是 Go 编译器仍将局部变量保活到函数末尾导致（不是运行时缺陷）；改为模块包级全局指针并在 GC 前置 nil 后通过，同时验证了模块全局数据 GC 根扫描。进一步将回调改为无捕获的静态回调、计数改为包级全局后，在 Windows CI 上稳定通过；带局部捕获的 finalizer 回调曾出现等待不到 finalizer 的现象，作为后续模块闭包/栈映射问题记录。
+
+### 2.47 共享性能基准（G7 初步）
+
+新增 [cmd/myoscore/bench.go](<research/toolchain/go/src/cmd/myoscore/bench.go>)，共享 `RunBench(entryName, entryAddr, call)`：
+
+- 对 mod8 `SumSlice(1000000)`/`SumSlice(10)`、mod30、mod31、mod32 做 native 与 module 对照；
+- 每个基准预热、3 次试验取中位数，输出 `bench-ratio name=... module/native=...`；
+- 双端 loader 在 `MYOS_BENCH=1` 时调用；CI 增加 benchmark 步骤（Linux/Windows）。
+
+CI 实测（run Linux [51385384368](https://github.com/GodGavin/myos/actions/runs/51385384368)、Windows [51386340816](https://github.com/GodGavin/myos/actions/runs/51386340816)）：
+
+- Linux：SumSlice1M 0.906、SumSlice10 1.015、mod30 1.056、mod31 1.731、mod32 1.184；
+- Windows：SumSlice1M 0.882、SumSlice10 1.194、mod30 1.087、mod31 6.118、mod32 1.304。
+
+比值波动大，且部分低于原定 0.97 计算目标；当前只作为基准框架和初步数据，不能视为 G7 通过。mod31 为文件读取，受 CI 缓存和调度影响明显。曾尝试将 mod14 泛型 `MaxInt` 纳入基准，但长时间重复调用期间后台 GC 在模块泛型实例栈展开处崩溃（PC=0x7），已从基准集合暂时排除，作为待修复的泛型/栈映射问题记录。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 
