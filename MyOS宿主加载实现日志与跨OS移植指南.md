@@ -985,6 +985,20 @@ Linux QEMU 与 CI 输出 `io-uring submits=644 completions=644`、`Run()=0`、`m
 
 这验证了 SQ 满时的 backpressure 提交循环在超过 ring 容量时不会丢操作/死锁；仍未验证 io_uring 取消/超时/关闭竞态。
 
+### 2.46 mod81：finalizer、timer、栈增长、panic/recover
+
+新增 [mod81/mod.go](<research/proto/mod81/mod.go>)：
+
+- 递归 50000 层触发模块栈增长；
+- `panic`/`recover` 返回 7；
+- 模块定义类型 `box`、包级全局指针 `finalizerRoot`、`runtime.SetFinalizer`，两次以上 `runtime.GC` 后 finalizer 观察到 `v==42`；
+- goroutine + `time.After` select 验证模块 goroutine 与定时器；
+- 全部通过返回 42。
+
+Linux QEMU 与 Windows 本地均输出 `Run()=42`、`module-runtime-features-ok`；CI Linux [51378407365](https://github.com/GodGavin/myos/actions/runs/51378407365)、Windows [51379115262](https://github.com/GodGavin/myos/actions/runs/51379115262) 通过（49 镜像）。
+
+注意：测试最初用局部变量 `b = nil` 后 finalizer 未运行，是 Go 编译器仍将局部变量保活到函数末尾导致（不是运行时缺陷）；改为模块包级全局指针并在 GC 前置 nil 后通过，同时验证了模块全局数据 GC 根扫描。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
