@@ -546,6 +546,29 @@ func Run() int { return sub.Add(offset - 40) }
 
 未验证：循环 init 依赖检测、导入包 init 顺序（宿主已初始化）、`internal` 包可见性/重复符号去重策略（当前允许重复）；多对象模块里的重复导入导出包冲突等。
 
+### 2.25 更多标准库包调用：sort/strings/bytes/strconv（mod68）
+
+`mod68`：
+
+```go
+a := []int{5, 2, 9, 1}
+sort.Ints(a)
+parts := strings.Split("a,b,c", ",")
+eq := bytes.Equal([]byte("x"), []byte("x"))
+n, _ := strconv.Atoi("42")
+return a[0] + len(parts) + n + bool(eq) // 1 + 3 + 42 + 1 = 47
+```
+
+镜像 imports：`sort.Ints`、`strings.Split`、`bytes.Equal`、`strconv.Atoi`、`runtime.morestack_noctxt`、`bytes..inittask`/`sort..inittask`/`strconv..inittask`/`strings..inittask`（init 依赖，reloc 99 跳过，未解析）、`runtime.memequal_varlen`、`runtime.memequal64`、`type:int`、`type:[]int`。
+
+loader 新增宿主导出：`sort.Ints`、`strings.Split`、`bytes.Equal`、`strconv.Atoi`（`reflect.ValueOf(...).Pointer()`）。
+
+结果：`Run()=47`、`module-stdlib-sort-ok`。镜像 [mod68-meta.myx](<research/proto/build/mod68-meta.myx>)：symbols=14 imports=13 relocs=26 text=202 data=232，SHA256=`2ece6433ef81e80e4d48cbb72f554a6f016f6970f3dae4676f2966f7595b4398`。GitHub CI：Linux [51218438318](https://github.com/GodGavin/myos/actions/runs/51218438318)、Windows [51218881035](https://github.com/GodGavin/myos/actions/runs/51218881035) 均通过（35 个镜像），脚本要求 `module-stdlib-sort-ok`。
+
+注意：模块调用这几个库函数时只导入函数本身和少量类型/运行时函数，不导入库内部实现；库内部实现仍运行在宿主二进制中（共享宿主运行时/标准库）。`sort.Ints` 内部通过 `reflectlite` 对 `[]int` 排序时读取模块传入的 slice 类型（`type:[]int` 已导出 canonical）——验证了宿主 stdlib 对模块切片数据的操作。
+
+未验证：`sort.Slice`（回调模块比较函数）、`strings.Builder`/`bytes.Buffer` 等需要堆分配/方法表的类型、`strconv.ParseInt` 等更多函数、`time`/`os`/`net` 等更大 API 面。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
