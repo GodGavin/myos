@@ -2398,7 +2398,7 @@ mod80 用 320 个并发 ReadAt + 320 个并发 WriteAt（ring 256 项），Linux
 
 ### 1.97 mod81：finalizer、timer、栈增长、panic/recover
 
-mod81 递归 50000 层触发栈增长；panic/recover；模块类型对象经包级全局 `finalizerRoot` 被 `runtime.SetFinalizer` 注册并在 GC 后执行；goroutine + `time.After` select。Linux QEMU/Windows 输出 `Run()=42`、`module-runtime-features-ok`；CI Linux [51378407365](https://github.com/GodGavin/myos/actions/runs/51378407365)、Windows [51379115262](https://github.com/GodGavin/myos/actions/runs/51379115262) 通过（49 镜像）。
+mod81 递归 50000 层触发栈增长；panic/recover；模块类型对象经包级全局 `finalizerRoot` 被 `runtime.SetFinalizer` 注册，使用无捕获静态回调和包级 `finalized` 计数，最多 2 秒内 GC 后执行；goroutine + `time.After` select。Linux QEMU/Windows 输出 `Run()=42`、`module-runtime-features-ok`；CI Linux [51385384368](https://github.com/GodGavin/myos/actions/runs/51385384368)、Windows [51386340816](https://github.com/GodGavin/myos/actions/runs/51386340816) 通过（49 镜像）。带局部捕获的 finalizer 回调曾出现等待不到 finalizer 的现象，记录为待跟进问题。
 
 ### 1.98 共享性能基准（G7 初步）
 
