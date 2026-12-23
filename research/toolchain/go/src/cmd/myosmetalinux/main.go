@@ -570,7 +570,16 @@ func main() {
 		route = loaded[0]
 		fmt.Printf("hot-rollback=%d\n", callAdd(route.entryAddr, 0, 0))
 		fmt.Println("module-hot-update-ok")
-		return
+		if os.Getenv("MYOS_TEST") != "" {
+			return
+		}
+		syscall.Sync()
+		if err := syscall.Reboot(syscall.LINUX_REBOOT_CMD_POWER_OFF); err != nil {
+			fmt.Printf("linux-reboot-error: %v\n", err)
+		}
+		for {
+			runtime.Gosched()
+		}
 	}
 	lm := loaded[0]
 	myoscore.RunTests(&harnessEnv{
