@@ -110,6 +110,7 @@ var (
 	flagEntrySymbol   = flag.String("E", "", "set `entry` symbol name")
 	flagPruneWeakMap  = flag.Bool("pruneweakmap", true, "prune weak mapinit refs")
 	flagMyOSKeepAll   = flag.Bool("myoskeepall", false, "keep all defined symbols for MyOS host export")
+	flagMyOSManifest  = flag.String("myosmanifest", "", "write MyOS host export manifest to `file`")
 	flagRandLayout    = flag.Int64("randlayout", 0, "randomize function layout")
 	flagAllErrors     = flag.Bool("e", false, "no limit on number of errors reported")
 	cpuprofile        = flag.String("cpuprofile", "", "write cpu profile to `file`")
@@ -478,6 +479,7 @@ func Main(arch *sys.Arch, theArch Arch) {
 
 	bench.Start("Munmap")
 	ctxt.Out.Close() // Close handles Munmapping if necessary.
+	myosWriteManifest(ctxt)
 
 	bench.Start("hostlink")
 	ctxt.hostlink()
