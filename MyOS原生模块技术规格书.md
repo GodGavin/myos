@@ -545,6 +545,8 @@ UnloadModule(handle) -> status
 
 110. **runtime.morestack 系 ABI0 选择修复**：模块栈检查调用 ABI0 `runtime.morestack_noctxt`/`runtime.morestack`；`manifest.go` 改为对这两个符号选择 ABI0，避免误用 ABIInternal 自动包装器。CI Linux [51394250424](https://github.com/GodGavin/myos/actions/runs/51394250424)、Windows [51395171554](https://github.com/GodGavin/myos/actions/runs/51395171554) 通过（49 镜像+benchmark）。mod14 高频调用崩溃仍存在，泛型/栈映射问题未解决。
 
+111. **PE metadata 与 Windows-targeted 模块**：`myosimage2` 支持从 PE metadata exe 读取 pclntab/gofunc/rodata；Windows CI 构建 GOOS=windows 模块对象/metadata exe、生成 `target=windows/amd64` 镜像并由 Windows host 加载运行；CI Linux [51400466092](https://github.com/GodGavin/myos/actions/runs/51400466092)、Windows [51399283766](https://github.com/GodGavin/myos/actions/runs/51399283766) 通过。target mismatch 负向测试仍待加入。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
