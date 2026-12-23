@@ -525,6 +525,8 @@ UnloadModule(handle) -> status
 
 100. **构建期 manifest 与自动导出**：链接器 `-myosmanifest` 输出全部 text/data ABI 版本与 `type:` 描述符的 name/addr/size/kind/abi JSON（PE 归一化为 RVA）；`cmd/myoscore/manifest.go` 优先选择 ABIInternal 文本符号；双端 loader 删除 43 条手工 `type:` 条目和 38 条手工 runtime 条目；manifest 使用 `.myosmanifest` 后缀避免 Windows SxS 冲突。本地 Windows 44 镜像、QEMU mod75 通过；CI Linux [51322905659](https://github.com/GodGavin/myos/actions/runs/51322905659)、Windows [51323588871](https://github.com/GodGavin/myos/actions/runs/51323588871) 通过。loader 仍保留自有 stub 与 reflect.flag 包装；ABI 签名 hash/itab 待做。
 
+101. **测试 harness 与 mod46 注入外移**：新增 `cmd/myoscore/harness.go`（`HarnessEnv`/`RunTests`），承载 modNN 测试分支、mod46 host itab 注入、mod51 GC mask、mod72/73/74 GC 压力、mod75 io_uring 统计；双端 loader 删除测试分支与模块类型变量收集，只实现 HarnessEnv 后调用 RunTests。loader 行数 Linux 743 / Windows 806，共享 core 1345 行；CI Linux [51326492964](https://github.com/GodGavin/myos/actions/runs/51326492964)、Windows [51327065105](https://github.com/GodGavin/myos/actions/runs/51327065105) 通过。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
