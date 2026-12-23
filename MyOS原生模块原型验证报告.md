@@ -2298,6 +2298,14 @@ mod67：`sub.Base=calc()=40`，`mod67.offset=sub.Base+2=42`，`Run` 返回 `sub.
 
 验证：模块类型 `GCData`（object gcbits + 重定位）精确扫描、多字写屏障 stub、模块全局根+类型元数据在 GC+分配压力下保活。限制：接口/slice/map 字段 GC 位图、并发 GC 压力、卸载移除 GC 根未验证。
 
+### 1.82 接口/切片/指针混合字段的模块类型 GC 位图（mod74）
+
+`mod74` 定义 `Holder{Any any; Sl []int; P *Node; T *time.Time}`，`Save` 建 `root=&Holder{Any:n,Sl:[]int{7,8,9},P:n,T:&t}`。loader 两次 `runtime.GC()` 中间 20000×64 字节分配压力。若 Holder GC 位图遗漏 interface/slice 字段，`Any`/`Sl` 会被回收清零，`Run` 返回 0。
+
+结果：`Run()=2116`（42+42+2023+9）、`module-complex-type-gc-ok`。新增导出 `runtime.gcWriteBarrier8`。镜像 [mod74-meta.myx](<research/proto/build/mod74-meta.myx>)：symbols=28 imports=18 relocs=77 text=576 data=824，SHA256=`d8dfdac411aa362167c90687fe5ca473fd4b727afbaa7baf855814f948f53d62`。Linux [51229042808](https://github.com/GodGavin/myos/actions/runs/51229042808)、Windows [51229474734](https://github.com/GodGavin/myos/actions/runs/51229474734) 通过（41 个镜像）。
+
+限制：map/函数/字符串字段、大对象精确位图、并发 GC 压力、卸载移除根未验证。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
