@@ -514,6 +514,38 @@ GitHub CI：Linux [51105059296](https://github.com/GodGavin/myos/actions/runs/51
 
 未验证：导入包 init 顺序依赖（R_INITORDER 目前跳过）、跨包 init 执行、init 中 panic/退出语义、包变量初始化顺序的复杂情况。
 
+### 2.24 多对象 `.myx` 与多包模块的 init 依赖顺序（mod67）
+
+模块可以包含多个包了：
+
+- `myosimage2` 的 object 参数改为逗号分隔的对象列表；每个对象保留自己的 `goobj.Reader`/`refs`/`imgMap`；
+- 先收集所有对象的 TEXT/RDATA/data 符号（保留 kind/ABI、`type:.namedata` 8 字节头及 synthetic reloc）；同名重复符号允许（`go:string`/`gclocals` 等），全局 `byName` 仅作跨对象引用解析的兜底；
+- 重定位解析：先用本对象的 `imgMap` 解析本地 sym，再按 `byName[targetName]` 解析其他对象的定义，仍未解析才进入 imports。这样 `myos/mod67.Run` 里的 `CALL myos/mod67/sub.Add` 变成了 symIndex 而不是 import。
+
+多包模块的 init 依赖：
+
+- 镜像中每个模块内包都有 `<pkg>..inittask` 数据符号（`initTask{state, nfns}` + 函数指针）；包依赖用 `R_INITORDER`（reloc type 99）从 inittask 指向被依赖包的 inittask，loader 之前直接跳过 type 99，所以只能按硬编码 init；
+- 新 loader 逻辑（双端）：收集镜像内所有 `..inittask` 符号，从 typ=99 的重定位构建依赖边，DFS 后序得到拓扑顺序，依次对 `nfns>0` 的任务调用 `runtime.MyOSRunInitTask`；宿主已初始化过的导入包不在镜像内，自动跳过。
+
+`mod67`：
+
+```go
+// myos/mod67/sub
+var Base = calc()
+func calc() int { return 40 }
+func Add(x int) int { return Base + x }
+
+// myos/mod67
+var offset = sub.Base + 2
+func Run() int { return sub.Add(offset - 40) }
+```
+
+`sub.Base=40` 后 `offset=42`，`Run` 调 `sub.Add(2)=42`；若 init 顺序错误则 `offset=2`、`Run=2`。镜像 [mod67-meta.myx](<research/proto/build/mod67-meta.myx>)：symbols=13 imports=1 relocs=12 entry=1 text=136 data=74，SHA256=`8698e1f6c2c81d5559624582148f29e23e76d8c760aba9eb3701e8df67192998`；`mod67..inittask` 有 typ=99 → `mod67/sub..inittask` 的依赖重定位。
+
+结果：`module-init-task=2`、`Run()=42`、`module-multi-package-init-ok`。GitHub CI：Linux [51216759287](https://github.com/GodGavin/myos/actions/runs/51216759287)、Windows [51217134467](https://github.com/GodGavin/myos/actions/runs/51217134467) 均通过（34 个镜像），mod66/mod44 回归正常。
+
+未验证：循环 init 依赖检测、导入包 init 顺序（宿主已初始化）、`internal` 包可见性/重复符号去重策略（当前允许重复）；多对象模块里的重复导入导出包冲突等。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
