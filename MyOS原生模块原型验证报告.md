@@ -2282,6 +2282,14 @@ mod67：`sub.Base=calc()=40`，`mod67.offset=sub.Base+2=42`，`Run` 返回 `sub.
 
 限制：Format/Parse/Duration、time.Time 进入接口/反射/GC（loc 指针扫描）、sync.Mutex 等未验证。
 
+### 1.80 模块堆分配宿主类型 + 模块全局 GC 根（mod72）
+
+`mod72` 的 `Save` 把 `time.Unix(...).UTC()` 的 `&t` 存入模块全局 `saved *time.Time`；loader 调 `Save`、`runtime.GC()`，再按符号名调用 `Run` 读 `saved.Year()`。新增导出 `type:time.Time`、`runtime.gcWriteBarrier4`。
+
+结果：`Run()=2023`、`module-heap-gc-root-ok`。验证模块堆分配宿主类型对象、写屏障 stub 路径、模块全局数据 GC 根保活。镜像 [mod72-meta.myx](<research/proto/build/mod72-meta.myx>)：symbols=7 imports=9 relocs=13 text=191 data=48，SHA256=`fe8bf664ebae31ea6dfb90db86994ef5946b8b9c3b0888f43e6a76a72488b857`。Linux [51225091118](https://github.com/GodGavin/myos/actions/runs/51225091118)、Windows [51225552660](https://github.com/GodGavin/myos/actions/runs/51225552660) 通过（39 个镜像）。
+
+限制：模块自定义类型堆对象 GCData、多对象/循环引用、并发 GC 压力、卸载移除 GC 根未验证。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
