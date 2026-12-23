@@ -625,6 +625,39 @@ loader 新增宿主导出（函数/方法表达式）：
 
 未验证：时间 API 的更多函数（Format/Parse/Duration/String）、`time.Time` 进入接口/反射/GC 指针扫描（loc 指针）、`sync.Mutex` 等需地址稳定的宿主结构。
 
+### 2.29 模块堆分配宿主类型 + 模块全局 GC 根（mod72）
+
+`mod72`：
+
+```go
+var saved *time.Time
+
+func Save() {
+	t := time.Unix(1700000000, 0).UTC()
+	saved = &t
+}
+func Run() int {
+	if saved == nil { return 0 }
+	return saved.Year()
+}
+```
+
+loader 调用 `Save` 符号 → 触发 `runtime.GC()` → 再按符号名找到并调用 `Run`。`&t` 逃逸使编译器调用 `runtime.newobject` 按 `type:time.Time` 分配 24 字节堆对象，并把宿主时间值写入；模块全局 `saved`（SBSS kind 9）是唯一引用。
+
+镜像 imports：`type:time.Time`、`runtime.newobject`、`time.Unix`、`time.Time.UTC`、`runtime.writeBarrier`、`runtime.gcWriteBarrier4`、`runtime.morestack_noctxt`、`time.Time.Year`、`time..inittask`（跳过）。
+
+loader 新增宿主导出：`type:time.Time`（`reflect.TypeOf(time.Time{})`）、`runtime.gcWriteBarrier4`（宿主 runtime 符号，配合既有 writeBarrier 改写路径）。
+
+结果：`runtime.GC()` 后 `Run()=2023`、`module-heap-gc-root-ok`。验证了：
+
+- 模块把宿主类型对象逃逸到堆（`runtime.newobject` + host type GC 数据）；
+- 模块写屏障路径（`gcWriteBarrier4` 4 字 barrier stub）在新对象初始化存储时被执行；
+- 模块全局数据段指针（保守位图/GC mask）作为 GC 根保活堆对象，宿主 GC 后模块仍可用。
+
+镜像 [mod72-meta.myx](<research/proto/build/mod72-meta.myx>)：symbols=7 imports=9 relocs=13 text=191 data=48，SHA256=`fe8bf664ebae31ea6dfb90db86994ef5946b8b9c3b0888f43e6a76a72488b857`。GitHub CI：Linux [51225091118](https://github.com/GodGavin/myos/actions/runs/51225091118)、Windows [51225552660](https://github.com/GodGavin/myos/actions/runs/51225552660) 均通过（39 个镜像），脚本要求 `module-heap-gc-root-ok`。
+
+未验证：模块自身类型的堆对象 GC 扫描（需类型 GCData）、多对象/循环引用、并发 GC 压力、卸载时 GC 根移除。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
