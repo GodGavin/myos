@@ -30,6 +30,7 @@ jobs:
           cp -r "$SRC/cmd/myosimage2" /tmp/go/src/cmd/
           cp "$SRC/runtime/myos_register.go" /tmp/go/src/runtime/
           cp "$SRC/os/file_windows.go" /tmp/go/src/os/
+          cp "$SRC/reflect/myos_alias.go" /tmp/go/src/reflect/
           cd /tmp/go
           patch -p1 < "$GITHUB_WORKSPACE/research/proto/runtime_patch/iface_debug.patch"
 
