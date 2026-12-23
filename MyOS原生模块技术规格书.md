@@ -543,6 +543,8 @@ UnloadModule(handle) -> status
 
 109. **泛型包装器预抢占崩溃根因分析**：mod14 在 `GOGC=off`+`asyncpreemptoff` 下仍复现，1000 次正常、1000 万次崩溃；模块对象 `MaxInt` 70 字节、`Max[go.shape.int]` 偏移 0x50，metadata exe ftab 间距 0x60；代码相同但函数边界/padding 不同。临时手写 MaxInt（不调用泛型）的 10M 基准不崩溃，保留泛型调用则崩溃，问题集中在泛型实例边界/栈映射。结论：独立 metadata exe 的 pclntab/栈映射与模块对象不保证一致，根因属于 `myosimage2` 架构缺陷；根治方向是链接器直接输出 `.myx`。该镜像已从 benchmark 移除，泛型/抢占兼容性仍未通过。
 
+110. **runtime.morestack 系 ABI0 选择修复**：模块栈检查调用 ABI0 `runtime.morestack_noctxt`/`runtime.morestack`；`manifest.go` 改为对这两个符号选择 ABI0，避免误用 ABIInternal 自动包装器。CI Linux [51394250424](https://github.com/GodGavin/myos/actions/runs/51394250424)、Windows [51395171554](https://github.com/GodGavin/myos/actions/runs/51395171554) 通过（49 镜像+benchmark）。mod14 高频调用崩溃仍存在，泛型/栈映射问题未解决。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
