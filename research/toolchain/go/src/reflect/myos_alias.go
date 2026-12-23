@@ -1,0 +1,31 @@
+package reflect
+
+// MyOSFlag aliases the internal flag type so the MyOS host loader can obtain
+// the canonical host reflect.flag type descriptor via reflect.TypeOf and can
+// provide ABI-compatible entries for the unexported flag methods that a
+// dynamically loaded pure-Go module may call after inlining reflect code.
+type MyOSFlag = flag
+
+//go:noinline
+func MyOSFlagKind(f MyOSFlag) Kind { return flag(f).kind() }
+
+//go:noinline
+func MyOSFlagMustBe(f MyOSFlag, expected Kind) { flag(f).mustBe(expected) }
+
+//go:noinline
+func MyOSFlagMustBeExported(f MyOSFlag) { flag(f).mustBeExported() }
+
+//go:noinline
+func MyOSFlagMustBeExportedSlow(f MyOSFlag) { flag(f).mustBeExportedSlow() }
+
+//go:noinline
+func MyOSFlagMustBeAssignable(f MyOSFlag) { flag(f).mustBeAssignable() }
+
+//go:noinline
+func MyOSFlagMustBeAssignableSlow(f MyOSFlag) { flag(f).mustBeAssignableSlow() }
+
+//go:noinline
+func MyOSFlagPanicNotMap(f MyOSFlag) { flag(f).panicNotMap() }
+
+//go:noinline
+func MyOSFlagRo(f MyOSFlag) MyOSFlag { return flag(f).ro() }
