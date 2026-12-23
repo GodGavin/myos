@@ -111,6 +111,7 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"runtime.gcWriteBarrier1":    {ABI: 0, Addr: rt("runtime.gcWriteBarrier1", "")},
 		"runtime.gcWriteBarrier2":    {ABI: 0, Addr: rt("runtime.gcWriteBarrier2", "")},
 		"runtime.gcWriteBarrier3":    {ABI: 0, Addr: rt("runtime.gcWriteBarrier3", "")},
+		"runtime.gcWriteBarrier8":    {ABI: 0, Addr: rt("runtime.gcWriteBarrier8", "")},
 		"runtime.gcWriteBarrier4":    {ABI: 0, Addr: rt("runtime.gcWriteBarrier4", "")},
 		"runtime.writeBarrier":       {ABI: 0, Addr: rt("runtime.writeBarrier", "")},
 		"runtime.newobject":          {ABI: 0, Addr: rt("runtime.newobject", "")},
@@ -1768,6 +1769,30 @@ func main() {
 			panic("mod73 custom Node GC scan failed")
 		}
 		fmt.Println("module-custom-type-gc-ok")
+	} else if entryName == "myos/mod74.Save" {
+		callAdd(entryAddr, 0, 0)
+		runtime.GC()
+		var sink []*[64]byte
+		for i := 0; i < 20000; i++ {
+			sink = append(sink, new([64]byte))
+		}
+		sink = nil
+		runtime.GC()
+		runIdx := -1
+		for i, s := range img.syms {
+			if s.name == "myos/mod74.Run" && s.section == 0 {
+				runIdx = i
+			}
+		}
+		if runIdx < 0 {
+			panic("mod74 Run symbol not found")
+		}
+		r := callAdd(symAddr[runIdx], 0, 0)
+		fmt.Printf("Run()=%d (want 2116)\n", r)
+		if r != 2116 {
+			panic("mod74 complex Holder GC scan failed")
+		}
+		fmt.Println("module-complex-type-gc-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
