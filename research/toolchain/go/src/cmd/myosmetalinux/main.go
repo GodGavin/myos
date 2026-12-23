@@ -12,6 +12,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"internal/abi"
+	"internal/poll"
 	"os"
 	"reflect"
 	"runtime"
@@ -1786,7 +1787,13 @@ func main() {
 		}
 		fmt.Println("module-reflect-import-ok")
 	} else if entryName == "myos/mod75.Run" {
+		_, beforeSub, beforeComp := poll.MyOSUringStats()
 		r := callAdd(entryAddr, 0, 0)
+		if ok, afterSub, afterComp := poll.MyOSUringStats(); ok {
+			fmt.Printf("io-uring submits=%d completions=%d\n", afterSub-beforeSub, afterComp-beforeComp)
+		} else {
+			fmt.Println("io-uring unavailable")
+		}
 		fmt.Printf("Run()=%d (want 105)\n", r)
 		if r != 105 {
 			panic("mod75 os file I/O failed")
