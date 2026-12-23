@@ -903,6 +903,18 @@ CI：Linux [51326492964](https://github.com/GodGavin/myos/actions/runs/513264929
 
 loader 主流程现在只负责 OS 映射/符号表/调用/注册/启动，测试语义集中在共享 harness；下一步继续把 loader 加载流程本身抽成共享 core + OS backend，并推进链接器直接输出 `.myx`。
 
+### 2.41 G4 真异步抢占验证：mod77
+
+新增 [mod77/mod.go](<research/proto/mod77/mod.go>)：在模块内设置 `runtime.GOMAXPROCS(1)`，启动一个无函数调用的紧循环 goroutine，主 goroutine `time.Sleep(10ms)` 后检查实际等待时间。若异步抢占正常，主 goroutine 约 10ms 醒来，返回 1；若紧循环无法被抢占，主 goroutine 只能等循环结束后醒来，返回 0。
+
+结果：
+
+- 本地 Windows 宿主：`Run()=1 (want 1)`、`module-async-preemption-ok`；
+- QEMU Linux 宿主：`Run()=1 (want 1)`、`module-async-preemption-ok`；
+- CI：Linux [51333373613](https://github.com/GodGavin/myos/actions/runs/51333373613)、Windows [51334104792](https://github.com/GodGavin/myos/actions/runs/51334104792) 通过，45 个镜像。
+
+这验证了模块代码运行在宿主 Go Runtime 的同一调度器上，异步抢占信号可打断模块紧循环。注意：这是单模块功能验证，不是 G4 全部场景（GC 抢占、大量 goroutine、不同 OS 线程配置）的完整验收。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
