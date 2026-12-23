@@ -915,6 +915,21 @@ loader 主流程现在只负责 OS 映射/符号表/调用/注册/启动，测�
 
 这验证了模块代码运行在宿主 Go Runtime 的同一调度器上，异步抢占信号可打断模块紧循环。注意：这是单模块功能验证，不是 G4 全部场景（GC 抢占、大量 goroutine、不同 OS 线程配置）的完整验收。
 
+### 2.42 rodata section：修复 stack object GC mask 与 mod78 并发文件 I/O
+
+mod78 在 Linux QEMU 上触发 GC 栈扫描崩溃，根因是：模块 pclntab/gofunc 复制自 metadata exe，`stackObjectRecord.gcdataoff` 是相对 metadata exe `runtime.rodata` 的偏移；此前模块镜像没有携带 rodata，`md.Rodata` 为 0，GC 按错误地址读取 ptrmask。
+
+修复：
+
+- [myosimage2](<research/toolchain/go/src/cmd/myosimage2/main.go>) 从 metadata exe 提取 `runtime.rodata..runtime.erodata`，作为 `.myx` 第三个 section（`rodata`）写入；
+- [moduledata.go](<research/toolchain/go/src/cmd/myoscore/moduledata.go>) 增加 `Rodata` 输入并设置 `md.Rodata`；
+- 双端 loader 仅当镜像存在 rodata section 时映射并设置 `md.Rodata`，旧 2-section 镜像保持 `md.Rodata=0` 以兼容；
+- 用新 builder 重建本地全部可用镜像（mod8/mod44 因缺对象/旧对象未重建），本地 Windows 45 镜像全部通过；QEMU Linux mod63、mod78 通过。
+
+新增 [mod78](<research/proto/mod78/mod.go>) 并发文件 I/O 测试：1MB 文件、8 路并发 `ReadAt`、8 路并发 `WriteAt`、`Seek`+`ReadFull`、关闭后读错误；Linux 输出 `io-uring submits=20 completions=20`、`module-concurrent-file-io-ok`；Windows 输出 `module-concurrent-file-io-ok`。
+
+CI：Linux [51347897277](https://github.com/GodGavin/myos/actions/runs/51347897277)、Windows [51348673097](https://github.com/GodGavin/myos/actions/runs/51348673097) 通过（46 镜像）。限制：未验证 io_uring 取消/关闭竞态/超时；旧镜像未全部重建。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
