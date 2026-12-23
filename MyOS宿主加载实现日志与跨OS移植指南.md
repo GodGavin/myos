@@ -1110,6 +1110,12 @@ CI：Linux [51415260935](https://github.com/GodGavin/myos/actions/runs/514152609
 
 注意：mod14 高频调用崩溃仍与本次 rodata 修复无关；模块函数栈映射/元数据问题仍需链接器级解决。
 
+### 2.55 myosimage2 强制要求 metadata 含 rodata
+
+在全部镜像迁移到 3-section 后，[myosimage2](<research/toolchain/go/src/cmd/myosimage2/main.go>) 增加硬校验：metadata exe 必须提供 `runtime.rodata..runtime.erodata`，否则直接 panic，拒绝生成缺少 stack object GC mask 的镜像。
+
+这样可防止再次产生 2-section 镜像导致 `md.Rodata=0` 的回归。CI Linux [51419339674](https://github.com/GodGavin/myos/actions/runs/51419339674)、Windows [51420247116](https://github.com/GodGavin/myos/actions/runs/51420247116) 通过；`Verify portable image hashes` 与 50 镜像测试通过。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
