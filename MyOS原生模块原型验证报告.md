@@ -2240,6 +2240,16 @@ loader 现在在调用入口前，按入口包名找 `<pkg>..inittask`（data �
 
 限制：导入包 init 顺序依赖（R_INITORDER 跳过）、跨包 init、init panic/退出语义未验证。
 
+### 1.75 多对象镜像与多包 init 依赖顺序（mod67）
+
+`myosimage2` 支持逗号分隔多个 Go 对象文件：按对象分别解析 symbols/refs/relocs，跨对象符号通过 `byName` 解析（`myos/mod67.Run` 调用 `myos/mod67/sub.Add` 由 import 变为内部 symIndex）；重复符号（go:string 等）允许并存。
+
+loader 收集镜像内所有 `<pkg>..inittask` 符号，读取 `R_INITORDER`（typ 99）建立依赖图，DFS 后序对每个 `nfns>0` 的任务调 `runtime.MyOSRunInitTask`，然后执行入口。
+
+mod67：`sub.Base=calc()=40`，`mod67.offset=sub.Base+2=42`，`Run` 返回 `sub.Add(offset-40)=42`；若 init 顺序错误则返回 2。结果：`module-init-task=2`、`Run()=42`、`module-multi-package-init-ok`。镜像 [mod67-meta.myx](<research/proto/build/mod67-meta.myx>)：symbols=13 imports=1 relocs=12 entry=1 text=136 data=74，SHA256=`8698e1f6c2c81d5559624582148f29e23e76d8c760aba9eb3701e8df67192998`。Linux [51216759287](https://github.com/GodGavin/myos/actions/runs/51216759287)、Windows [51217134467](https://github.com/GodGavin/myos/actions/runs/51217134467) 通过（34 个镜像）。
+
+限制：循环依赖检测、imported host包 init 顺序（宿主已完成）、重复符号语义未深究。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
