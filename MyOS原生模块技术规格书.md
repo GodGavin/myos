@@ -523,7 +523,7 @@ UnloadModule(handle) -> status
 
 99. **复用 Go 链接器：-myoskeepall 与全标准库宿主**：fork `cmd/link` 增加 `-myoskeepall`（deadcode 保留全部 defined symbols）；`gen-stdlib-imports.sh` 用 `go list std` 生成全标准库 blank-import（Linux 176、Windows 172 包）；workflow 以 `-ldflags=-myoskeepall` 构建宿主；loader 删除 35 个手工标准库函数导出，依赖自动符号导出。本地 Windows 44 镜像、QEMU mod75 通过；CI Linux [51287126259](https://github.com/GodGavin/myos/actions/runs/51287126259)、Windows [51287784298](https://github.com/GodGavin/myos/actions/runs/51287784298) 通过。宿主体积约 33MB；manifest/ABI hash/通用 canonical interning 未完成。
 
-100. **构建期 manifest 与自动导出**：链接器 `-myosmanifest` 输出 ABI0 text/data 符号与全部 `type:` 描述符的 name/addr/size/kind/abi JSON（PE 归一化为 RVA）；`cmd/myoscore/manifest.go` 读取并生成导出；双端 loader 删除 43 条手工 `type:` 条目；manifest 使用 `.myosmanifest` 后缀避免 Windows SxS 冲突。本地 Windows 44 镜像、QEMU mod75 通过；CI Linux [51303444585](https://github.com/GodGavin/myos/actions/runs/51303444585)、Windows [51303969265](https://github.com/GodGavin/myos/actions/runs/51303969265) 通过。loader 仍保留少量 runtime/stub fallback；ABI 签名 hash/itab 与 fallback 收敛待做。
+100. **构建期 manifest 与自动导出**：链接器 `-myosmanifest` 输出全部 text/data ABI 版本与 `type:` 描述符的 name/addr/size/kind/abi JSON（PE 归一化为 RVA）；`cmd/myoscore/manifest.go` 优先选择 ABIInternal 文本符号；双端 loader 删除 43 条手工 `type:` 条目和 38 条手工 runtime 条目；manifest 使用 `.myosmanifest` 后缀避免 Windows SxS 冲突。本地 Windows 44 镜像、QEMU mod75 通过；CI Linux [51322905659](https://github.com/GodGavin/myos/actions/runs/51322905659)、Windows [51323588871](https://github.com/GodGavin/myos/actions/runs/51323588871) 通过。loader 仍保留自有 stub 与 reflect.flag 包装；ABI 签名 hash/itab 待做。
 
 ### 7.2 尚未验证/下一步门禁
 
