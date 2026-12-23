@@ -620,16 +620,55 @@ func main() {
 	fmt.Printf("hostBase=%x makeslice=%x morestack=%x export-makeslice=%x export-morestack=%x target=%q\n", hostBase, syms["runtime.makeslice"], syms["runtime.morestack_noctxt"], exports["runtime.makeslice"].Addr, exports["runtime.morestack_noctxt"].Addr, loaded[0].target)
 	if len(loaded) > 1 {
 		fmt.Printf("hot-modules=%d\n", len(loaded))
-		route := loaded[0]
-		fmt.Printf("hot-gen1=%d\n", callAdd(route.entryAddr, 0, 0))
-		route = loaded[1]
-		fmt.Printf("hot-gen2=%d\n", callAdd(route.entryAddr, 0, 0))
-		done := make(chan int, 1)
-		go func() { done <- callAdd(loaded[0].entryAddr, 0, 0) }()
-		route = loaded[1]
-		fmt.Printf("hot-drain-old=%d\n", <-done)
-		route = loaded[0]
-		fmt.Printf("hot-rollback=%d\n", callAdd(route.entryAddr, 0, 0))
+		mgr := myoscore.NewGenerationManager()
+		var gens []*myoscore.Generation
+		modsByGen := map[uint64]*loadedModule{}
+		for _, lm := range loaded {
+			g := mgr.Add(lm.entryName)
+			gens = append(gens, g)
+			modsByGen[g.ID] = lm
+		}
+		if err := mgr.Activate(gens[0].ID); err != nil {
+			panic(err)
+		}
+		callCurrent := func() int {
+			g, err := mgr.Acquire()
+			if err != nil {
+				panic(err)
+			}
+			r := callAdd(modsByGen[g.ID].entryAddr, 0, 0)
+			mgr.Release(g)
+			return r
+		}
+		oldGen, err := mgr.Acquire()
+		if err != nil {
+			panic(err)
+		}
+		fmt.Printf("hot-gen1=%d\n", callAdd(loaded[0].entryAddr, 0, 0))
+		if err := mgr.Switch(gens[1].ID); err != nil {
+			panic(err)
+		}
+		fmt.Printf("hot-gen2=%d\n", callCurrent())
+		if err := mgr.Retire(gens[0].ID); err != myoscore.ErrGenBusy {
+			panic("expected busy when retiring a generation with an in-flight caller")
+		}
+		fmt.Println("hot-busy-ok")
+		if err := mgr.Rollback(); err != nil {
+			panic(err)
+		}
+		fmt.Printf("hot-rollback=%d\n", callCurrent())
+		if err := mgr.Switch(gens[1].ID); err != nil {
+			panic(err)
+		}
+		mgr.Release(oldGen)
+		if err := mgr.Drain(gens[0].ID); err != nil {
+			panic(err)
+		}
+		if err := mgr.Retire(gens[0].ID); err != nil {
+			panic(err)
+		}
+		fmt.Println("hot-retire-ok")
+		fmt.Printf("hot-gen2-after-retire=%d\n", callCurrent())
 		fmt.Println("module-hot-update-ok")
 		return
 	}
