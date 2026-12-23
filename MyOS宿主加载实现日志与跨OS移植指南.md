@@ -1069,6 +1069,20 @@ mod14（泛型 `MaxInt` 包装器）在高频调用时出现 `PC=0x7` 崩溃。�
 
 CI：Linux [51401854608](https://github.com/GodGavin/myos/actions/runs/51401854608)、Windows [51402726397](https://github.com/GodGavin/myos/actions/runs/51402726397) 通过。该验证覆盖 OS-targeted 模块的正向运行与 fail-closed 目标拒绝。
 
+### 2.52 OS 专属 build-tag 纯 Go 模块验证
+
+新增 [prog82](<research/proto/prog82/mod82/mod.go>)：
+
+- 公共 `Run()` 调用 `osValue()`；
+- `value_linux.go` (`//go:build linux`) 返回 1；
+- `value_windows.go` (`//go:build windows`) 返回 2；
+- 构建 Linux-targeted (`linux/amd64`) 和 Windows-targeted (`windows/amd64`) 两个镜像；
+- Linux host 运行结果 `Run()=1`，Windows host 运行结果 `Run()=2`，双方均通过 target mismatch 反向检查。
+
+CI：Linux [51407197774](https://github.com/GodGavin/myos/actions/runs/51407197774)、Windows [51407916596](https://github.com/GodGavin/myos/actions/runs/51407916596) 通过。该验证覆盖 G2 中 OS 专属纯 Go 代码作为 OS-targeted 模块按目标 OS 原生构建和运行、共享宿主 Runtime。
+
+已知风险：此前一次 Linux CI 在常规 mod65 上出现 `runtime.scanblock` 崩溃（`PC=0x460485`），去掉临时 mod82 harness 分支并重跑后通过。该现象与 mod14 的栈扫描不稳定问题同类，说明模块函数 GC 栈映射仍有潜在问题，不能因本次通过而视为解决。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
