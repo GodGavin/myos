@@ -527,6 +527,8 @@ UnloadModule(handle) -> status
 
 101. **测试 harness 与 mod46 注入外移**：新增 `cmd/myoscore/harness.go`（`HarnessEnv`/`RunTests`），承载 modNN 测试分支、mod46 host itab 注入、mod51 GC mask、mod72/73/74 GC 压力、mod75 io_uring 统计；双端 loader 删除测试分支与模块类型变量收集，只实现 HarnessEnv 后调用 RunTests。loader 行数 Linux 743 / Windows 806，共享 core 1345 行；CI Linux [51326492964](https://github.com/GodGavin/myos/actions/runs/51326492964)、Windows [51327065105](https://github.com/GodGavin/myos/actions/runs/51327065105) 通过。
 
+102. **G4 真异步抢占验证（mod77）**：模块内 `GOMAXPROCS=1`，启动无函数调用紧循环 goroutine，主 goroutine `time.Sleep(10ms)` 检查等待时间；正常抢占返回 1，否则返回 0。本地 Windows、QEMU Linux 均 `Run()=1`、`module-async-preemption-ok`；CI Linux [51333373613](https://github.com/GodGavin/myos/actions/runs/51333373613)、Windows [51334104792](https://github.com/GodGavin/myos/actions/runs/51334104792) 通过（45 镜像）。仅验证模块紧循环异步抢占；GC 抢占、大量 goroutine、不同 GOMAXPROCS/OS 线程配置仍待完整验收。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
