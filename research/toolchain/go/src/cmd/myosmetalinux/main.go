@@ -654,97 +654,33 @@ func readString(b []byte, off *int) string {
 	return myoscore.ReadString(b, off)
 }
 
+type imageBuilder struct{ img *myImage }
+
+func (b *imageBuilder) AddSection(data []byte) {
+	b.img.sections = append(b.img.sections, imgSection{data: data})
+}
+func (b *imageBuilder) AddSymbol(name string, section uint32, offset, size uint64, kind, abi uint32) {
+	b.img.syms = append(b.img.syms, imgSymbol{name: name, section: section, offset: offset, size: size, kind: kind, abi: abi})
+}
+func (b *imageBuilder) AddImport(name string, abi uint32) {
+	b.img.imports = append(b.img.imports, imgImport{name: name, abi: abi})
+}
+func (b *imageBuilder) AddReloc(section uint32, offset uint64, typ uint32, symIndex, importIdx uint32, addend int64) {
+	b.img.relocs = append(b.img.relocs, imgReloc{section: section, offset: offset, typ: typ, symIndex: symIndex, importIdx: importIdx, addend: addend})
+}
+func (b *imageBuilder) SetTarget(target string) { b.img.target = target }
+func (b *imageBuilder) SetPclntab(data []byte)  { b.img.pclntab = data }
+func (b *imageBuilder) SetGofuncOffset(off int) { b.img.gofuncOffset = off }
+func (b *imageBuilder) SetEntry(entry int)      { b.img.entry = entry }
+
 func loadImage(path string) myImage {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		panic(err)
 	}
-	if len(b) < 28 || string(b[:4]) != "MYXP" {
-		panic("bad image magic")
-	}
-	off := 4
-	version := binary.LittleEndian.Uint32(b[off:])
-	off += 4
-	if version != 1 {
-		panic("unsupported image version")
-	}
-	sectionCount := int(binary.LittleEndian.Uint32(b[off:]))
-	off += 4
-	symbolCount := int(binary.LittleEndian.Uint32(b[off:]))
-	off += 4
-	importCount := int(binary.LittleEndian.Uint32(b[off:]))
-	off += 4
-	relocCount := int(binary.LittleEndian.Uint32(b[off:]))
-	off += 4
-	entry := int(binary.LittleEndian.Uint32(b[off:]))
-	off += 4
-	img := myImage{entry: entry}
-	for off+8 <= len(b) {
-		tag := binary.LittleEndian.Uint32(b[off:])
-		off += 4
-		n := int(binary.LittleEndian.Uint32(b[off:]))
-		off += 4
-		p := b[off : off+n]
-		off += n
-		switch tag {
-		case 1:
-			po := 0
-			_ = readString(p, &po)
-			po += 4
-			dn := int(binary.LittleEndian.Uint32(p[po:]))
-			po += 4
-			img.sections = append(img.sections, imgSection{data: append([]byte(nil), p[po:po+dn]...)})
-		case 2:
-			po := 0
-			name := readString(p, &po)
-			sec := binary.LittleEndian.Uint32(p[po:])
-			po += 4
-			soff := binary.LittleEndian.Uint64(p[po:])
-			po += 8
-			ssize := binary.LittleEndian.Uint64(p[po:])
-			po += 8
-			kind := binary.LittleEndian.Uint32(p[po:])
-			po += 4
-			abi := binary.LittleEndian.Uint32(p[po:])
-			img.syms = append(img.syms, imgSymbol{name: name, section: sec, offset: soff, size: ssize, kind: kind, abi: abi})
-		case 3:
-			po := 0
-			name := readString(p, &po)
-			abi := binary.LittleEndian.Uint32(p[po:])
-			img.imports = append(img.imports, imgImport{name: name, abi: abi})
-		case 4:
-			po := 0
-			sec := binary.LittleEndian.Uint32(p[po:])
-			po += 4
-			roff := binary.LittleEndian.Uint64(p[po:])
-			po += 8
-			typ := binary.LittleEndian.Uint32(p[po:])
-			po += 4
-			si := binary.LittleEndian.Uint32(p[po:])
-			po += 4
-			ii := binary.LittleEndian.Uint32(p[po:])
-			po += 4
-			add := int64(binary.LittleEndian.Uint64(p[po:]))
-			img.relocs = append(img.relocs, imgReloc{section: sec, offset: roff, typ: typ, symIndex: si, importIdx: ii, addend: add})
-		case 5:
-			po := 0
-			img.target = readString(p, &po)
-		case 6:
-			img.pclntab = append([]byte(nil), p...)
-		case 7:
-			if len(p) >= 8 {
-				img.gofuncOffset = int(binary.LittleEndian.Uint64(p))
-			}
-		}
-	}
-	if len(img.sections) != sectionCount || len(img.syms) != symbolCount || len(img.imports) != importCount || len(img.relocs) != relocCount {
-		panic("image record count mismatch")
-	}
-	if img.target != "portable" && img.target != runtime.GOOS+"/"+runtime.GOARCH {
-		panic("target mismatch: " + img.target)
-	}
-	if len(img.pclntab) == 0 {
-		panic("image has no pclntab metadata")
+	var img myImage
+	if err := myoscore.ParseImage(b, runtime.GOOS+"/"+runtime.GOARCH, &imageBuilder{img: &img}); err != nil {
+		panic(err)
 	}
 	return img
 }
