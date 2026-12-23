@@ -555,6 +555,8 @@ UnloadModule(handle) -> status
 
 115. **全部 50 镜像统一补齐 rodata**：重建并上传全部可移植镜像（含 mod8/mod44），统一 text/data/rodata；更新 hash 清单；CI Linux [51415260935](https://github.com/GodGavin/myos/actions/runs/51415260935)、Windows [51417007440](https://github.com/GodGavin/myos/actions/runs/51417007440) 通过。此前 mod65 stack scan 崩溃高度怀疑来自旧 2-section 镜像 `md.Rodata=0`；模块栈映射问题仍需解决。
 
+116. **myosimage2 强制 metadata rodata**：metadata exe 缺少 `runtime.rodata..erodata` 时直接 panic，防止生成 2-section 镜像（md.Rodata=0）。CI Linux [51419339674](https://github.com/GodGavin/myos/actions/runs/51419339674)、Windows [51420247116](https://github.com/GodGavin/myos/actions/runs/51420247116) 通过（hash 校验+50 镜像）。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
