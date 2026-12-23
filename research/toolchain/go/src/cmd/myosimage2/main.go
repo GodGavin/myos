@@ -438,6 +438,9 @@ func main() {
 		var gbuf bytes.Buffer
 		_ = binary.Write(&gbuf, binary.LittleEndian, uint64(goFuncOffset))
 		putRecord(&recs, 7, gbuf.Bytes())
+		if len(rodata) == 0 {
+			panic("metadata executable has no runtime.rodata section")
+		}
 		if len(rodata) > 0 {
 			var p bytes.Buffer
 			putString(&p, "rodata")
