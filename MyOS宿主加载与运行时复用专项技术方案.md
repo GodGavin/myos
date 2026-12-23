@@ -566,7 +566,7 @@ Loaded → Registered → Initialized → Active
 
 - 已通过双端 CI 的镜像：44 个（含 mod63 direct reflect、mod75 os 文件 API、mod76 reflect.Value）。
 - 已完成：自动宿主导出（宿主符号表 + runtime typelinks）第一版；共享 `cmd/myoscore` 导出/类型键代码；Linux io_uring 普通文件后端（mod75 `io-uring submits=3 completions=3`）；Windows 普通文件 `FILE_FLAG_OVERLAPPED`/runtime IOCP 路径。
-- 已完成：`-myoskeepall` + 全标准库 blank-import 宿主；`-myosmanifest` 构建期全部 text/data ABI 版本 + 类型 manifest，loader 优先 ABIInternal；手工导出表仅剩 `runtime.memequal64·f`/`runtime.interequal·f`；测试 harness/mod46 注入移入共享 `cmd/myoscore`；mod77 验证 G4 真异步抢占；mod78 验证 G6 并发文件 I/O；`.myx` 新增 rodata section 修复 stack object GC mask 基址；loader 支持 `MYOS_IMAGES` 多代加载，并加入 mod79a/b 热更新/回滚冒烟（同进程加载/切换/旧代 goroutine/回滚）。下一步：G5 完整 generation registry/排空计数/退役/受限物理卸载；ABI 签名/版本哈希与 itab；合成 equal 符号通用化；链接器直接输出 `.myx`；通用 canonical 类型 interning；io_uring 取消/关闭竞态与完整 G4/G6 验收。
+- 已完成：`-myoskeepall` + 全标准库 blank-import 宿主；`-myosmanifest` 构建期全部 text/data ABI 版本 + 类型 manifest，loader 优先 ABIInternal；手工导出表仅剩 `runtime.memequal64·f`/`runtime.interequal·f`；测试 harness/mod46 注入移入共享 `cmd/myoscore`；mod77 验证 G4 真异步抢占；mod78 验证 G6 并发文件 I/O；`.myx` 新增 rodata section 修复 stack object GC mask 基址；loader 支持 `MYOS_IMAGES` 多代加载，并加入 mod79a/b 热更新/回滚冒烟（同进程加载/切换/旧代 goroutine/回滚）。已实现 G5 宿主侧 generation registry（Ready/Active/Draining/Retired、Acquire/Release refcount、Busy 退役拒绝、Drain、Rollback）并通过双端 CI；下一步：G5 真实加载/路由表/隐藏引用追踪/受限物理卸载；ABI 签名/版本哈希与 itab；合成 equal 符号通用化；链接器直接输出 `.myx`；通用 canonical 类型 interning；io_uring 取消/关闭竞态与完整 G4/G6 验收。
 - 未完成：跨模块类型身份、热更新/回滚/排空/退役/受限物理卸载、G7/G8/G9、完整纯 Go 语料、生产级安全（W^X/SEH/CFG/CET/签名）。
 
 ## 11. 当前进展与缺口对照
