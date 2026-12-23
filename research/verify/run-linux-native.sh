@@ -156,7 +156,7 @@ out="$(MYOS_TEST=1 MYOS_IMAGES="$ROOT/research/proto/build/mod79a-meta.myx,$ROOT
 rc=$?
 set -e
 echo "$out"
-if [ $rc -ne 0 ] || ! echo "$out" | grep -q 'module-hot-update-ok'; then
+if [ $rc -ne 0 ] || ! echo "$out" | grep -q 'module-hot-update-ok' || ! echo "$out" | grep -q 'hot-busy-ok' || ! echo "$out" | grep -q 'hot-retire-ok'; then
   echo "FAIL hot-update" >&2
   exit 1
 fi
