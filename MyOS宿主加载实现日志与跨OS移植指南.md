@@ -587,6 +587,22 @@ loader 新增宿主导出：`sort.Slice`、`runtime.panicBounds`（宿主 runtim
 
 未验证：回调中 panic 穿过宿主栈、异步保留闭包（sort.Slice 只在调用期间使用）、slice 元素为指针/结构体的排序比较、`sort.SliceStable`。
 
+### 2.27 宿主命名结构体与指针接收者方法：strings.Builder（mod70）
+
+`mod70` 在模块栈上声明宿主类型 `var b strings.Builder`，调用 `b.WriteString("ab")`、`b.WriteByte('c')`、`b.Len()`（均为 `*Builder` 方法；字段是未导出的 `addr *byte`/`buf []byte`），`Run` 返回 3。
+
+镜像 imports：`strings.(*Builder).WriteString`、`strings.(*Builder).WriteByte`、`strings.(*Builder).Len`、`runtime.morestack_noctxt`、`strings..inittask`（init 标记跳过）。无需 `type:strings.Builder` 描述符（编译器把方法调用编译成直接宿主函数调用 + 模块栈上的结构体值）。
+
+loader 新增宿主导出（方法表达式）：
+
+- `reflect.ValueOf((*strings.Builder).WriteString).Pointer()`
+- `reflect.ValueOf((*strings.Builder).WriteByte).Pointer()`
+- `reflect.ValueOf((*strings.Builder).Len).Pointer()`
+
+结果：`Run()=3`、`module-strings-builder-ok`。镜像 [mod70-meta.myx](<research/proto/build/mod70-meta.myx>)：symbols=7 imports=5 relocs=7 text=86 data=72，SHA256=`d48ca9f20389c40866de053c001124e386bd68357b151c54ce8d3d7ec7fdf287`。GitHub CI：Linux [51221815675](https://github.com/GodGavin/myos/actions/runs/51221815675)、Windows [51222222240](https://github.com/GodGavin/myos/actions/runs/51222222240) 均通过（37 个镜像），脚本要求 `module-strings-builder-ok`。
+
+这验证了模块栈上的宿主结构体值（含未导出字段/切片）与直接宿主方法调用 ABI（不需要 itab）。未验证：需要类型描述符的宿主结构体（如 `time.Time`/`sync.Mutex` 反射/接口化）、`Builder.String` 结果传回、结构体指针逃逸到堆。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
