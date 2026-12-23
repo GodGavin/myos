@@ -515,6 +515,8 @@ UnloadModule(handle) -> status
 
 94. **模块直接使用 os 文件 API（mod75）**：模块执行 `os.CreateTemp(".","myos75-*")`、`Write("hello")`、`Close`、`os.ReadFile`、`os.Remove`，成功返回 105；镜像 symbols=124 imports=25 relocs=305 text=1002 data=4360、SHA256=`ccfa1330a7c2bc1001c2cdb3ef847c6d4102561db26ac66059e28d749376ec9c`；`module-file-io-ok`；导出 `os.CreateTemp`、`os.(*File).Name/Write/Close`、`os.Remove`、`sync/atomic.CompareAndSwapPointer/SwapPointer/StorePointer` 及 `type:*os.dirInfo`、`type:sync/atomic.noCopy`、`type:sync.Mutex`、`type:[]uintptr`、`type:[]uint8`；新增 fork `os/myos_alias.go`、`sync/atomic/myos_alias.go` 并由 CI 复制；Linux [51234682359](https://github.com/GodGavin/myos/actions/runs/51234682359)、Windows [51235087506](https://github.com/GodGavin/myos/actions/runs/51235087506) 通过（43 镜像）。Windows 普通文件走 FILE_FLAG_OVERLAPPED/runtime IOCP；Linux io_uring 未实现。未验证：更多 os API/错误路径/并发与大文件。
 
+95. **模块直接使用 reflect.Value 方法（mod76）**：`reflect.ValueOf(42)` + `v.Int()` + `len(v.String())` = 53；镜像 symbols=335 imports=36 relocs=615 text=6133 data=8136、SHA256=`0045510ffbc232afcc74fa94d80a2725f8f148e23d908d94da4d135cb99033e1`；`module-reflect-value-ok`；新增导出 `reflect.ValueOf`、`reflect.Value.Int`、`reflect.Value.String`、`type:reflect.Value`；Linux [51236746653](https://github.com/GodGavin/myos/actions/runs/51236746653)、Windows [51237191759](https://github.com/GodGavin/myos/actions/runs/51237191759) 通过（44 镜像）。未验证：更多 `reflect.Value` 方法、`-l=4` 构建、未导出 `*reflect.rtype` canonical interning。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
