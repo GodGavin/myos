@@ -2376,6 +2376,10 @@ manifest 已扩展为全部 text/data ABI 版本 + 类型描述符；loader 优�
 
 限制：仅验证模块紧循环可被异步抢占；G4 的 GC 抢占、大量 goroutine、不同 GOMAXPROCS/OS 线程配置仍需完整测试。
 
+### 1.93 rodata section 与 mod78 并发文件 I/O
+
+修复 stack object GC mask 基址：`.myx` 新增第三个 `rodata` section，内容为 metadata exe 的 `runtime.rodata..runtime.erodata`；`md.Rodata` 指向该 section，旧 2-section 镜像保持 0。mod78 在 Linux QEMU 上从 GC 崩溃变为 `Run()=0`、`io-uring submits=20 completions=20`、`module-concurrent-file-io-ok`；Windows 通过。本地重建镜像 45 个全部通过；CI Linux [51347897277](https://github.com/GodGavin/myos/actions/runs/51347897277)、Windows [51348673097](https://github.com/GodGavin/myos/actions/runs/51348673097) 通过（46 镜像）。未验证 io_uring 取消/关闭竞态/超时；旧镜像未全部重建。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
