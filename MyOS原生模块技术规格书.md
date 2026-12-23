@@ -513,6 +513,8 @@ UnloadModule(handle) -> status
 
 93. **模块直接 import reflect（mod63）**：`reflect.TypeOf(T{})` + `PkgPath()/Name()` 返回 11；镜像 symbols=340 imports=35 relocs=631 text=6133 data=8360、SHA256=`1bb3d4328a0f9d3c29ac527c9de4921b91e76f6faaa9ca59ebf6e7acfb7028cc`；`module-reflect-import-ok`；fork 新增 `reflect/myos_alias.go`（`type MyOSFlag = flag` + 8 个 noinline 包装），loader 跳过 marker reloc 25 并导出 `reflect.TypeOf`、8 个 `reflect.flag.*`、`reflect.Type/ChanDir/Kind/StructField/Method/flag`、`*internal/abi.Type/UncommonType`、`complex128/float64/int64/uint64`；CI 复制该 fork 文件；Linux [51232065581](https://github.com/GodGavin/myos/actions/runs/51232065581)、Windows [51232593657](https://github.com/GodGavin/myos/actions/runs/51232593657) 通过（42 镜像）。未验证：`-l=4` 构建（78 个导入、`reflect.(*rtype).*` 方法）、`reflect.Value` 方法、未导出 `*reflect.rtype` canonical interning。
 
+94. **模块直接使用 os 文件 API（mod75）**：模块执行 `os.CreateTemp(".","myos75-*")`、`Write("hello")`、`Close`、`os.ReadFile`、`os.Remove`，成功返回 105；镜像 symbols=124 imports=25 relocs=305 text=1002 data=4360、SHA256=`ccfa1330a7c2bc1001c2cdb3ef847c6d4102561db26ac66059e28d749376ec9c`；`module-file-io-ok`；导出 `os.CreateTemp`、`os.(*File).Name/Write/Close`、`os.Remove`、`sync/atomic.CompareAndSwapPointer/SwapPointer/StorePointer` 及 `type:*os.dirInfo`、`type:sync/atomic.noCopy`、`type:sync.Mutex`、`type:[]uintptr`、`type:[]uint8`；新增 fork `os/myos_alias.go`、`sync/atomic/myos_alias.go` 并由 CI 复制；Linux [51234682359](https://github.com/GodGavin/myos/actions/runs/51234682359)、Windows [51235087506](https://github.com/GodGavin/myos/actions/runs/51235087506) 通过（43 镜像）。Windows 普通文件走 FILE_FLAG_OVERLAPPED/runtime IOCP；Linux io_uring 未实现。未验证：更多 os API/错误路径/并发与大文件。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
