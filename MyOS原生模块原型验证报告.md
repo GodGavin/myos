@@ -2330,6 +2330,20 @@ mod67：`sub.Base=calc()=40`，`mod67.offset=sub.Base+2=42`，`Run` 返回 `sub.
 
 限制：更多 `reflect.Value` 方法、`-l=4` 构建、未导出 `*reflect.rtype` canonical interning 未验证。
 
+### 1.86 Linux 普通文件 io_uring 后端（mod75）
+
+在 fork `internal/poll` 增加 Linux/amd64 io_uring 后端：`uring_linux.go` 使用进程级全局 ring + eventfd 注册 + runtime netpoll 等待 completion；`FD.Init` 对普通文件标记 `uring`，`Read`/`Write`/`Pread`/`Pwrite` 走 io_uring，初始化失败自动回退阻塞 syscall；`uring_stub.go` 为非 linux/amd64 提供 stub；`fd_unix.go` 只保留最小 hook。使用匿名 mmap 缓冲区避免内核访问 Go 栈/堆地址。
+
+QEMU mod75：`io-uring submits=3 completions=3`、`Run()=105`、`module-file-io-ok`。Linux CI [51241132816](https://github.com/GodGavin/myos/actions/runs/51241132816)、[51253620736](https://github.com/GodGavin/myos/actions/runs/51253620736) 通过；Windows CI [51254210675](https://github.com/GodGavin/myos/actions/runs/51254210675) 回归通过。
+
+限制：取消/超时、并发压力、大文件、错误路径、非 amd64、G 级完整异步语义未验证。
+
+### 1.87 自动宿主导出与共享 loader core
+
+新增共享包 [cmd/myoscore/types.go](<research/toolchain/go/src/cmd/myoscore/types.go>)，承载 `HostExport`、`HostTypePtr`、`HostTypeKey`、`HostTypeExports`、`AutoSymbolExports`；runtime 新增 `MyOSHostTypes()` 枚举 typelinks，reflect 新增 `MyOSTypeFromABI`。双端 loader 自动导出宿主符号表函数/数据与 typelinks 类型，手工表降级为 fallback。workflow 已复制 `cmd/myoscore`。
+
+本地 Windows 44 镜像全部通过；双端 CI：Linux [51253620736](https://github.com/GodGavin/myos/actions/runs/51253620736)、Windows [51254210675](https://github.com/GodGavin/myos/actions/runs/51254210675) 通过。当前仍是 Phase 0/1：完整标准库宿主、构建期 manifest、ABI 哈希、通用 canonical interning、loader 测试分支外移尚未完成。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
