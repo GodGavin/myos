@@ -386,6 +386,13 @@ func RunTests(env HarnessEnv) {
 			panic("mod76 reflect.Value methods failed")
 		}
 		fmt.Println("module-reflect-value-ok")
+	} else if entryName == "myos/mod77.Run" {
+		r := env.Call(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 1)\n", r)
+		if r != 1 {
+			panic("mod77 async preemption failed")
+		}
+		fmt.Println("module-async-preemption-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
