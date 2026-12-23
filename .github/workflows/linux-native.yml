@@ -61,7 +61,7 @@ jobs:
           export GOARCH=amd64
           mkdir -p "$ROOT/research/verify/bin"
           GO="$GOROOT/bin/go" bash "$ROOT/research/verify/gen-stdlib-imports.sh" linux amd64 "$GOROOT/src/cmd/myosmetalinux/stdlib_all.go" main
-          "$GOROOT/bin/go" build -ldflags="-myoskeepall -myosmanifest=$ROOT/research/verify/bin/myosmetalinux.manifest" -o "$ROOT/research/verify/bin/myosmetalinux" cmd/myosmetalinux
+          "$GOROOT/bin/go" build -ldflags="-myoskeepall -myosmanifest=$ROOT/research/verify/bin/myosmetalinux.myosmanifest" -o "$ROOT/research/verify/bin/myosmetalinux" cmd/myosmetalinux
 
       - name: Run .myx tests natively
         run: bash research/verify/run-linux-native.sh
