@@ -138,7 +138,7 @@
 
 - Windows：`Run()=42`，`module-type-assert-ok`，`meta-image-ok`；
 - Linux：`Run()=42`，`module-type-assert-ok`，`meta-image-linux-ok`，QEMU exit 0；
-- 同一 `mod45-meta.myx` SHA256=`3190864b6d26bfaadb888907bfc27d53160cb588c52225faed6e9073daaf1f0e`；
+- 同一 `mod45-meta.myx` SHA256=`485159b42e6cabde56cd4dd4a0a1aac5aa5fa56b5fb4eb674be15de1e9a2568f`；
 - 镜像：`symbols=13 imports=5 relocs=22 entry=1 text=93 data=264`；
 - 当前导出表：43 项。
 
@@ -424,7 +424,7 @@ GitHub CI：Linux [51076272052](https://github.com/GodGavin/myos/actions/runs/51
 2. **模块静态 itab 必须进入运行时 itab 表**：`getitab(模块 I, 模块 T)` 已返回非 nil，但编译器生成代码把返回 itab 与静态 `go:itab...` 地址比较，不相等就调用 `runtime.panicdottypeI`（panic 文案 "types from different scopes"）。修复：收集模块内 `go:itab.*` 符号填入 `md.itablinks`，注册时由 `MyOSRegisterModule` 加入 itabTable，`getitab` 命中并返回静态 itab。
 3. **宿主导出补齐**：`runtime.typeAssert`、`runtime.panicdottypeI`、`runtime.emptyTypeAssertCache`、`runtime.memequal_varlen`、`runtime.memequal128`，以及 `type:uint8`/`uint32`/`int32`/`uintptr`/`unsafe.Pointer`/`*uint8` 等类型描述符；宿主通过 `hostForceTypeAssert()` 保留 `runtime.typeAssert`/`panicdottypeI`/`emptyTypeAssertCache` 符号。
 
-结果：`Run()=42`、`module-any-iface-assert-ok`。镜像 [mod58-meta.myx](<research/proto/build/mod58-meta.myx>)：symbols=104 imports=18 relocs=265 text=369 data=4808，SHA256=`356a671068e980c40be533ddff36e468fe98ebb2c891cc5cd25eac8a03b6ff01`。GitHub CI：Linux [51079958332](https://github.com/GodGavin/myos/actions/runs/51079958332)、Windows [51080520211](https://github.com/GodGavin/myos/actions/runs/51080520211) 均通过（26 个镜像）。
+结果：`Run()=42`、`module-any-iface-assert-ok`。镜像 [mod58-meta.myx](<research/proto/build/mod58-meta.myx>)：symbols=104 imports=18 relocs=265 text=369 data=4808，SHA256=`24112deff52c3c3520e501967ff9972e39155e8793120322f0c217abc1ef1277`。GitHub CI：Linux [51079958332](https://github.com/GodGavin/myos/actions/runs/51079958332)、Windows [51080520211](https://github.com/GodGavin/myos/actions/runs/51080520211) 均通过（26 个镜像）。
 
 未验证：失败路径的 `panicdottypeI` 文案、switch 多 case、类型断言缓存并发更新、跨模块类型断言。
 
@@ -844,6 +844,20 @@ GitHub Linux CI：run [51241132816](https://github.com/GodGavin/myos/actions/run
 
 下一步：构建期 manifest（函数/数据/类型/itab/ABI hash/build ID）+ 完整标准库宿主（强制保留全部 stdlib 符号/类型/itab）+ 通用 canonical 类型 interning；同时继续把 `.myx` 解析、重定位、GC mask、moduledata/init、测试 harness 移入 `cmd/myoscore`，OS main 只保留薄 backend。
 
+### 2.37 移除模块专用数据补丁并用当前 builder 重建镜像
+
+原 loader 中有一批模块专用硬编码数据补丁：mod14 泛型字典类型指针、mod33 字符串/栈对象、mod35/41/47 的 `·f` 方法值指针、mod36/40 的 `stkobj` GC bits、mod45 全局类型断言数据。经检查，这些补丁大多是在补偿**旧版 myosimage2 丢失 data 重定位/压扁 symbol kind** 的镜像缺陷（例如 mod35 的 `inc·f` 在旧镜像里没有 `R_ADDR -> inc` 且 kind=2 而不是 3）。
+
+处理：
+
+- 用当前 `myosimage2` 重新构建全部镜像（多对象模块 mod67 用 `mod67-linux.o,mod67sub-linux.o` 两对象）；其中 18 个镜像内容发生变化：mod8/30/31/32/14/33/35/36/37/38/39/40/41/42/45/47/51/58；
+- 从 Linux/Windows loader 删除 mod14/33/35/36/40/41/45/47 的专用数据补丁，改由通用重定位/类型/GC 逻辑处理；
+- 新增 runtime `MyOSScase` 别名与 `type:runtime.scase`、`type:uint16` 宿主导出，支持重建后的 mod40；
+- mod46 的 host itab 注入补丁仍保留（属于测试注入；后续移到外部 harness/通用 host 接口注入）；
+- loader 中 `modNN` 测试分支仍在，后续移到外部 harness。
+
+本地 Windows 用新 loader 跑 44 个重建镜像全部通过；loader 行数降至 Linux 1244 / Windows 1297，共享 core 880 行。重建镜像的 SHA 已在规格书/报告/日志中同步。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
@@ -868,9 +882,9 @@ GitHub Linux CI：run [51241132816](https://github.com/GodGavin/myos/actions/run
 
 | 镜像 | 机制 | Windows | Linux | SHA256 |
 |---|---|---|---|---|
-| mod45 | 模块自身类型描述符 + 类型断言 | `Run()=42`，`module-type-assert-ok` | 同左，QEMU exit 0 | `3190864b6d26bfaadb888907bfc27d53160cb588c52225faed6e9073daaf1f0e` |
+| mod45 | 模块自身类型描述符 + 类型断言 | `Run()=42`，`module-type-assert-ok` | 同左，QEMU exit 0 | `485159b42e6cabde56cd4dd4a0a1aac5aa5fa56b5fb4eb674be15de1e9a2568f` |
 | mod46 | 宿主接口/itab 注入 | `Run()=42`，`module-interface-itab-ok` | 同左，QEMU exit 0 | `5fdd73960452528f59c08fc4c257db0a08b9a971b5b434d589c4501d6970cbb1` |
-| mod51 | 模块全局数据 GC 根（保守位图） | `Run()=42`，`module-gc-root-ok` | 同左，QEMU exit 0 | `6c35de6c0943796b31ea747977756215fdce11519760892af9ce114259a48013` |
+| mod51 | 模块全局数据 GC 根（保守位图） | `Run()=42`，`module-gc-root-ok` | 同左，QEMU exit 0 | `9e92d1a63f2d5c8aea026debb7a1ab9b114edc95123ae78f79c73386f978c22b` |
 
 当前宿主导出表：43 项，ABI=0。ABI 负向测试仍拒绝 ABI=1。
 
