@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"cmd/internal/goobj"
+	"cmd/myoscore"
 	"cmd/myosmeta/mod45"
 	"cmd/myosmeta/mod46"
 	"crypto/sha256"
@@ -144,169 +145,15 @@ var hostClosureType = reflect.StructOf([]reflect.StructField{
 	{Name: "X0", Type: reflect.TypeOf(make(chan int))},
 })
 
-func hostTypePtr(t reflect.Type) uintptr {
-	return uintptr((*[2]unsafe.Pointer)(unsafe.Pointer(&t))[1])
-}
+func hostTypePtr(t reflect.Type) uintptr { return myoscore.HostTypePtr(t) }
 
 func hostEqualFunc(t reflect.Type) uintptr {
 	at := (*abi.Type)(unsafe.Pointer(hostTypePtr(t)))
 	return *(*uintptr)(unsafe.Pointer(&at.Equal))
 }
 
-type hostExport struct {
-	ABI  uint32
-	Addr uintptr
-}
+type hostExport = myoscore.HostExport
 
-
-func hostTypeKey(t reflect.Type) string {
-	if t == nil {
-		return ""
-	}
-	if name := t.Name(); name != "" {
-		if pkg := t.PkgPath(); pkg != "" {
-			return pkg + "." + name
-		}
-		return name
-	}
-	switch t.Kind() {
-	case reflect.Pointer:
-		return "*" + hostTypeKey(t.Elem())
-	case reflect.Slice:
-		return "[]" + hostTypeKey(t.Elem())
-	case reflect.Array:
-		return "[" + strconv.Itoa(t.Len()) + "]" + hostTypeKey(t.Elem())
-	case reflect.Map:
-		return "map[" + hostTypeKey(t.Key()) + "]" + hostTypeKey(t.Elem())
-	case reflect.Chan:
-		switch t.ChanDir() {
-		case reflect.RecvDir:
-			return "<-chan " + hostTypeKey(t.Elem())
-		case reflect.SendDir:
-			return "chan<- " + hostTypeKey(t.Elem())
-		default:
-			return "chan " + hostTypeKey(t.Elem())
-		}
-	case reflect.Func:
-		var b strings.Builder
-		b.WriteString("func(")
-		for i := 0; i < t.NumIn(); i++ {
-			if i > 0 {
-				b.WriteString(", ")
-			}
-			if t.IsVariadic() && i == t.NumIn()-1 {
-				b.WriteString("...")
-				b.WriteString(hostTypeKey(t.In(i).Elem()))
-			} else {
-				b.WriteString(hostTypeKey(t.In(i)))
-			}
-		}
-		b.WriteString(")")
-		switch t.NumOut() {
-		case 0:
-		case 1:
-			b.WriteString(" ")
-			b.WriteString(hostTypeKey(t.Out(0)))
-		default:
-			b.WriteString(" (")
-			for i := 0; i < t.NumOut(); i++ {
-				if i > 0 {
-					b.WriteString(", ")
-				}
-				b.WriteString(hostTypeKey(t.Out(i)))
-			}
-			b.WriteString(")")
-		}
-		return b.String()
-	case reflect.Struct:
-		if t.NumField() == 0 {
-			return "struct {}"
-		}
-		var b strings.Builder
-		b.WriteString("struct { ")
-		for i := 0; i < t.NumField(); i++ {
-			if i > 0 {
-				b.WriteString("; ")
-			}
-			f := t.Field(i)
-			if f.Anonymous {
-				b.WriteString(hostTypeKey(f.Type))
-			} else {
-				b.WriteString(f.Name)
-				b.WriteString(" ")
-				b.WriteString(hostTypeKey(f.Type))
-			}
-			if f.Tag != "" {
-				b.WriteString(" `")
-				b.WriteString(string(f.Tag))
-				b.WriteString("`")
-			}
-		}
-		b.WriteString(" }")
-		return b.String()
-	case reflect.Interface:
-		if t.NumMethod() == 0 {
-			return "interface {}"
-		}
-		var b strings.Builder
-		b.WriteString("interface { ")
-		for i := 0; i < t.NumMethod(); i++ {
-			if i > 0 {
-				b.WriteString("; ")
-			}
-			m := t.Method(i)
-			b.WriteString(m.Name)
-			b.WriteString("(")
-			for j := 0; j < m.Type.NumIn(); j++ {
-				if j > 0 {
-					b.WriteString(", ")
-				}
-				if m.Type.IsVariadic() && j == m.Type.NumIn()-1 {
-					b.WriteString("...")
-					b.WriteString(hostTypeKey(m.Type.In(j).Elem()))
-				} else {
-					b.WriteString(hostTypeKey(m.Type.In(j)))
-				}
-			}
-			b.WriteString(")")
-			switch m.Type.NumOut() {
-			case 0:
-			case 1:
-				b.WriteString(" ")
-				b.WriteString(hostTypeKey(m.Type.Out(0)))
-			default:
-				b.WriteString(" (")
-				for j := 0; j < m.Type.NumOut(); j++ {
-					if j > 0 {
-						b.WriteString(", ")
-					}
-					b.WriteString(hostTypeKey(m.Type.Out(j)))
-				}
-				b.WriteString(")")
-			}
-		}
-		b.WriteString(" }")
-		return b.String()
-	}
-	return t.String()
-}
-
-func hostTypeExports() map[string]hostExport {
-	out := map[string]hostExport{}
-	for _, p := range runtime.MyOSHostTypes() {
-		t := reflect.MyOSTypeFromABI((*abi.Type)(p))
-		if t == nil {
-			continue
-		}
-		addr := hostTypePtr(t)
-		key := hostTypeKey(t)
-		out["type:"+key] = hostExport{ABI: 0, Addr: addr}
-		if s := t.String(); s != key {
-			out["type:"+s] = hostExport{ABI: 0, Addr: addr}
-		}
-	}
-	return out
-}
 
 func hostExports(syms map[string]uintptr) map[string]hostExport {
 	rt := func(name, alt string) uintptr {
@@ -316,13 +163,10 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		return syms[alt]
 	}
 	exports := map[string]hostExport{}
-	for name, addr := range syms {
-		if name == "" || addr == 0 {
-			continue
-		}
-		exports[name] = hostExport{ABI: 0, Addr: addr}
+	for name, exp := range myoscore.AutoSymbolExports(syms) {
+		exports[name] = exp
 	}
-	for name, exp := range hostTypeExports() {
+	for name, exp := range myoscore.HostTypeExports() {
 		exports[name] = exp
 	}
 	manual := map[string]hostExport{
