@@ -206,6 +206,7 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"type:noalg.struct { F uintptr; X0 chan int }": {ABI: 0, Addr: hostTypePtr(hostClosureType)},
 		"runtime.panicdottypeE":    {ABI: 0, Addr: rt("runtime.panicdottypeE", "")},
 		"runtime.panicdottypeI":    {ABI: 0, Addr: rt("runtime.panicdottypeI", "")},
+		"runtime.panicBounds":        {ABI: 0, Addr: rt("runtime.panicBounds", "")},
 		"runtime.typeAssert":       {ABI: 0, Addr: rt("runtime.typeAssert", "")},
 		"runtime.interfaceSwitch":  {ABI: 0, Addr: rt("runtime.interfaceSwitch", "")},
 		"runtime.emptyInterfaceSwitchCache": {ABI: 0, Addr: rt("runtime.emptyInterfaceSwitchCache", "")},
@@ -234,6 +235,7 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"strings.ReplaceAll":       {ABI: 0, Addr: reflect.ValueOf(strings.ReplaceAll).Pointer()},
 		"strings.HasPrefix":        {ABI: 0, Addr: reflect.ValueOf(strings.HasPrefix).Pointer()},
 		"sort.Ints":                  {ABI: 0, Addr: reflect.ValueOf(sort.Ints).Pointer()},
+		"sort.Slice":                 {ABI: 0, Addr: reflect.ValueOf(sort.Slice).Pointer()},
 		"strings.Split":              {ABI: 0, Addr: reflect.ValueOf(strings.Split).Pointer()},
 		"bytes.Equal":                {ABI: 0, Addr: reflect.ValueOf(bytes.Equal).Pointer()},
 		"strconv.Atoi":               {ABI: 0, Addr: reflect.ValueOf(strconv.Atoi).Pointer()},
@@ -1633,6 +1635,13 @@ func main() {
 			panic("mod68 stdlib sort/strings/bytes/strconv failed")
 		}
 		fmt.Println("module-stdlib-sort-ok")
+	} else if entryName == "myos/mod69.Run" {
+		r := callAdd(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 1259)\n", r)
+		if r != 1259 {
+			panic("mod69 sort.Slice callback failed")
+		}
+		fmt.Println("module-sort-slice-callback-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
