@@ -2432,6 +2432,10 @@ Linux 运行 Linux-targeted 镜像成功；Linux 加载 Windows-targeted 镜像�
 
 重新构建并上传全部 50 个可移植镜像（含 mod8/mod44），统一为 text/data/rodata 三段；`portable-image-hashes.txt` 更新为新字节。CI Linux [51415260935](https://github.com/GodGavin/myos/actions/runs/51415260935)、Windows [51417007440](https://github.com/GodGavin/myos/actions/runs/51417007440) 通过。之前 mod65 的 stack scan 崩溃高度怀疑来自旧 2-section 镜像（md.Rodata=0）；但模块栈映射/元数据不稳定问题不能据此视为解决。
 
+### 1.106 myosimage2 强制 metadata rodata
+
+`myosimage2` 现在拒绝没有 `runtime.rodata` 的 metadata exe，防止生成缺少 stack object GC mask 的 2-section 镜像。CI Linux [51419339674](https://github.com/GodGavin/myos/actions/runs/51419339674)、Windows [51420247116](https://github.com/GodGavin/myos/actions/runs/51420247116) 通过。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
