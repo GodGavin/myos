@@ -967,7 +967,7 @@ hot-gen2-after-retire=2
 module-hot-update-ok
 ```
 
-Linux QEMU 与 Windows 本地一致；CI：Linux [51361488086](https://github.com/GodGavin/myos/actions/runs/51361488086)、Windows [51362202869](https://github.com/GodGavin/myos/actions/runs/51362202869) 通过（47 镜像 + 热更新生命周期流程）。
+Linux QEMU 与 Windows 本地一致；新增 `cmd/myosgencheck` 生命周期检查器，双端 CI 在 loader 测试前运行它并输出 `myosgen-ok`。CI：Linux [51371945034](https://github.com/GodGavin/myos/actions/runs/51371945034)、Windows [51372620783](https://github.com/GodGavin/myos/actions/runs/51372620783) 通过（47 镜像 + generation 检查 + 热更新生命周期流程）。
 
 边界：仍无真实 loading-after-start、按路由多路由表、物理卸载、代际类型 canonical 化、GC 根/栈引用追踪；`ErrGenBusy` 仅基于宿主调用 ref，不覆盖模块内保存函数值/uintptr 的泄漏。G5 只算机制原型，不是完整验收。
 
