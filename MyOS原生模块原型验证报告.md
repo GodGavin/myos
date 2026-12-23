@@ -2250,6 +2250,14 @@ mod67：`sub.Base=calc()=40`，`mod67.offset=sub.Base+2=42`，`Run` 返回 `sub.
 
 限制：循环依赖检测、imported host包 init 顺序（宿主已完成）、重复符号语义未深究。
 
+### 1.76 更多标准库包调用：sort/strings/bytes/strconv（mod68）
+
+`mod68` 调用 `sort.Ints`、`strings.Split`、`bytes.Equal`、`strconv.Atoi`，`Run` 返回 `1+3+42+1=47`。loader 新增对应四个宿主导出；`type:[]int` 已导出 canonical。
+
+结果：`Run()=47`、`module-stdlib-sort-ok`。镜像 [mod68-meta.myx](<research/proto/build/mod68-meta.myx>)：symbols=14 imports=13 relocs=26 text=202 data=232，SHA256=`2ece6433ef81e80e4d48cbb72f554a6f016f6970f3dae4676f2966f7595b4398`。Linux [51218438318](https://github.com/GodGavin/myos/actions/runs/51218438318)、Windows [51218881035](https://github.com/GodGavin/myos/actions/runs/51218881035) 通过（35 个镜像）。
+
+限制：`sort.Slice` 回调、`strings.Builder`/`bytes.Buffer` 等方法表类型、更多 stdlib 函数未验证。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
