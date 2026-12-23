@@ -2274,6 +2274,14 @@ mod67：`sub.Base=calc()=40`，`mod67.offset=sub.Base+2=42`，`Run` 返回 `sub.
 
 限制：需要类型描述符/反射/接口化的宿主结构体（time.Time、sync.Mutex 等）未验证；指针逃逸到堆、unsafe 结构体布局检查未验证。
 
+### 1.79 宿主值类型与值接收者方法：time.Time（mod71）
+
+`mod71`：`time.Unix(1700000000,0).UTC()` 后调用 `Year/Day/Hour/Minute/Second`，`Run=2092`。loader 新增 `time.Unix` 与 `time.Time` 六个方法表达式的宿主导出。
+
+结果：`Run()=2092`、`module-time-methods-ok`。镜像 [mod71-meta.myx](<research/proto/build/mod71-meta.myx>)：symbols=4 imports=9 relocs=9 text=206 data=26，SHA256=`f9264e272fac4aac1d6a91712007cd5fe7bf96d2806ac07f2cb3166c63f4c198`。Linux [51223515073](https://github.com/GodGavin/myos/actions/runs/51223515073)、Windows [51223951223](https://github.com/GodGavin/myos/actions/runs/51223951223) 通过（38 个镜像）。
+
+限制：Format/Parse/Duration、time.Time 进入接口/反射/GC（loc 指针扫描）、sync.Mutex 等未验证。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
