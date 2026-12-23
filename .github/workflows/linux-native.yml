@@ -37,6 +37,8 @@ jobs:
           cp "$SRC/internal/poll/fd_unix.go" /tmp/go/src/internal/poll/
           cp "$SRC/internal/poll/uring_linux.go" /tmp/go/src/internal/poll/
           cp "$SRC/internal/poll/uring_stub.go" /tmp/go/src/internal/poll/
+          cp "$SRC/cmd/link/internal/ld/deadcode.go" /tmp/go/src/cmd/link/internal/ld/
+          cp "$SRC/cmd/link/internal/ld/main.go" /tmp/go/src/cmd/link/internal/ld/
           cd /tmp/go
           patch -p1 < "$GITHUB_WORKSPACE/research/proto/runtime_patch/iface_debug.patch"
 
@@ -57,7 +59,8 @@ jobs:
           export GOOS=linux
           export GOARCH=amd64
           mkdir -p "$ROOT/research/verify/bin"
-          "$GOROOT/bin/go" build -o "$ROOT/research/verify/bin/myosmetalinux" cmd/myosmetalinux
+          GO="$GOROOT/bin/go" bash "$ROOT/research/verify/gen-stdlib-imports.sh" linux amd64 "$GOROOT/src/cmd/myosmetalinux/stdlib_all.go" main
+          "$GOROOT/bin/go" build -ldflags=-myoskeepall -o "$ROOT/research/verify/bin/myosmetalinux" cmd/myosmetalinux
 
       - name: Run .myx tests natively
         run: bash research/verify/run-linux-native.sh
