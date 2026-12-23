@@ -76,6 +76,9 @@ jobs:
           export GOARCH=amd64
           "$GOROOT/bin/go" run cmd/myosgencheck
 
+      - name: Verify portable image hashes
+        run: bash research/verify/check-image-hashes.sh
+
       - name: Run module benchmarks
         run: |
           set -eux
