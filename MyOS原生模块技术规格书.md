@@ -529,6 +529,8 @@ UnloadModule(handle) -> status
 
 102. **G4 真异步抢占验证（mod77）**：模块内 `GOMAXPROCS=1`，启动无函数调用紧循环 goroutine，主 goroutine `time.Sleep(10ms)` 检查等待时间；正常抢占返回 1，否则返回 0。本地 Windows、QEMU Linux 均 `Run()=1`、`module-async-preemption-ok`；CI Linux [51333373613](https://github.com/GodGavin/myos/actions/runs/51333373613)、Windows [51334104792](https://github.com/GodGavin/myos/actions/runs/51334104792) 通过（45 镜像）。仅验证模块紧循环异步抢占；GC 抢占、大量 goroutine、不同 GOMAXPROCS/OS 线程配置仍待完整验收。
 
+103. **rodata section 与 mod78 并发文件 I/O**：`myosimage2` 从 metadata exe 提取 `runtime.rodata..runtime.erodata` 作为 `.myx` 第三个 section；`md.Rodata` 指向该 section（旧 2-section 镜像保持 0）；mod78 做 1MB 文件、8 路并发 ReadAt/WriteAt、Seek/ReadFull、关闭后读错误。Linux `io-uring submits=20 completions=20`、`module-concurrent-file-io-ok`；Windows 通过；本地重建 45 镜像通过；CI Linux [51347897277](https://github.com/GodGavin/myos/actions/runs/51347897277)、Windows [51348673097](https://github.com/GodGavin/myos/actions/runs/51348673097) 通过（46 镜像）。未验证 io_uring 取消/关闭竞态/超时；旧镜像未全部重建。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
