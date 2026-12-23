@@ -2370,6 +2370,12 @@ manifest 已扩展为全部 text/data ABI 版本 + 类型描述符；loader 优�
 
 当前 loader 行数 Linux 743 / Windows 806，共享 core 1345 行。本地 Windows 44 镜像、QEMU Linux mod75 通过；CI：Linux [51326492964](https://github.com/GodGavin/myos/actions/runs/51326492964)、Windows [51327065105](https://github.com/GodGavin/myos/actions/runs/51327065105) 通过。
 
+### 1.92 G4 真异步抢占验证：mod77
+
+模块内 `GOMAXPROCS=1`，启动无函数调用紧循环 goroutine，主 goroutine `time.Sleep(10ms)` 检查等待时间；正常抢占返回 1，否则返回 0。本地 Windows、QEMU Linux 均得到 `Run()=1`、`module-async-preemption-ok`；CI Linux [51333373613](https://github.com/GodGavin/myos/actions/runs/51333373613)、Windows [51334104792](https://github.com/GodGavin/myos/actions/runs/51334104792) 通过（45 镜像）。
+
+限制：仅验证模块紧循环可被异步抢占；G4 的 GC 抢占、大量 goroutine、不同 GOMAXPROCS/OS 线程配置仍需完整测试。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
