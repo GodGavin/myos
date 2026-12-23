@@ -2406,7 +2406,7 @@ mod81 递归 50000 层触发栈增长；panic/recover；模块类型对象经包
 
 ### 1.99 泛型包装器预抢占崩溃根因分析
 
-mod14 高频调用崩溃在 `GOGC=off` 和 `GODEBUG=asyncpreemptoff=1` 下仍复现，1000 次不崩溃、1000 万次崩溃；模块对象 `MaxInt` 70 字节/`Max[go.shape.int]` 偏移 0x50，metadata exe 对应间距 0x60。代码字节一致但函数边界/padding 不同，说明当前 `.myx` 使用独立 metadata exe 的 pclntab/栈映射，无法保证与模块对象在泛型实例上完全一致，触发抢占/栈展开错误。mod14 已从 benchmark 移除；根治方向是链接器直接输出 `.myx`。
+mod14 高频调用崩溃在 `GOGC=off` 和 `GODEBUG=asyncpreemptoff=1` 下仍复现，1000 次不崩溃、1000 万次崩溃；模块对象 `MaxInt` 70 字节/`Max[go.shape.int]` 偏移 0x50，metadata exe 对应间距 0x60。代码字节一致但函数边界/padding 不同，说明当前 `.myx` 使用独立 metadata exe 的 pclntab/栈映射，无法保证与模块对象在泛型实例上完全一致，触发抢占/栈展开错误。临时把 `MaxInt` 改为手写比较（不调用泛型）后，10M 次调用不再崩溃；保留泛型调用时崩溃，问题集中在泛型实例的函数边界/栈映射。mod14 已从 benchmark 移除；根治方向是链接器直接输出 `.myx`。
 
 ## 2. 跨 OS 与宿主机制验证
 
