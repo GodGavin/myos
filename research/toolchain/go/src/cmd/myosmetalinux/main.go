@@ -539,16 +539,25 @@ func main() {
 	}
 	text := img.sections[0].data
 	data := img.sections[1].data
+	var rodata []byte
+	if len(img.sections) >= 3 {
+		rodata = img.sections[2].data
+	}
 	textSize := alignUp(len(text), 16)
-	total := textSize + len(data) + 4096
+	dataSize := alignUp(len(data), 16)
+	total := textSize + dataSize + len(rodata) + 4096
 	mem, err := mmapNear(total, hostTypePtr(reflect.TypeOf(func() int { return 0 })))
 	if err != nil {
 		panic(err)
 	}
 	base := uintptr(unsafe.Pointer(&mem[0]))
 	dataBase := base + uintptr(textSize)
+	rodataBase := dataBase + uintptr(dataSize)
 	copy(unsafe.Slice((*byte)(unsafe.Pointer(base)), len(text)), text)
 	copy(unsafe.Slice((*byte)(unsafe.Pointer(dataBase)), len(data)), data)
+	if len(rodata) > 0 {
+		copy(unsafe.Slice((*byte)(unsafe.Pointer(rodataBase)), len(rodata)), rodata)
+	}
 	symAddr := make([]uintptr, len(img.syms))
 	for i, s := range img.syms {
 		switch s.section {
@@ -668,6 +677,7 @@ func main() {
 		PclnData: pclnData, FtabData: ftabData, FindFuncData: findFuncData,
 		FuncnameOff: funcnameOff, CuOff: cuOff, FiletabOff: filetabOff, PctabOff: pctabOff, PclnOff: pclnOff,
 		GofuncOffset: img.gofuncOffset,
+		Rodata:       rodataBase,
 		Base: base, DataBase: dataBase, TextSize: uintptr(textSize), DataSize: uintptr(len(data)),
 		Minpc: base + uintptr(funcs[0].offset), Maxpc: base + uintptr(maxEnd),
 		TypesBase: typesBase, TypesEnd: typesLimit,
