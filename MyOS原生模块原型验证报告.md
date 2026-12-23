@@ -2322,6 +2322,14 @@ mod67：`sub.Base=calc()=40`，`mod67.offset=sub.Base+2=42`，`Run` 返回 `sub.
 
 限制：更多 os API/错误路径/并发与大文件、Linux io_uring 未验证。
 
+### 1.85 模块直接使用 reflect.Value 方法（mod76）
+
+`mod76` 调用 `reflect.ValueOf(42)`，返回 `int(v.Int())+len(v.String())` = 42+11=53。loader 新增导出 `reflect.ValueOf`、`reflect.Value.Int`、`reflect.Value.String`、`type:reflect.Value`。
+
+结果：`Run()=53`、`module-reflect-value-ok`。镜像 [mod76-meta.myx](<research/proto/build/mod76-meta.myx>)：symbols=335 imports=36 relocs=615 text=6133 data=8136，SHA256=`0045510ffbc232afcc74fa94d80a2725f8f148e23d908d94da4d135cb99033e1`。Linux [51236746653](https://github.com/GodGavin/myos/actions/runs/51236746653)、Windows [51237191759](https://github.com/GodGavin/myos/actions/runs/51237191759) 通过（44 个镜像）。
+
+限制：更多 `reflect.Value` 方法、`-l=4` 构建、未导出 `*reflect.rtype` canonical interning 未验证。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
