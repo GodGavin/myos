@@ -33,6 +33,9 @@ jobs:
           cp "$SRC/os/myos_alias.go" /tmp/go/src/os/
           cp "$SRC/reflect/myos_alias.go" /tmp/go/src/reflect/
           cp "$SRC/sync/atomic/myos_alias.go" /tmp/go/src/sync/atomic/
+          cp "$SRC/internal/poll/fd_unix.go" /tmp/go/src/internal/poll/
+          cp "$SRC/internal/poll/uring_linux.go" /tmp/go/src/internal/poll/
+          cp "$SRC/internal/poll/uring_stub.go" /tmp/go/src/internal/poll/
           cd /tmp/go
           patch -p1 < "$GITHUB_WORKSPACE/research/proto/runtime_patch/iface_debug.patch"
 
