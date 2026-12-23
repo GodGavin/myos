@@ -2424,6 +2424,10 @@ Linux 运行 Linux-targeted 镜像成功；Linux 加载 Windows-targeted 镜像�
 
 `prog82` 通过 `//go:build linux`/`windows` 提供不同 `osValue()`：Linux-targeted 镜像 `Run()=1`，Windows-targeted 镜像 `Run()=2`；双端 host 各自运行并通过 target mismatch 反向检查。CI Linux [51407197774](https://github.com/GodGavin/myos/actions/runs/51407197774)、Windows [51407916596](https://github.com/GodGavin/myos/actions/runs/51407916596) 通过。另记录一次 Linux CI mod65 的 `runtime.scanblock` 崩溃（重跑通过），说明模块栈扫描存在不稳定风险。
 
+### 1.104 可移植镜像 SHA256 清单
+
+新增 50 个可移植镜像的 SHA256 清单与校验脚本，双端 CI 在测试前校验 checkout 中镜像字节未被改写。CI Linux [51409931848](https://github.com/GodGavin/myos/actions/runs/51409931848)、Windows [51410834190](https://github.com/GodGavin/myos/actions/runs/51410834190) 通过。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
