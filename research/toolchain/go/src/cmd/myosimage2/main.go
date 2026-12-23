@@ -5,6 +5,7 @@ import (
 	"cmd/internal/goobj"
 	"cmd/internal/objabi"
 	"debug/elf"
+	"debug/pe"
 	"encoding/binary"
 	"fmt"
 	"os"
@@ -32,6 +33,70 @@ func readELFRange(f *elf.File, start, end uint64) []byte {
 		}
 	}
 	panic(fmt.Sprintf("ELF range %x..%x not in a section", start, end))
+}
+
+func findPESymbol(syms []*pe.Symbol, name string) *pe.Symbol {
+	for _, s := range syms {
+		if s.Name == name {
+			return s
+		}
+	}
+	return nil
+}
+
+func readPERange(f *pe.File, start, end uint64) []byte {
+	for _, s := range f.Sections {
+		secStart := uint64(s.VirtualAddress)
+		secEnd := secStart + uint64(s.VirtualSize)
+		if start >= secStart && end <= secEnd {
+			d, err := s.Data()
+			if err != nil {
+				panic(err)
+			}
+			off := start - secStart
+			n := end - start
+			out := make([]byte, n)
+			if off < uint64(len(d)) {
+				copy(out, d[off:])
+			}
+			return out
+		}
+	}
+	panic(fmt.Sprintf("PE range %x..%x not in a section", start, end))
+}
+
+func readPEMetadata(path string) ([]byte, int, []byte) {
+	f, err := pe.Open(path)
+	if err != nil {
+		panic(err)
+	}
+	defer f.Close()
+	syms := f.Symbols
+	rva := func(s *pe.Symbol) uint64 {
+		if s == nil || s.SectionNumber <= 0 || int(s.SectionNumber) > len(f.Sections) {
+			panic("bad PE metadata symbol")
+		}
+		return uint64(f.Sections[s.SectionNumber-1].VirtualAddress) + uint64(s.Value)
+	}
+	pclnSym := findPESymbol(syms, "runtime.pclntab")
+	epclnSym := findPESymbol(syms, "runtime.epclntab")
+	goFuncSym := findPESymbol(syms, "go:func.*")
+	if pclnSym == nil || epclnSym == nil || goFuncSym == nil {
+		panic("PE metadata symbols not found")
+	}
+	pclnRVA := rva(pclnSym)
+	pclnData := append([]byte(nil), readPERange(f, pclnRVA, rva(epclnSym))...)
+	goFuncOffset := int(rva(goFuncSym) - pclnRVA)
+	rodataSym := findPESymbol(syms, "runtime.rodata")
+	erodataSym := findPESymbol(syms, "runtime.erodata")
+	var rodata []byte
+	if rodataSym != nil && erodataSym != nil {
+		r0, r1 := rva(rodataSym), rva(erodataSym)
+		if r1 > r0 {
+			rodata = append([]byte(nil), readPERange(f, r0, r1)...)
+		}
+	}
+	return pclnData, goFuncOffset, rodata
 }
 
 func extractObject(b []byte) ([]byte, error) {
@@ -342,29 +407,33 @@ func main() {
 	goFuncOffset := 0
 	sectionCount := uint32(2)
 	if metadataExe != "" {
-		f, err := elf.Open(metadataExe)
-		if err != nil {
-			panic(err)
-		}
-		syms, err := f.Symbols()
-		if err != nil {
-			panic(err)
-		}
-		pclnSym := findELFSymbol(syms, "runtime.pclntab")
-		epclnSym := findELFSymbol(syms, "runtime.epclntab")
-		goFuncSym := findELFSymbol(syms, "go:func.*")
-		if pclnSym == nil || epclnSym == nil || goFuncSym == nil {
-			panic("metadata symbols not found")
-		}
-		pclnData = append([]byte(nil), readELFRange(f, pclnSym.Value, epclnSym.Value)...)
-		goFuncOffset = int(goFuncSym.Value - pclnSym.Value)
-		rodataSym := findELFSymbol(syms, "runtime.rodata")
-		erodataSym := findELFSymbol(syms, "runtime.erodata")
 		var rodata []byte
-		if rodataSym != nil && erodataSym != nil && erodataSym.Value > rodataSym.Value {
-			rodata = append([]byte(nil), readELFRange(f, rodataSym.Value, erodataSym.Value)...)
+		if strings.HasSuffix(strings.ToLower(metadataExe), ".exe") {
+			pclnData, goFuncOffset, rodata = readPEMetadata(metadataExe)
+		} else {
+			f, err := elf.Open(metadataExe)
+			if err != nil {
+				panic(err)
+			}
+			syms, err := f.Symbols()
+			if err != nil {
+				panic(err)
+			}
+			pclnSym := findELFSymbol(syms, "runtime.pclntab")
+			epclnSym := findELFSymbol(syms, "runtime.epclntab")
+			goFuncSym := findELFSymbol(syms, "go:func.*")
+			if pclnSym == nil || epclnSym == nil || goFuncSym == nil {
+				panic("metadata symbols not found")
+			}
+			pclnData = append([]byte(nil), readELFRange(f, pclnSym.Value, epclnSym.Value)...)
+			goFuncOffset = int(goFuncSym.Value - pclnSym.Value)
+			rodataSym := findELFSymbol(syms, "runtime.rodata")
+			erodataSym := findELFSymbol(syms, "runtime.erodata")
+			if rodataSym != nil && erodataSym != nil && erodataSym.Value > rodataSym.Value {
+				rodata = append([]byte(nil), readELFRange(f, rodataSym.Value, erodataSym.Value)...)
+			}
+			f.Close()
 		}
-		f.Close()
 		putRecord(&recs, 6, pclnData)
 		var gbuf bytes.Buffer
 		_ = binary.Write(&gbuf, binary.LittleEndian, uint64(goFuncOffset))
