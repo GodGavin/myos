@@ -24,7 +24,7 @@ The verified images are:
 
 `mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40 mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54 mod55 mod56 mod57 mod58 mod59 mod60 mod61 mod62 mod63 mod64 mod65 mod66 mod67 mod68 mod69 mod70 mod71 mod72 mod73 mod74 mod75 mod76`.
 
-Verified runs: Linux [51236746653](https://github.com/GodGavin/myos/actions/runs/51236746653), Windows [51237191759](https://github.com/GodGavin/myos/actions/runs/51237191759).
+Verified runs: Linux [51253620736](https://github.com/GodGavin/myos/actions/runs/51253620736), Windows [51254210675](https://github.com/GodGavin/myos/actions/runs/51254210675).
 
 - `mod46`: module-defined interface type × host implementation obtains the itab from `runtime.getitab`; output `module-interface-canonical-ok`.
 - `mod53`: module-defined interface × module implementation through the compiler-generated static itab (`go:itab.*`), including `R_METHODOFF` method tables and a value-receiver method wrapper; output `module-iface-static-itab-ok`. The loader also resolves `runtime.getitab(module interface, module impl)` through the UncommonType method table and calls `itab.Fun[0]`; output `getitab-call=42`, `module-iface-getitab-ok`.
@@ -49,7 +49,7 @@ Verified runs: Linux [51236746653](https://github.com/GodGavin/myos/actions/runs
 - `mod72`: module heap allocation of a host type plus module global GC root — `Save` stores `&time.Unix(...).UTC()` into `var saved *time.Time`; loader runs `runtime.GC()` then `Run` returns `saved.Year()=2023`; output `module-heap-gc-root-ok`.
 - `mod73`: module-defined `Node` heap object with exact GC data — `Next`/`When` pointer fields survive two `runtime.GC()` calls plus 20000-slot allocation pressure; output `Run()=2072`, `module-custom-type-gc-ok`.
 - `mod74`: module `Holder` with interface/slice/pointer fields — its GC bitmap keeps `Any any`, `Sl []int`, `P *Node`, `T *time.Time` alive across GC plus allocation pressure; interface assertion after GC works; output `Run()=2116`, `module-complex-type-gc-ok`.
-- `mod75`: module directly uses `os` file APIs — `os.CreateTemp(".", "myos75-*")`, `(*File).Write("hello")`, `Close`, `os.ReadFile`, `os.Remove`; output `Run()=105`, `module-file-io-ok`. Adds `os`/`sync/atomic` host exports and fork aliases for unexported `os.dirInfo`/`atomic.noCopy`; Windows regular files use the `FILE_FLAG_OVERLAPPED`/runtime IOCP path.
+- `mod75`: module directly uses `os` file APIs — `os.CreateTemp(".", "myos75-*")`, `(*File).Write("hello")`, `Close`, `os.ReadFile`, `os.Remove`; output `Run()=105`, `module-file-io-ok`. Adds `os`/`sync/atomic` host exports and fork aliases for unexported `os.dirInfo`/`atomic.noCopy`; Windows regular files use the `FILE_FLAG_OVERLAPPED`/runtime IOCP path, and Linux regular files use the io_uring backend (CI output `io-uring submits=3 completions=3`).
 - `mod76`: module directly uses `reflect.Value` methods — `reflect.ValueOf(42)`, `v.Int()`, `v.String()`; output `Run()=53`, `module-reflect-value-ok`.
 
 Repository scope: this repository currently contains the minimal CI set (MyOS-specific Go source files, the 44 `.myx` images, docs, workflows and test scripts). The full module source corpus and verification tools remain in the local workspace and have not all been pushed yet.
@@ -58,7 +58,9 @@ Repository scope: this repository currently contains the minimal CI set (MyOS-sp
 
 The prototype has verified same-SHA256 `.myx` loading on Windows/Linux for the modules above, plus module init/main, type assertions, host interface/itab dispatch, a module-defined interface type obtaining a canonical itab from a host implementation, goroutines, channels, maps, select, panic/recover, defer, generics and module global-data GC roots.
 
-Still incomplete: cross-module type identity, complete standard library/ABI export table (including wider reflect APIs and os/net/time), Linux transparent io_uring `os.File`, cross-OS hot update/rollback/retire/unload, and G7 performance targets.
+Host exports are now automatic for symbols present in the host binary and for runtime typelinks types (shared `cmd/myoscore` package); the manual table remains a fallback while the build-time manifest and full standard-library host retention are implemented.
+
+Still incomplete: build-time manifest and ABI signature/version hashes, full standard-library host retention, general canonical type interning, cross-module type identity, wider reflect/os/net APIs, full io_uring semantics (cancel/timeouts/concurrency), cross-OS hot update/rollback/retire/unload, and G7 performance targets.
 
 ## Documents
 
