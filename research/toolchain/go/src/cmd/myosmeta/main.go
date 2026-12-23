@@ -84,24 +84,8 @@ func hostExports(syms map[string]uintptr, hostBase uintptr, manifest *myoscore.M
 		}
 	}
 	manual := map[string]hostExport{
-		"runtime.zerobase":           {ABI: 0, Addr: uintptr(unsafe.Pointer(&hostZerobase))},
-		"runtime.zeroVal": {ABI: 0, Addr: uintptr(unsafe.Pointer(&hostZeroVal))},
-		"runtime.makeslice":          {ABI: 0, Addr: reflect.ValueOf(hostMakeslice).Pointer()},
-		"runtime.morestack_noctxt":   {ABI: 0, Addr: reflect.ValueOf(hostMorestack).Pointer()},
-		"runtime.panicwrap":          {ABI: 0, Addr: reflect.ValueOf(hostPanicwrap).Pointer()},
 		"runtime.memequal64·f":       {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf(0))},
-		"runtime.memequal0":          {ABI: 0, Addr: reflect.ValueOf(hostMemequal0).Pointer()},
 		"runtime.interequal·f":       {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf((*any)(nil)).Elem())},
-		"runtime.memequal64":         {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf(0))},
-		"runtime.interequal":         {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf((*any)(nil)).Elem())},
-		"reflect.flag.kind":              {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagKind).Pointer()},
-		"reflect.flag.mustBe":            {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagMustBe).Pointer()},
-		"reflect.flag.mustBeAssignable":  {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagMustBeAssignable).Pointer()},
-		"reflect.flag.mustBeAssignableSlow": {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagMustBeAssignableSlow).Pointer()},
-		"reflect.flag.mustBeExported":    {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagMustBeExported).Pointer()},
-		"reflect.flag.mustBeExportedSlow": {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagMustBeExportedSlow).Pointer()},
-		"reflect.flag.panicNotMap":       {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagPanicNotMap).Pointer()},
-		"reflect.flag.ro":                {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagRo).Pointer()},
 	}
 	for name, e := range manual {
 		exports[name] = e
