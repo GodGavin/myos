@@ -537,6 +537,8 @@ UnloadModule(handle) -> status
 
 106. **mod80 超过 io_uring ring 容量的并发文件 I/O**：320 并发 ReadAt + 320 并发 WriteAt（ring 256 项），整文件校验、Seek/ReadFull、关闭后错误路径。Linux `io-uring submits=644 completions=644`、`module-stress-file-io-ok`；Windows `module-stress-file-io-ok`；CI Linux [51375082030](https://github.com/GodGavin/myos/actions/runs/51375082030)、Windows [51375911046](https://github.com/GodGavin/myos/actions/runs/51375911046) 通过（48 镜像）。验证 SQ 满 backpressure；未验证取消/超时/关闭竞态。
 
+107. **mod81 runtime 特性**：递归 50000 层栈增长、panic/recover、模块类型对象 finalizer（包级全局根 + runtime.GC）、goroutine + time.After。Linux QEMU/Windows 输出 `Run()=42`、`module-runtime-features-ok`；CI Linux [51378407365](https://github.com/GodGavin/myos/actions/runs/51378407365)、Windows [51379115262](https://github.com/GodGavin/myos/actions/runs/51379115262) 通过（49 镜像）。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
