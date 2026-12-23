@@ -557,6 +557,8 @@ UnloadModule(handle) -> status
 
 116. **myosimage2 强制 metadata rodata**：metadata exe 缺少 `runtime.rodata..erodata` 时直接 panic，防止生成 2-section 镜像（md.Rodata=0）。CI Linux [51419339674](https://github.com/GodGavin/myos/actions/runs/51419339674)、Windows [51420247116](https://github.com/GodGavin/myos/actions/runs/51420247116) 通过（hash 校验+50 镜像）。
 
+117. **host 栈增长对照定位 mod14 异常**：宿主递归 10000 层；mod8/mod30/mod31/mod32 正常，mod14 在 `benchGrowStack` 中崩溃（PC=0x7，尚未执行本次模块调用）；独立 patched Go 递归正常。表明 mod14 加载后的 host runtime 栈增长/findfunc 路径异常，根因待对比 moduledata/类型布局；未修复。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
