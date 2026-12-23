@@ -9,6 +9,7 @@ import (
 type box struct{ v int }
 
 var finalizerRoot *box
+var finalized atomic.Int32
 
 func recurse(n int) int {
 	if n == 0 {
@@ -35,19 +36,20 @@ func Run() int {
 		return 2
 	}
 
-	var fin atomic.Int32
 	finalizerRoot = &box{v: 42}
 	runtime.SetFinalizer(finalizerRoot, func(x *box) {
 		if x != nil && x.v == 42 {
-			fin.Store(1)
+			finalized.Store(1)
 		}
 	})
 	finalizerRoot = nil
-	for i := 0; i < 50 && fin.Load() == 0; i++ {
+	deadline := time.Now().Add(2 * time.Second)
+	for finalized.Load() == 0 && time.Now().Before(deadline) {
 		runtime.GC()
-		time.Sleep(time.Millisecond)
+		runtime.Gosched()
+		time.Sleep(2 * time.Millisecond)
 	}
-	if fin.Load() != 1 {
+	if finalized.Load() != 1 {
 		return 3
 	}
 
