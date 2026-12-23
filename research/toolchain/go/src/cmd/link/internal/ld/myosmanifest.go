@@ -30,6 +30,13 @@ func myosWriteManifest(ctxt *Link) {
 		return
 	}
 	man := myosManifest{Version: 1}
+	hasABI1 := map[string]bool{}
+	for i := 1; i < ctxt.loader.NDef(); i++ {
+		s := loader.Sym(i)
+		if ctxt.loader.SymVersion(s) == 1 && ctxt.loader.SymType(s).IsText() {
+			hasABI1[ctxt.loader.SymName(s)] = true
+		}
+	}
 	for i := 1; i < ctxt.loader.NDef(); i++ {
 		s := loader.Sym(i)
 		name := ctxt.loader.SymName(s)
@@ -42,9 +49,6 @@ func myosWriteManifest(ctxt *Link) {
 		case strings.HasPrefix(name, "type:"):
 			kind = 1
 		case ctxt.loader.SymType(s).IsText():
-			if version != 0 {
-				continue
-			}
 			kind = 2
 		case ctxt.loader.SymType(s).IsData():
 			if version != 0 {
