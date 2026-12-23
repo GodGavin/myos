@@ -931,48 +931,24 @@ func main() {
 	}
 	myoscore.Relocate(state)
 	canonicalOffs := state.CanonicalOffs
-	md.PCHeader = (*pcHeader)(unsafe.Pointer(&pclnData[0]))
-	md.Funcnametab = pclnData[funcnameOff:cuOff]
-	cutabBytes := pclnData[cuOff:filetabOff]
-	md.Cutab = unsafe.Slice((*uint32)(unsafe.Pointer(&cutabBytes[0])), len(cutabBytes)/4)
-	md.Filetab = pclnData[filetabOff:pctabOff]
-	md.Pctab = pclnData[pctabOff:pclnOff]
-	md.Pclntable = pclnData[pclnOff:]
-	md.Ftab = ftabData
-	md.Findfunctab = uintptr(unsafe.Pointer(&findFuncData[0]))
-	md.Minpc = base + uintptr(funcs[0].offset)
-	md.Maxpc = base + uintptr(maxEnd)
-	md.Text = base
-	md.Etext = base + uintptr(len(text))
-	md.Gofunc = uintptr(unsafe.Pointer(&pclnData[img.gofuncOffset]))
-	md.Epclntab = uintptr(unsafe.Pointer(&pclnData[0])) + uintptr(len(pclnData))
-	md.Data = dataBase
-	md.Edata = dataBase + uintptr(len(data))
-	if typeMax > typeMin {
-		md.Types = dataBase + uintptr(typeMin)
-		md.Etypes = dataBase + uintptr(typeMax)
-	}
-	if len(canonicalOffs) > 0 {
-		if md.Typemap == nil {
-			md.Typemap = make(map[typeOff]*_type, len(canonicalOffs))
-		}
-		for off, addr := range canonicalOffs {
-			md.Typemap[typeOff(off)] = (*_type)(unsafe.Pointer(addr))
-		}
-	}
-	md.Gcdatamask = buildDataGCMask(img, len(data))
-	md.Gcbssmask = bitvector{N: 0, ByteData: &gcDummy}
+	modName := entryName[:strings.LastIndex(entryName, ".")]
+	pluginPath := "myos/module/" + strings.TrimPrefix(modName, "myos/")
 	var moduleItabLinks []*itab
 	for i, s := range img.syms {
 		if s.section == 1 && strings.HasPrefix(s.name, "go:itab.") {
 			moduleItabLinks = append(moduleItabLinks, (*itab)(unsafe.Pointer(symAddr[i])))
 		}
 	}
-	md.Itablinks = moduleItabLinks
-	modName := entryName[:strings.LastIndex(entryName, ".")]
-	md.Pluginpath = "myos/module/" + strings.TrimPrefix(modName, "myos/")
-	md.Modulename = modName
-	runtime.MyOSRegisterModule(unsafe.Pointer(&md))
+	myoscore.BuildModuleData(&md, myoscore.ModuleDataInput{
+		PclnData: pclnData, FtabData: ftabData, FindFuncData: findFuncData,
+		FuncnameOff: funcnameOff, CuOff: cuOff, FiletabOff: filetabOff, PctabOff: pctabOff, PclnOff: pclnOff,
+		GofuncOffset: img.gofuncOffset,
+		Base: base, DataBase: dataBase, TextSize: uintptr(textSize), DataSize: uintptr(len(data)),
+		Minpc: base + uintptr(funcs[0].offset), Maxpc: base + uintptr(maxEnd),
+		TypesBase: typesBase, TypesEnd: typesLimit,
+		CanonicalOffs: canonicalOffs, GcDataMask: buildDataGCMask(img, len(data)),
+		ItabLinks: moduleItabLinks, PluginPath: pluginPath, ModuleName: modName,
+	})
 	if global45Off >= 0 && stmp45Off >= 0 {
 		typAddr := hostTypePtr(reflect.TypeOf(mod45.T{}))
 		if moduleType45 != 0 {
