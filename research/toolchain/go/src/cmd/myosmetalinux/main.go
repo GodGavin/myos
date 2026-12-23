@@ -173,6 +173,7 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"type:bool":                {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(false))},
 		"type:[]int":                 {ABI: 0, Addr: hostTypePtr(reflect.TypeOf([]int{}))},
 		"type:uint8":               {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(uint8(0)))},
+		"type:uint16":               {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(uint16(0)))},
 		"type:uint32":              {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(uint32(0)))},
 		"type:int32":               {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(int32(0)))},
 		"type:uintptr":             {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(uintptr(0)))},
@@ -234,6 +235,7 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"runtime.interequal":       {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf((*any)(nil)).Elem())},
 		"type:interface {}":        {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*any)(nil)).Elem())},
 		"type:func() int":          {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(func() int { return 0 }))},
+		"type:runtime.scase":          {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(runtime.MyOSScase{}))},
 		"type:time.Time":             {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(time.Time{}))},
 		"type:*time.Time":            {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*time.Time)(nil)))},
 		"type:func() string":       {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(func() string { return "" }))},
@@ -654,93 +656,6 @@ func main() {
 			symAddr[i] = dataBase + uintptr(s.offset)
 		}
 	}
-	for _, s := range img.syms {
-		if s.section == 1 && s.name == "myos/mod14..dict.Max[int]" {
-			*(*uint64)(unsafe.Pointer(dataBase + uintptr(s.offset))) = uint64(hostTypePtr(reflect.TypeOf(0)))
-		}
-	}
-	var stmpOff, boomOff, stkOff = -1, -1, -1
-	for _, s := range img.syms {
-		switch s.name {
-		case "myos/mod33..stmp_0":
-			stmpOff = int(s.offset)
-		case "go:string.\"boom\"":
-			boomOff = int(s.offset)
-		case "myos/mod33.Run.stkobj":
-			stkOff = int(s.offset)
-		}
-	}
-	if stmpOff >= 0 && boomOff >= 0 {
-		*(*uint64)(unsafe.Pointer(dataBase + uintptr(stmpOff))) = uint64(dataBase + uintptr(boomOff))
-	}
-	if stkOff >= 0 {
-		*(*uint64)(unsafe.Pointer(dataBase + uintptr(stkOff+20))) = uint64(uintptr(unsafe.Pointer(&hostGCBits02[0])))
-	}
-	incfIdx, incIdx := -1, -1
-	for i, s := range img.syms {
-		if s.name == "myos/mod35.inc·f" {
-			incfIdx = i
-		}
-		if s.name == "myos/mod35.inc" && s.section == 0 {
-			incIdx = i
-		}
-	}
-	if incfIdx >= 0 && incIdx >= 0 {
-		*(*uint64)(unsafe.Pointer(symAddr[incfIdx])) = uint64(symAddr[incIdx])
-	}
-	sendfIdx, sendIdx := -1, -1
-	for i, s := range img.syms {
-		if s.name == "myos/mod41.send·f" {
-			sendfIdx = i
-		}
-		if s.name == "myos/mod41.send" && s.section == 0 {
-			sendIdx = i
-		}
-	}
-	if sendfIdx >= 0 && sendIdx >= 0 {
-		*(*uint64)(unsafe.Pointer(symAddr[sendfIdx])) = uint64(symAddr[sendIdx])
-	}
-	s1f, s1, s2f, s2 := -1, -1, -1, -1
-	for i, s := range img.syms {
-		switch s.name {
-		case "myos/mod47.send1·f":
-			s1f = i
-		case "myos/mod47.send1":
-			if s.section == 0 {
-				s1 = i
-			}
-		case "myos/mod47.send2·f":
-			s2f = i
-		case "myos/mod47.send2":
-			if s.section == 0 {
-				s2 = i
-			}
-		}
-	}
-	if s1f >= 0 && s1 >= 0 {
-		*(*uint64)(unsafe.Pointer(symAddr[s1f])) = uint64(symAddr[s1])
-	}
-	if s2f >= 0 && s2 >= 0 {
-		*(*uint64)(unsafe.Pointer(symAddr[s2f])) = uint64(symAddr[s2])
-	}
-	for _, s := range img.syms {
-		if s.name == "myos/mod36.Run.stkobj" {
-			*(*uint64)(unsafe.Pointer(dataBase + uintptr(s.offset+20))) = uint64(uintptr(unsafe.Pointer(&hostGCBits04[0])))
-			*(*uint64)(unsafe.Pointer(dataBase + uintptr(s.offset+36))) = uint64(uintptr(unsafe.Pointer(&hostGCBits0f06[0])))
-		}
-		if s.name == "myos/mod40.Run.stkobj" {
-			*(*uint64)(unsafe.Pointer(dataBase + uintptr(s.offset+20))) = uint64(uintptr(unsafe.Pointer(&hostGCBits0f[0])))
-		}
-	}
-	var global45Off, stmp45Off = -1, -1
-	for _, s := range img.syms {
-		if s.name == "myos/mod45.global" {
-			global45Off = int(s.offset)
-		}
-		if s.name == "myos/mod45..stmp_0" {
-			stmp45Off = int(s.offset)
-		}
-	}
 	entryAddr := symAddr[img.entry]
 	entryName := img.syms[img.entry].name
 	entrySize := img.syms[img.entry].size
@@ -893,14 +808,6 @@ func main() {
 		CanonicalOffs: canonicalOffs, GcDataMask: buildDataGCMask(img, len(data)),
 		ItabLinks: moduleItabLinks, PluginPath: pluginPath, ModuleName: modName,
 	})
-	if global45Off >= 0 && stmp45Off >= 0 {
-		typAddr := hostTypePtr(reflect.TypeOf(mod45.T{}))
-		if moduleType45 != 0 {
-			typAddr = moduleType45
-		}
-		*(*uint64)(unsafe.Pointer(dataBase + uintptr(global45Off))) = uint64(typAddr)
-		*(*uint64)(unsafe.Pointer(dataBase + uintptr(global45Off+8))) = uint64(dataBase + uintptr(stmp45Off))
-	}
 	for _, s := range img.syms {
 		if s.name == "myos/mod46.global" {
 			words := (*[2]uintptr)(unsafe.Pointer(&hostI))
