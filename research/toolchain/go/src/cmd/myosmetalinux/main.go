@@ -399,87 +399,18 @@ func findFuncMaybe(pcln []byte, name string) (funcoff, entryoff, size uint32, ok
 	return myoscore.FindFuncMaybe(pcln, name)
 }
 
-type pcHeader struct {
-	magic          uint32
-	pad1, pad2     uint8
-	minLC          uint8
-	ptrSize        uint8
-	nfunc          int
-	nfiles         uint
-	textStart      uintptr
-	funcnameOffset uintptr
-	cuOffset       uintptr
-	filetabOffset  uintptr
-	pctabOffset    uintptr
-	pclnOffset     uintptr
-}
-type functab struct {
-	entryoff uint32
-	funcoff  uint32
-}
-type textsect struct{ vaddr, end, baseaddr uintptr }
-type bitvector struct {
-	n        int32
-	bytedata *uint8
-}
-type modulehash struct {
-	modulename   string
-	linktimehash string
-	runtimehash  *string
-}
-type typeOff int32
-type ptabEntry struct {
-	name int32
-	typ  int32
-}
-type initTask struct{}
-type itab struct{}
-type _type struct{}
-type moduledata struct {
-	pcHeader     *pcHeader
-	funcnametab  []byte
-	cutab        []uint32
-	filetab      []byte
-	pctab        []byte
-	pclntable    []byte
-	ftab         []functab
-	findfunctab  uintptr
-	minpc, maxpc uintptr
+type pcHeader = myoscore.PCHeader
+type functab = myoscore.Functab
+type textsect = myoscore.Textsect
+type bitvector = myoscore.BitVector
+type modulehash = myoscore.Modulehash
+type typeOff = myoscore.TypeOff
+type ptabEntry = myoscore.PtabEntry
+type initTask = myoscore.InitTask
+type itab = myoscore.Itab
+type _type = myoscore.Type
+type moduledata = myoscore.ModuleData
 
-	text, etext           uintptr
-	noptrdata, enoptrdata uintptr
-	data, edata           uintptr
-	bss, ebss             uintptr
-	noptrbss, enoptrbss   uintptr
-	covctrs, ecovctrs     uintptr
-	end, gcdata, gcbss    uintptr
-	types, etypes         uintptr
-	rodata                uintptr
-	gofunc                uintptr
-	epclntab              uintptr
-
-	textsectmap []textsect
-	typelinks   []int32
-	itablinks   []*itab
-
-	ptab []ptabEntry
-
-	pluginpath string
-	pkghashes  []modulehash
-
-	inittasks []*initTask
-
-	modulename   string
-	modulehashes []modulehash
-
-	hasmain uint8
-	bad     bool
-
-	gcdatamask, gcbssmask bitvector
-
-	typemap map[typeOff]*_type
-	next    *moduledata
-}
 
 var (
 	md           moduledata
@@ -549,7 +480,7 @@ func buildDataGCMask(img myImage, dataLen int) bitvector {
 	if mask != nil {
 		moduleGCMasks = append(moduleGCMasks, mask)
 	}
-	return bitvector{n: n, bytedata: bd}
+	return bitvector{N: n, ByteData: bd}
 }
 
 func readString(b []byte, off *int) string {
@@ -856,9 +787,9 @@ func main() {
 	sort.Slice(funcs, func(i, j int) bool { return funcs[i].offset < funcs[j].offset })
 	ftabData = make([]functab, 0, len(funcs)+1)
 	for _, f := range funcs {
-		ftabData = append(ftabData, functab{entryoff: f.offset, funcoff: f.funcoff})
+		ftabData = append(ftabData, functab{Entryoff: f.offset, Funcoff: f.funcoff})
 	}
-	ftabData = append(ftabData, functab{entryoff: maxEnd, funcoff: 0})
+	ftabData = append(ftabData, functab{Entryoff: maxEnd, Funcoff: 0})
 	binary.LittleEndian.PutUint64(pclnData[8:], uint64(len(funcs)))
 	findFuncData = make([]byte, 20)
 	nextTypeSlot := base + uintptr(textSize) + uintptr(len(data))
@@ -902,7 +833,7 @@ func main() {
 		}
 	}
 	// R_ADDROFF is section-relative in the Go linker (target offset within the
-	// types section), and the runtime resolves NameOff/TypeOff as md.types+off.
+	// types section), and the runtime resolves NameOff/TypeOff as md.Types+off.
 	// Compute the module types base before relocations so type descriptors encode
 	// offsets the runtime can resolve.
 	typeMin := uint64(^uint64(0))
@@ -944,47 +875,47 @@ func main() {
 	}
 	myoscore.Relocate(state)
 	canonicalOffs := state.CanonicalOffs
-	md.pcHeader = (*pcHeader)(unsafe.Pointer(&pclnData[0]))
-	md.funcnametab = pclnData[funcnameOff:cuOff]
+	md.PCHeader = (*pcHeader)(unsafe.Pointer(&pclnData[0]))
+	md.Funcnametab = pclnData[funcnameOff:cuOff]
 	cutabBytes := pclnData[cuOff:filetabOff]
-	md.cutab = unsafe.Slice((*uint32)(unsafe.Pointer(&cutabBytes[0])), len(cutabBytes)/4)
-	md.filetab = pclnData[filetabOff:pctabOff]
-	md.pctab = pclnData[pctabOff:pclnOff]
-	md.pclntable = pclnData[pclnOff:]
-	md.ftab = ftabData
-	md.findfunctab = uintptr(unsafe.Pointer(&findFuncData[0]))
-	md.minpc = base + uintptr(funcs[0].offset)
-	md.maxpc = base + uintptr(maxEnd)
-	md.text = base
-	md.etext = base + uintptr(len(text))
-	md.gofunc = uintptr(unsafe.Pointer(&pclnData[img.gofuncOffset]))
-	md.epclntab = uintptr(unsafe.Pointer(&pclnData[0])) + uintptr(len(pclnData))
-	md.data = dataBase
-	md.edata = dataBase + uintptr(len(data))
+	md.Cutab = unsafe.Slice((*uint32)(unsafe.Pointer(&cutabBytes[0])), len(cutabBytes)/4)
+	md.Filetab = pclnData[filetabOff:pctabOff]
+	md.Pctab = pclnData[pctabOff:pclnOff]
+	md.Pclntable = pclnData[pclnOff:]
+	md.Ftab = ftabData
+	md.Findfunctab = uintptr(unsafe.Pointer(&findFuncData[0]))
+	md.Minpc = base + uintptr(funcs[0].offset)
+	md.Maxpc = base + uintptr(maxEnd)
+	md.Text = base
+	md.Etext = base + uintptr(len(text))
+	md.Gofunc = uintptr(unsafe.Pointer(&pclnData[img.gofuncOffset]))
+	md.Epclntab = uintptr(unsafe.Pointer(&pclnData[0])) + uintptr(len(pclnData))
+	md.Data = dataBase
+	md.Edata = dataBase + uintptr(len(data))
 	if typeMax > typeMin {
-		md.types = dataBase + uintptr(typeMin)
-		md.etypes = dataBase + uintptr(typeMax)
+		md.Types = dataBase + uintptr(typeMin)
+		md.Etypes = dataBase + uintptr(typeMax)
 	}
 	if len(canonicalOffs) > 0 {
-		if md.typemap == nil {
-			md.typemap = make(map[typeOff]*_type, len(canonicalOffs))
+		if md.Typemap == nil {
+			md.Typemap = make(map[typeOff]*_type, len(canonicalOffs))
 		}
 		for off, addr := range canonicalOffs {
-			md.typemap[typeOff(off)] = (*_type)(unsafe.Pointer(addr))
+			md.Typemap[typeOff(off)] = (*_type)(unsafe.Pointer(addr))
 		}
 	}
-	md.gcdatamask = buildDataGCMask(img, len(data))
-	md.gcbssmask = bitvector{n: 0, bytedata: &gcDummy}
+	md.Gcdatamask = buildDataGCMask(img, len(data))
+	md.Gcbssmask = bitvector{N: 0, ByteData: &gcDummy}
 	var moduleItabLinks []*itab
 	for i, s := range img.syms {
 		if s.section == 1 && strings.HasPrefix(s.name, "go:itab.") {
 			moduleItabLinks = append(moduleItabLinks, (*itab)(unsafe.Pointer(symAddr[i])))
 		}
 	}
-	md.itablinks = moduleItabLinks
+	md.Itablinks = moduleItabLinks
 	modName := entryName[:strings.LastIndex(entryName, ".")]
-	md.pluginpath = "myos/module/linux" + strings.TrimPrefix(modName, "myos/")
-	md.modulename = modName
+	md.Pluginpath = "myos/module/linux" + strings.TrimPrefix(modName, "myos/")
+	md.Modulename = modName
 	runtime.MyOSRegisterModule(unsafe.Pointer(&md))
 	if global45Off >= 0 && stmp45Off >= 0 {
 		typAddr := hostTypePtr(reflect.TypeOf(mod45.T{}))
@@ -1121,7 +1052,7 @@ func main() {
 		for _, s := range img.syms {
 			if s.name == "myos/mod51.ch" {
 				bit := s.offset / 8
-				b := *(*uint8)(unsafe.Add(unsafe.Pointer(md.gcdatamask.bytedata), uintptr(bit/8)))
+				b := *(*uint8)(unsafe.Add(unsafe.Pointer(md.Gcdatamask.ByteData), uintptr(bit/8)))
 				if b&(1<<(bit%8)) == 0 {
 					panic("mod51 GC mask missing ch")
 				}
