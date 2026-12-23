@@ -127,5 +127,24 @@ if ($hotrc -ne 0 -or $hottext -notmatch 'module-hot-update-ok' -or $hottext -not
   exit 1
 }
 Remove-Item Env:MYOS_IMAGES
+Write-Host "=== target-windows"
+$env:MYOS_TEST = '1'
+$targetOut = & $loader (Join-Path $root 'research/proto/build/mod14-win-meta.myx') 2>&1
+$targetRc = $LASTEXITCODE
+$targetText = ($targetOut | Out-String)
+Write-Host ($targetText.Trim())
+if ($targetRc -ne 0 -or $targetText -notmatch 'meta-image-ok') {
+  Write-Host 'FAIL target-windows'
+  exit 1
+}
+Write-Host "=== target-mismatch-linux"
+$targetOut = & $loader (Join-Path $root 'research/proto/build/mod14-linux-target-meta.myx') 2>&1
+$targetRc = $LASTEXITCODE
+$targetText = ($targetOut | Out-String)
+Write-Host ($targetText.Trim())
+if ($targetRc -eq 0 -or $targetText -notmatch 'target mismatch: linux/amd64') {
+  Write-Host 'FAIL target-mismatch-linux'
+  exit 1
+}
 Write-Host 'all windows-native tests passed'
 
