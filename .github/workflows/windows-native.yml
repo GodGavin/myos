@@ -62,7 +62,7 @@ jobs:
           set GO111MODULE=off
           set GOPROXY=off
           if not exist research\verify\bin mkdir research\verify\bin
-          set LDFLAGS=-myoskeepall -myosmanifest=research\verify\bin\myosmeta.exe.manifest
+          set LDFLAGS=-myoskeepall -myosmanifest=research\verify\bin\myosmeta.exe.myosmanifest
           "%GOROOT%\bin\go.exe" build -ldflags="%LDFLAGS%" -o research\verify\bin\myosmeta.exe cmd\myosmeta
 
       - name: Run .myx tests natively
