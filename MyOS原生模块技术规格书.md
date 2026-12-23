@@ -547,6 +547,8 @@ UnloadModule(handle) -> status
 
 111. **PE metadata 与 Windows-targeted 模块**：`myosimage2` 支持从 PE metadata exe 读取 pclntab/gofunc/rodata；Windows CI 构建 GOOS=windows 模块对象/metadata exe、生成 `target=windows/amd64` 镜像并由 Windows host 加载运行；CI Linux [51400466092](https://github.com/GodGavin/myos/actions/runs/51400466092)、Windows [51399283766](https://github.com/GodGavin/myos/actions/runs/51399283766) 通过。target mismatch 负向测试仍待加入。
 
+112. **目标选择正负验证**：Linux 运行 linux/amd64 镜像成功、拒绝 windows/amd64（`target mismatch: windows/amd64`）；Windows 运行 windows/amd64 镜像成功、拒绝 linux/amd64（`target mismatch: linux/amd64`）。CI Linux [51401854608](https://github.com/GodGavin/myos/actions/runs/51401854608)、Windows [51402726397](https://github.com/GodGavin/myos/actions/runs/51402726397) 通过。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
