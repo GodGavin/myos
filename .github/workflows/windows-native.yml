@@ -65,6 +65,14 @@ jobs:
           set LDFLAGS=-myoskeepall -myosmanifest=research\verify\bin\myosmeta.exe.myosmanifest
           "%GOROOT%\bin\go.exe" build -ldflags="%LDFLAGS%" -o research\verify\bin\myosmeta.exe cmd\myosmeta
 
+      - name: Test shared core
+        shell: bash
+        run: |
+          set -eux
+          export GOROOT="$RUNNER_TEMP/go"
+          export GOTOOLCHAIN=local GO111MODULE=off GOPROXY=off GOOS=windows GOARCH=amd64 CGO_ENABLED=0
+          "$GOROOT/bin/go.exe" test cmd/myoscore
+
       - name: Run .myx tests natively
         shell: pwsh
         run: pwsh -File research/verify/run-windows-native.ps1
