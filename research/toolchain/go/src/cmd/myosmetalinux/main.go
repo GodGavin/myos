@@ -628,6 +628,9 @@ func main() {
 		offsets:   lm.offsets,
 		gcData:    lm.md.Gcdatamask.ByteData,
 	})
+	if os.Getenv("MYOS_BENCH") != "" {
+		myoscore.RunBench(lm.entryName, lm.entryAddr, callAdd)
+	}
 	fmt.Println("meta-image-linux-ok")
 	if os.Getenv("MYOS_TEST") != "" {
 		return
