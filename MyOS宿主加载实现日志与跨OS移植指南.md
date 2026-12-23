@@ -858,6 +858,23 @@ GitHub Linux CI：run [51241132816](https://github.com/GodGavin/myos/actions/run
 
 本地 Windows 用新 loader 跑 44 个重建镜像全部通过；loader 行数降至 Linux 1244 / Windows 1297，共享 core 880 行。重建镜像的 SHA 已在规格书/报告/日志中同步。
 
+### 2.38 复用 Go 链接器：-myoskeepall 与全标准库宿主
+
+之前的慢速根因之一：宿主导出表既是“导出”又是“强制链接锚点”。删掉手工标准库函数导出后，链接器把这些未被引用的函数 deadcode 掉了，于是又出现 `unresolved host export`。这说明不应继续逐 API 手工加 `reflect.ValueOf` 锚点。
+
+改为复用 Go 链接器：
+
+- fork `cmd/link` 新增 `-myoskeepall`：
+  - [main.go](<research/toolchain/go/src/cmd/link/internal/ld/main.go>) 增加 flag；
+  - [deadcode.go](<research/toolchain/go/src/cmd/link/internal/ld/deadcode.go>) 在 deadcodePass.init 中保留所有 defined symbols（函数/数据/类型/itab）。
+- 新增 [research/verify/gen-stdlib-imports.sh](<research/verify/gen-stdlib-imports.sh>)：按目标 GOOS/GOARCH 用 `go list std` 生成 blank-import 文件，覆盖全部非 internal/vendor 标准库包（Linux 176、Windows 172 个包）。
+- 两个 workflow 在构建 patched Go 后生成 `stdlib_all.go`，并用 `-ldflags=-myoskeepall` 构建宿主。
+- 宿主 loader 删除 35 个手工标准库函数导出（fmt/strings/sort/reflect/time/os/bytes/strconv/sync/atomic 等），完全依赖自动符号导出；类型和 loader 自有 stub 仍保留手工 fallback。
+- 本地 Windows 44 个镜像通过；QEMU 用全标准库 keepall Linux 宿主运行 mod75 通过（`io-uring submits=3 completions=3`）。
+- GitHub CI：Linux [51287126259](https://github.com/GodGavin/myos/actions/runs/51287126259)、Windows [51287784298](https://github.com/GodGavin/myos/actions/runs/51287784298) 通过。
+
+注意：当前全标准库宿主是通过 blank import 全部标准库 + keepall 实现，宿主体积增大（约 33MB）；后续仍应做构建期 manifest/ABI hash，并逐步移除手工类型 fallback 与 fork 别名。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
