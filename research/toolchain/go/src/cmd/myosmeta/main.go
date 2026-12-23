@@ -610,10 +610,11 @@ func main() {
 	}
 	_ = h
 	dataBase := base + textSize
-	rodataBase := dataBase + dataSize
+	rodataBase := uintptr(0)
 	copy(unsafe.Slice((*byte)(unsafe.Pointer(base)), len(text)), text)
 	copy(unsafe.Slice((*byte)(unsafe.Pointer(dataBase)), len(data)), data)
 	if len(rodata) > 0 {
+		rodataBase = dataBase + dataSize
 		copy(unsafe.Slice((*byte)(unsafe.Pointer(rodataBase)), len(rodata)), rodata)
 	}
 	symAddr := make([]uintptr, len(img.syms))
