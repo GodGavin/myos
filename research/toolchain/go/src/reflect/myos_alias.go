@@ -1,10 +1,17 @@
 package reflect
 
+import "internal/abi"
+
 // MyOSFlag aliases the internal flag type so the MyOS host loader can obtain
 // the canonical host reflect.flag type descriptor via reflect.TypeOf and can
 // provide ABI-compatible entries for the unexported flag methods that a
 // dynamically loaded pure-Go module may call after inlining reflect code.
 type MyOSFlag = flag
+
+// MyOSTypeFromABI converts a runtime type descriptor pointer into a
+// reflect.Type so the MyOS host loader can build canonical type exports from
+// the runtime typelinks table.
+func MyOSTypeFromABI(t *abi.Type) Type { return toType(t) }
 
 //go:noinline
 func MyOSFlagKind(f MyOSFlag) Kind { return flag(f).kind() }
