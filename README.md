@@ -22,9 +22,9 @@ Both test scripts require `module-interface-canonical-ok` for `mod46`, i.e. the 
 
 The verified images are:
 
-`mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40 mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54 mod55 mod56 mod57 mod58 mod59 mod60 mod61 mod62 mod64 mod65 mod66 mod67 mod68 mod69 mod70 mod71 mod72 mod73`.
+`mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40 mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54 mod55 mod56 mod57 mod58 mod59 mod60 mod61 mod62 mod64 mod65 mod66 mod67 mod68 mod69 mod70 mod71 mod72 mod73 mod74`.
 
-Verified runs: Linux [51227159010](https://github.com/GodGavin/myos/actions/runs/51227159010), Windows [51227671557](https://github.com/GodGavin/myos/actions/runs/51227671557).
+Verified runs: Linux [51229042808](https://github.com/GodGavin/myos/actions/runs/51229042808), Windows [51229474734](https://github.com/GodGavin/myos/actions/runs/51229474734).
 
 - `mod46`: module-defined interface type × host implementation obtains the itab from `runtime.getitab`; output `module-interface-canonical-ok`.
 - `mod53`: module-defined interface × module implementation through the compiler-generated static itab (`go:itab.*`), including `R_METHODOFF` method tables and a value-receiver method wrapper; output `module-iface-static-itab-ok`. The loader also resolves `runtime.getitab(module interface, module impl)` through the UncommonType method table and calls `itab.Fun[0]`; output `getitab-call=42`, `module-iface-getitab-ok`.
@@ -47,6 +47,7 @@ Verified runs: Linux [51227159010](https://github.com/GodGavin/myos/actions/runs
 - `mod71`: host value type with value-receiver methods — `time.Unix(1700000000,0).UTC()` and `Year/Day/Hour/Minute/Second`; output `Run()=2092`, `module-time-methods-ok`.
 - `mod72`: module heap allocation of a host type plus module global GC root — `Save` stores `&time.Unix(...).UTC()` into `var saved *time.Time`; loader runs `runtime.GC()` then `Run` returns `saved.Year()=2023`; output `module-heap-gc-root-ok`.
 - `mod73`: module-defined `Node` heap object with exact GC data — `Next`/`When` pointer fields survive two `runtime.GC()` calls plus 20000-slot allocation pressure; output `Run()=2072`, `module-custom-type-gc-ok`.
+- `mod74`: module `Holder` with interface/slice/pointer fields — its GC bitmap keeps `Any any`, `Sl []int`, `P *Node`, `T *time.Time` alive across GC plus allocation pressure; interface assertion after GC works; output `Run()=2116`, `module-complex-type-gc-ok`.
 
 Repository scope: this repository currently contains the minimal CI set (MyOS-specific Go source files, the 20 `.myx` images, docs, workflows and test scripts). The full module source corpus and verification tools remain in the local workspace and have not all been pushed yet.
 
