@@ -143,7 +143,7 @@ $osOut = & $loader (Join-Path $root 'research/proto/build/mod82-win-target-meta.
 $osRc = $LASTEXITCODE
 $osText = ($osOut | Out-String)
 Write-Host ($osText.Trim())
-if ($osRc -ne 0 -or $osText -notmatch 'Run\(\)=2' -or $osText -notmatch 'module-os-specific-ok') {
+if ($osRc -ne 0 -or $osText -notmatch 'Run\(\)=2' -or $osText -notmatch 'meta-image-ok') {
   Write-Host 'FAIL os-specific-windows'
   exit 1
 }
