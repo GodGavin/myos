@@ -47,11 +47,20 @@ func (m *Manifest) Exports(base uintptr) map[string]HostExport {
 	if m == nil {
 		return out
 	}
+	versions := map[string]uint32{}
 	for _, e := range m.Entries {
 		if e.Name == "" || e.Addr == 0 {
 			continue
 		}
-		out[e.Name] = HostExport{ABI: e.ABI, Addr: base + uintptr(uint64(e.Addr))}
+		// Prefer the ABIInternal version of a text symbol; module images
+		// carry ABI 0 in their import records but call ABIInternal code.
+		if prev, ok := versions[e.Name]; ok {
+			if prev == 1 || e.ABI != 1 {
+				continue
+			}
+		}
+		versions[e.Name] = e.ABI
+		out[e.Name] = HostExport{ABI: 0, Addr: base + uintptr(uint64(e.Addr))}
 	}
 	return out
 }
