@@ -549,6 +549,34 @@ func forceRecover() (r int) {
 	panic("force")
 }
 
+type harnessEnv struct {
+	entryName string
+	entryAddr uintptr
+	syms      map[string]uintptr
+	offsets   map[string]uint64
+	gcData    *uint8
+}
+
+func (e *harnessEnv) EntryName() string { return e.entryName }
+func (e *harnessEnv) EntryAddr() uintptr { return e.entryAddr }
+func (e *harnessEnv) Call(fn uintptr, a, b int) int { return callAdd(fn, a, b) }
+func (e *harnessEnv) SymAddr(name string) (uintptr, bool) { v, ok := e.syms[name]; return v, ok }
+func (e *harnessEnv) SymInt(name string) (int, bool) {
+	v, ok := e.syms[name]
+	if !ok {
+		return 0, false
+	}
+	return *(*int)(unsafe.Pointer(v)), true
+}
+func (e *harnessEnv) SymOffset(name string) (uint64, bool) { v, ok := e.offsets[name]; return v, ok }
+func (e *harnessEnv) GCDataByte(bit uintptr) (uint8, bool) {
+	if e.gcData == nil {
+		return 0, false
+	}
+	return *(*uint8)(unsafe.Add(unsafe.Pointer(e.gcData), bit/8)), true
+}
+func (e *harnessEnv) UringStats() (bool, uint64, uint64) { return false, 0, 0 }
+
 func main() {
 	forceInterface()
 	hostForceTypeAssert()
@@ -659,42 +687,6 @@ func main() {
 	nextTypeSlot = base + alignUp(uintptr(nextTypeSlot-base), 8)
 	nextTramp := base + textSize + uintptr(len(data)) + 256
 	nextTramp = base + alignUp(uintptr(nextTramp-base), 16)
-	var moduleType45 uintptr
-	for i, s := range img.syms {
-		if s.name == "type:myos/mod45.T" && s.section == 1 {
-			moduleType45 = symAddr[i]
-			exports["type:myos/mod45.T"] = hostExport{ABI: 0, Addr: moduleType45}
-		}
-	}
-	var moduleType46I uintptr
-	for i, s := range img.syms {
-		if s.name == "type:myos/mod46.I" && s.section == 1 {
-			moduleType46I = symAddr[i]
-		}
-	}
-	var moduleType53I, moduleType53Impl uintptr
-	var moduleType54T uintptr
-	var moduleType56I, moduleType56Impl uintptr
-	var moduleType57T uintptr
-	for i, s := range img.syms {
-		if s.section != 1 {
-			continue
-		}
-		switch s.name {
-		case "type:myos/mod53.I":
-			moduleType53I = symAddr[i]
-		case "type:myos/mod53.impl":
-			moduleType53Impl = symAddr[i]
-		case "type:myos/mod54.T":
-			moduleType54T = symAddr[i]
-		case "type:myos/mod56.I":
-			moduleType56I = symAddr[i]
-		case "type:myos/mod56.impl":
-			moduleType56Impl = symAddr[i]
-		case "type:myos/mod57.T":
-			moduleType57T = symAddr[i]
-		}
-	}
 	// R_ADDROFF is section-relative in the Go linker (target offset within the
 	// types section), and the runtime resolves NameOff/TypeOff as md.Types+off.
 	// Compute the module types base before relocations so type descriptors encode
@@ -756,36 +748,6 @@ func main() {
 		CanonicalOffs: canonicalOffs, GcDataMask: buildDataGCMask(img, len(data)),
 		ItabLinks: moduleItabLinks, PluginPath: pluginPath, ModuleName: modName,
 	})
-	for _, s := range img.syms {
-		if s.name == "myos/mod46.global" {
-			words := (*[2]uintptr)(unsafe.Pointer(&hostI))
-			itabPtr := words[0]
-			useModuleItab := false
-			if moduleType46I != 0 {
-				ht := reflect.TypeOf(hostI)
-				it := runtimeGetItab((*abi.InterfaceType)(unsafe.Pointer(moduleType46I)), (*abi.Type)(unsafe.Pointer(hostTypePtr(ht))), true)
-				if it != nil {
-					itabPtr = uintptr(unsafe.Pointer(it))
-					useModuleItab = true
-				}
-			}
-			if useModuleItab {
-				fmt.Println("module-interface-canonical-ok")
-			}
-			if moduleType46I != 0 && os.Getenv("MYOS_DEBUG_ITAB") != "" {
-				inter := (*abi.InterfaceType)(unsafe.Pointer(moduleType46I))
-				ht := reflect.TypeOf(hostI)
-				it, msg := tryGetItab(inter, (*abi.Type)(unsafe.Pointer(hostTypePtr(ht))))
-				fmt.Printf("mod46 debug inter=%x methods=%d moduleItab=%x err=%s\n", moduleType46I, len(inter.Methods), uintptr(unsafe.Pointer(it)), msg)
-				for _, im := range inter.Methods {
-					name := abi.Name{Bytes: (*byte)(unsafe.Add(unsafe.Pointer(typesBase), uintptr(im.Name)))}
-					fmt.Printf("  method name=%q nameOff=%x typOff=%x\n", name.Name(), im.Name, im.Typ)
-				}
-			}
-			*(*uintptr)(unsafe.Pointer(dataBase + uintptr(s.offset))) = itabPtr
-			*(*uintptr)(unsafe.Pointer(dataBase + uintptr(s.offset+8))) = words[1]
-		}
-	}
 	// Run every module package init task in dependency order before the entry point.
 	{
 		initSyms := make([]myoscore.InitSymbol, len(img.syms))
@@ -810,366 +772,21 @@ func main() {
 			fmt.Printf("module-init-task=%d\n", total)
 		}
 	}
-	fmt.Printf("FuncForPC=%q\n", runtime.FuncForPC(entryAddr).Name())
-	if entryName == "myos/mod8.SumSlice" {
-		fmt.Printf("SumSlice(3)=%d (want 3)\n", callAdd(entryAddr, 3, 0))
-		fmt.Printf("SumSlice(10)=%d (want 45)\n", callAdd(entryAddr, 10, 0))
-		fmt.Printf("SumSlice(1000000)=%d (want 499999500000)\n", callAdd(entryAddr, 1000000, 0))
-	} else if entryName == "myos/mod14.MaxInt" {
-		fmt.Printf("MaxInt(3,7)=%d (want 7)\n", callAdd(entryAddr, 3, 7))
-		fmt.Printf("MaxInt(9,2)=%d (want 9)\n", callAdd(entryAddr, 9, 2))
-	} else if entryName == "myos/mod33.Run" {
-		fmt.Printf("Run()=%d (want 42)\n", callAdd(entryAddr, 0, 0))
-	} else if entryName == "myos/mod35.Run" {
-		rIdx := -1
-		for i, s := range img.syms {
-			if s.name == "myos/mod35.r" {
-				rIdx = i
-			}
+	symByName := make(map[string]uintptr, len(img.syms))
+	symOffsets := make(map[string]uint64, len(img.syms))
+	for i, s := range img.syms {
+		if _, ok := symByName[s.name]; !ok {
+			symByName[s.name] = symAddr[i]
+			symOffsets[s.name] = s.offset
 		}
-		runResult := callAdd(entryAddr, 0, 0)
-		rAfter := *(*int)(unsafe.Pointer(symAddr[rIdx]))
-		fmt.Printf("Run()=%d (want 0)\n", runResult)
-		fmt.Printf("r-after=%d (want 3)\n", rAfter)
-		if runResult != 0 || rAfter != 3 {
-			panic("mod35 slow defer mismatch")
-		}
-		fmt.Println("module-multi-defer-ok")
-	} else if entryName == "myos/mod36.Run" {
-		fmt.Printf("Run()=%d (want 9)\n", callAdd(entryAddr, 0, 0))
-		fmt.Println("module-map-delete-range-ok")
-	} else if entryName == "myos/mod37.Run" {
-		fmt.Printf("Run()=%d (want 42)\n", callAdd(entryAddr, 0, 0))
-		fmt.Println("module-channel-ok")
-	} else if entryName == "myos/mod38.Run" {
-		fmt.Printf("Run()=%d (want 3)\n", callAdd(entryAddr, 0, 0))
-		fmt.Println("module-channel-close-range-ok")
-	} else if entryName == "myos/mod39.Run" {
-		fmt.Printf("Run()=%d (want 7)\n", callAdd(entryAddr, 0, 0))
-		fmt.Println("module-select-ok")
-	} else if entryName == "myos/mod40.Run" {
-		fmt.Printf("Run()=%d (want 1)\n", callAdd(entryAddr, 0, 0))
-		fmt.Println("module-select-multi-ok")
-	} else if entryName == "myos/mod41.Run" {
-		fmt.Printf("Run()=%d (want 42)\n", callAdd(entryAddr, 0, 0))
-		fmt.Println("module-goroutine-ok")
-	} else if entryName == "myos/mod42.Run" {
-		fmt.Printf("Run()=%d (want 42)\n", callAdd(entryAddr, 0, 0))
-		fmt.Println("module-closure-goroutine-ok")
-	} else if entryName == "main.main" {
-		done := make(chan int, 1)
-		go func() { done <- callAdd(entryAddr, 0, 0) }()
-		<-done
-		rIdx := -1
-		for i, s := range img.syms {
-			if s.name == "main.result" {
-				rIdx = i
-			}
-		}
-		fmt.Printf("result=%d (want 42)\n", *(*int)(unsafe.Pointer(symAddr[rIdx])))
-		fmt.Println("module-init-main-ok")
-	} else if entryName == "myos/mod45.Run" {
-		fmt.Printf("Run()=%d (want 42)\n", callAdd(entryAddr, 0, 0))
-		fmt.Println("module-type-assert-ok")
-	} else if entryName == "myos/mod47.Run" {
-		fmt.Printf("Run()=%d (want 84)\n", callAdd(entryAddr, 0, 0))
-		fmt.Println("module-multi-goroutine-ok")
-	} else if entryName == "myos/mod46.Run" {
-		fmt.Printf("Run()=%d (want 42)\n", callAdd(entryAddr, 0, 0))
-		fmt.Println("module-interface-itab-ok")
-	} else if entryName == "myos/mod51.Run" {
-		for _, s := range img.syms {
-			if s.name == "myos/mod51.ch" {
-				bit := s.offset / 8
-				b := *(*uint8)(unsafe.Add(unsafe.Pointer(md.Gcdatamask.ByteData), uintptr(bit/8)))
-				if b&(1<<(bit%8)) == 0 {
-					panic("mod51 GC mask missing ch")
-				}
-				fmt.Println("gc-mask-ok")
-			}
-		}
-		fmt.Printf("Run()=%d (want 42)\n", callAdd(entryAddr, 0, 0))
-		fmt.Println("module-gc-root-ok")
-	} else if entryName == "myos/mod52.Run" {
-		fmt.Printf("Run()=%d (want 7)\n", callAdd(entryAddr, 0, 0))
-		fmt.Println("module-stdlib-more-ok")
-	} else if entryName == "myos/mod53.Run" {
-		r := callAdd(entryAddr, 0, 0)
-		fmt.Printf("Run()=%d (want 42)\n", r)
-		if r != 42 {
-			panic("mod53 module-defined interface conversion failed")
-		}
-		fmt.Println("module-iface-static-itab-ok")
-		if moduleType53I != 0 && moduleType53Impl != 0 {
-			inter := (*abi.InterfaceType)(unsafe.Pointer(moduleType53I))
-			it := runtimeGetItab(inter, (*abi.Type)(unsafe.Pointer(moduleType53Impl)), true)
-			if it == nil || it.Fun[0] == 0 {
-				panic("mod53 getitab(module interface, module impl) failed")
-			}
-			var recv struct{ v int }
-			recv.v = 42
-			got := callAdd(it.Fun[0], int(uintptr(unsafe.Pointer(&recv))), 0)
-			fmt.Printf("getitab-call=%d (want 42)\n", got)
-			if got == 42 {
-				fmt.Println("module-iface-getitab-ok")
-			}
-		}
-	} else if entryName == "myos/mod54.Run" {
-		r := callAdd(entryAddr, 0, 0)
-		fmt.Printf("Run()=%d (want 42)\n", r)
-		if r != 42 {
-			panic("mod54 implementation method failed")
-		}
-		if moduleType54T != 0 {
-			hostInter := (*abi.InterfaceType)(unsafe.Pointer(hostTypePtr(reflect.TypeOf((*mod46.I)(nil)).Elem())))
-			it := runtimeGetItab(hostInter, (*abi.Type)(unsafe.Pointer(moduleType54T)), true)
-			if it == nil || it.Fun[0] == 0 {
-				panic("mod54 getitab(host interface, module impl) failed")
-			}
-			var recv struct{ v int }
-			recv.v = 42
-			got := callAdd(it.Fun[0], int(uintptr(unsafe.Pointer(&recv))), 0)
-			fmt.Printf("host-iface-call=%d (want 42)\n", got)
-			if got == 42 {
-				fmt.Println("module-impl-host-iface-ok")
-			}
-		}
-	} else if entryName == "myos/mod55.Run" {
-		r := callAdd(entryAddr, 0, 0)
-		fmt.Printf("Run()=%d (want 1)\n", r)
-		if r != 1 {
-			panic("mod55 error interface conversion failed")
-		}
-		fmt.Println("module-error-iface-ok")
-	} else if entryName == "myos/mod56.Run" {
-		r := callAdd(entryAddr, 0, 0)
-		fmt.Printf("Run()=%d (want 83)\n", r)
-		if r != 83 {
-			panic("mod56 multi-method interface failed")
-		}
-		if moduleType56I != 0 && moduleType56Impl != 0 {
-			inter := (*abi.InterfaceType)(unsafe.Pointer(moduleType56I))
-			it := runtimeGetItab(inter, (*abi.Type)(unsafe.Pointer(moduleType56Impl)), true)
-			if it == nil || it.Fun[0] == 0 {
-				panic("mod56 getitab failed")
-			}
-			f0 := it.Fun[0]
-			f1 := *(*uintptr)(unsafe.Add(unsafe.Pointer(&it.Fun[0]), unsafe.Sizeof(uintptr(0))))
-			var recv struct{ v int }
-			recv.v = 41
-			a := callAdd(f0, int(uintptr(unsafe.Pointer(&recv))), 0)
-			b := callAdd(f1, int(uintptr(unsafe.Pointer(&recv))), 0)
-			fmt.Printf("getitab methods=%d,%d (want 41,42)\n", a, b)
-			if a == 41 && b == 42 {
-				fmt.Println("module-multi-iface-ok")
-			}
-		}
-	} else if entryName == "myos/mod57.Run" {
-		r := callAdd(entryAddr, 0, 0)
-		fmt.Printf("Run()=%d (want 1)\n", r)
-		if moduleType57T != 0 {
-			hostInter := (*abi.InterfaceType)(unsafe.Pointer(hostTypePtr(reflect.TypeOf((*fmt.Stringer)(nil)).Elem())))
-			if it := runtimeGetItab(hostInter, (*abi.Type)(unsafe.Pointer(moduleType57T)), true); it == nil {
-				panic("mod57 getitab(fmt.Stringer, module T) failed")
-			}
-		}
-		if r != 1 {
-			panic("mod57 fmt.Stringer/Sprintf failed")
-		}
-		fmt.Println("module-fmt-stringer-ok")
-	} else if entryName == "myos/mod58.Run" {
-		r := callAdd(entryAddr, 0, 0)
-		fmt.Printf("Run()=%d (want 42)\n", r)
-		if r != 42 {
-			panic("mod58 type assertion any->I failed")
-		}
-		fmt.Println("module-any-iface-assert-ok")
-	} else if entryName == "myos/mod59.Run" {
-		r := callAdd(entryAddr, 0, 0)
-		fmt.Printf("Run()=%d (want 1008)\n", r)
-		if r != 1008 {
-			panic("mod59 interface type switch failed")
-		}
-		fmt.Println("module-type-switch-ok")
-	} else if entryName == "myos/mod60.Run" {
-		r, perr := tryCallAdd(entryAddr)
-		if perr == nil {
-			panic("mod60 expected type assertion panic")
-		}
-		msg := fmt.Sprint(perr)
-		fmt.Printf("assertion-panic=%q\n", msg)
-		if r != 0 {
-			fmt.Printf("Run()=%d\n", r)
-		}
-		const want = "interface conversion: mod60.T is not mod60.I: missing method M"
-		if msg != want {
-			panic("mod60 panic message mismatch")
-		}
-		fmt.Println("module-assert-panic-ok")
-	} else if entryName == "myos/mod61.Run" {
-		r := callAdd(entryAddr, 0, 0)
-		fmt.Printf("Run()=%d (want 5)\n", r)
-		if r != 5 {
-			panic("mod61 host fmt/reflect struct formatting failed")
-		}
-		fmt.Println("module-reflect-fmt-ok")
-	} else if entryName == "myos/mod62.Run" {
-		r := callAdd(entryAddr, 0, 0)
-		fmt.Printf("Run()=%d (want 7)\n", r)
-		if r != 7 {
-			panic("mod62 reflect type name failed")
-		}
-		fmt.Println("module-reflect-typename-ok")
-	} else if entryName == "myos/mod64.Run" {
-		r := callAdd(entryAddr, 0, 0)
-		fmt.Printf("Run()=%d (want 9)\n", r)
-		if r != 9 {
-			panic("mod64 reflect %+v field names failed")
-		}
-		fmt.Println("module-reflect-fieldnames-ok")
-	} else if entryName == "myos/mod65.Run" {
-		r := callAdd(entryAddr, 0, 0)
-		fmt.Printf("Run()=%d (want 15)\n", r)
-		if r != 15 {
-			panic("mod65 reflect pointer/slice failed")
-		}
-		fmt.Println("module-reflect-ptr-slice-ok")
-	} else if entryName == "myos/mod66.Run" {
-		r := callAdd(entryAddr, 0, 0)
-		fmt.Printf("Run()=%d (want 42)\n", r)
-		if r != 42 {
-			panic("mod66 multiple init funcs/order failed")
-		}
-		fmt.Println("module-multi-init-ok")
-	} else if entryName == "myos/mod67.Run" {
-		r := callAdd(entryAddr, 0, 0)
-		fmt.Printf("Run()=%d (want 42)\n", r)
-		if r != 42 {
-			panic("mod67 multi-package init/order failed")
-		}
-		fmt.Println("module-multi-package-init-ok")
-	} else if entryName == "myos/mod68.Run" {
-		r := callAdd(entryAddr, 0, 0)
-		fmt.Printf("Run()=%d (want 47)\n", r)
-		if r != 47 {
-			panic("mod68 stdlib sort/strings/bytes/strconv failed")
-		}
-		fmt.Println("module-stdlib-sort-ok")
-	} else if entryName == "myos/mod69.Run" {
-		r := callAdd(entryAddr, 0, 0)
-		fmt.Printf("Run()=%d (want 1259)\n", r)
-		if r != 1259 {
-			panic("mod69 sort.Slice callback failed")
-		}
-		fmt.Println("module-sort-slice-callback-ok")
-	} else if entryName == "myos/mod70.Run" {
-		r := callAdd(entryAddr, 0, 0)
-		fmt.Printf("Run()=%d (want 3)\n", r)
-		if r != 3 {
-			panic("mod70 strings.Builder methods failed")
-		}
-		fmt.Println("module-strings-builder-ok")
-	} else if entryName == "myos/mod71.Run" {
-		r := callAdd(entryAddr, 0, 0)
-		fmt.Printf("Run()=%d (want 2092)\n", r)
-		if r != 2092 {
-			panic("mod71 time.Time methods failed")
-		}
-		fmt.Println("module-time-methods-ok")
-	} else if entryName == "myos/mod72.Save" {
-		callAdd(entryAddr, 0, 0)
-		runtime.GC()
-		runIdx := -1
-		for i, s := range img.syms {
-			if s.name == "myos/mod72.Run" && s.section == 0 {
-				runIdx = i
-			}
-		}
-		if runIdx < 0 {
-			panic("mod72 Run symbol not found")
-		}
-		r := callAdd(symAddr[runIdx], 0, 0)
-		fmt.Printf("Run()=%d (want 2023)\n", r)
-		if r != 2023 {
-			panic("mod72 saved *time.Time GC root failed")
-		}
-		fmt.Println("module-heap-gc-root-ok")
-	} else if entryName == "myos/mod73.Save" {
-		callAdd(entryAddr, 0, 0)
-		runtime.GC()
-		var sink []*[24]byte
-		for i := 0; i < 20000; i++ {
-			sink = append(sink, new([24]byte))
-		}
-		sink = nil
-		runtime.GC()
-		runIdx := -1
-		for i, s := range img.syms {
-			if s.name == "myos/mod73.Run" && s.section == 0 {
-				runIdx = i
-			}
-		}
-		if runIdx < 0 {
-			panic("mod73 Run symbol not found")
-		}
-		r := callAdd(symAddr[runIdx], 0, 0)
-		fmt.Printf("Run()=%d (want 2072)\n", r)
-		if r != 2072 {
-			panic("mod73 custom Node GC scan failed")
-		}
-		fmt.Println("module-custom-type-gc-ok")
-	} else if entryName == "myos/mod74.Save" {
-		callAdd(entryAddr, 0, 0)
-		runtime.GC()
-		var sink []*[64]byte
-		for i := 0; i < 20000; i++ {
-			sink = append(sink, new([64]byte))
-		}
-		sink = nil
-		runtime.GC()
-		runIdx := -1
-		for i, s := range img.syms {
-			if s.name == "myos/mod74.Run" && s.section == 0 {
-				runIdx = i
-			}
-		}
-		if runIdx < 0 {
-			panic("mod74 Run symbol not found")
-		}
-		r := callAdd(symAddr[runIdx], 0, 0)
-		fmt.Printf("Run()=%d (want 2116)\n", r)
-		if r != 2116 {
-			panic("mod74 complex Holder GC scan failed")
-		}
-		fmt.Println("module-complex-type-gc-ok")
-	} else if entryName == "myos/mod63.Run" {
-		r := callAdd(entryAddr, 0, 0)
-		fmt.Printf("Run()=%d (want 11)\n", r)
-		if r != 11 {
-			panic("mod63 reflect import failed")
-		}
-		fmt.Println("module-reflect-import-ok")
-	} else if entryName == "myos/mod75.Run" {
-		r := callAdd(entryAddr, 0, 0)
-		fmt.Printf("Run()=%d (want 105)\n", r)
-		if r != 105 {
-			panic("mod75 os file I/O failed")
-		}
-		fmt.Println("module-file-io-ok")
-	} else if entryName == "myos/mod76.Run" {
-		r := callAdd(entryAddr, 0, 0)
-		fmt.Printf("Run()=%d (want 53)\n", r)
-		if r != 53 {
-			panic("mod76 reflect.Value methods failed")
-		}
-		fmt.Println("module-reflect-value-ok")
-	} else {
-		want := 5
-		if entryName == "myos/mod32.Run" {
-			want = 42
-		}
-		fmt.Printf("Run()=%d (want %d)\n", callAdd(entryAddr, 0, 0), want)
 	}
+	myoscore.RunTests(&harnessEnv{
+		entryName: entryName,
+		entryAddr: entryAddr,
+		syms:      symByName,
+		offsets:   symOffsets,
+		gcData:    md.Gcdatamask.ByteData,
+	})
 	fmt.Println("meta-image-ok")
 	if os.Getenv("MYOS_BENCH") != "" {
 		switch entryName {
