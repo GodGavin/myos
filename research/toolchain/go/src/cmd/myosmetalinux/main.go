@@ -245,6 +245,10 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"sort.Ints":                  {ABI: 0, Addr: reflect.ValueOf(sort.Ints).Pointer()},
 		"sort.Slice":                 {ABI: 0, Addr: reflect.ValueOf(sort.Slice).Pointer()},
 		"reflect.TypeOf":                 {ABI: 0, Addr: reflect.ValueOf(reflect.TypeOf).Pointer()},
+		"reflect.ValueOf":                {ABI: 0, Addr: reflect.ValueOf(reflect.ValueOf).Pointer()},
+		"reflect.Value.Int":              {ABI: 0, Addr: reflect.ValueOf(reflect.Value.Int).Pointer()},
+		"reflect.Value.String":           {ABI: 0, Addr: reflect.ValueOf(reflect.Value.String).Pointer()},
+		"type:reflect.Value":             {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(reflect.Value{}))},
 		"reflect.flag.kind":              {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagKind).Pointer()},
 		"reflect.flag.mustBe":            {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagMustBe).Pointer()},
 		"reflect.flag.mustBeAssignable":  {ABI: 0, Addr: reflect.ValueOf(reflect.MyOSFlagMustBeAssignable).Pointer()},
@@ -1788,6 +1792,13 @@ func main() {
 			panic("mod75 os file I/O failed")
 		}
 		fmt.Println("module-file-io-ok")
+	} else if entryName == "myos/mod76.Run" {
+		r := callAdd(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 53)\n", r)
+		if r != 53 {
+			panic("mod76 reflect.Value methods failed")
+		}
+		fmt.Println("module-reflect-value-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
