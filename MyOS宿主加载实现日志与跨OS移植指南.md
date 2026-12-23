@@ -658,6 +658,40 @@ loader 新增宿主导出：`type:time.Time`（`reflect.TypeOf(time.Time{})`）�
 
 未验证：模块自身类型的堆对象 GC 扫描（需类型 GCData）、多对象/循环引用、并发 GC 压力、卸载时 GC 根移除。
 
+### 2.30 模块自定义类型的堆对象与精确 GC 数据（mod73）
+
+`mod73`：
+
+```go
+type Node struct {
+	Next *Node
+	When *time.Time
+	V    int
+}
+var root *Node
+func Save() {
+	t := time.Unix(1700000000, 0).UTC()
+	n2 := &Node{When: &t, V: 42}
+	n1 := &Node{Next: n2, V: 7}
+	root = n1
+}
+func Run() int { ... return root.Next.When.Year() + root.V + root.Next.V } // 2023+7+42=2072
+```
+
+loader 调 `Save` → `runtime.GC()` → 分配 20000 个 24 字节对象（强制复用被误判为垃圾的 span 并清零）→ `runtime.GC()` → 调 `Run`。若 GC 未按模块类型 `Node` 的 GCData 扫描 `Next`/`When` 指针字段，`root.Next` 会被回收/清零，`Run` 将返回 0。
+
+镜像 imports 新增 `type:*time.Time`、`runtime.gcWriteBarrier3`（新导出），其余为 `type:time.Time`、`runtime.newobject`、`time.Unix`、`time.Time.UTC`、`runtime.writeBarrier`、`runtime.gcWriteBarrier1/2`、`time.Time.Year`、`type:int`、`runtime.memequal_varlen`、`runtime.memequal64`。
+
+结果：`Run()=2072`、`module-custom-type-gc-ok`。验证了：
+
+- 模块自定义类型描述符的 `GCData`（object `runtime.gcbits.*` 数据 + 重定位）被宿主 GC 正确读取并用于精确扫描堆对象指针字段；
+- 模块向堆对象字段写入指针时的写屏障路径（1/2/3 字 barrier stub）；
+- 模块全局根 + 模块类型 GC 数据的组合在两次 `runtime.GC()` 和堆分配压力后仍保持对象存活。
+
+镜像 [mod73-meta.myx](<research/proto/build/mod73-meta.myx>)：symbols=18 imports=15 relocs=44 text=359 data=400，SHA256=`bb919c71dca335257f4773499938877590c03033690f14ff40387a1b6cbefbe0`。GitHub CI：Linux [51227159010](https://github.com/GodGavin/myos/actions/runs/51227159010)、Windows [51227671557](https://github.com/GodGavin/myos/actions/runs/51227671557) 均通过（40 个镜像），脚本要求 `module-custom-type-gc-ok`。
+
+未验证：接口/切片/map 等复杂类型字段的 GC 位图、大对象/大数组、并发 GC 压力与写屏障竞争、卸载时移除 GC 根/类型元数据。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
