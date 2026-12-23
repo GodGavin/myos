@@ -875,6 +875,21 @@ GitHub Linux CI：run [51241132816](https://github.com/GodGavin/myos/actions/run
 
 注意：当前全标准库宿主是通过 blank import 全部标准库 + keepall 实现，宿主体积增大（约 33MB）；后续仍应做构建期 manifest/ABI hash，并逐步移除手工类型 fallback 与 fork 别名。
 
+### 2.39 构建期类型 manifest 与自动类型导出
+
+在 `-myoskeepall` 全标准库宿主的基础上，进一步把“类型导出”从运行时 typelinks 提升为构建期 manifest：
+
+- fork `cmd/link` 新增 `-myosmanifest=<file>`：
+  - [myosmanifest.go](<research/toolchain/go/src/cmd/link/internal/ld/myosmanifest.go>) 在链接完成、地址确定后，枚举所有 `type:` 符号，输出 `{name, addr, size, kind}` JSON；
+  - PE 目标把地址归一化为 RVA（减去 `PEBASE`），ELF 保持链接时虚拟地址；
+  - [main.go](<research/toolchain/go/src/cmd/link/internal/ld/main.go>) 注册 flag 并在 `Out.Close()` 后调用。
+- 新增 [cmd/myoscore/manifest.go](<research/toolchain/go/src/cmd/myoscore/manifest.go>)：`LoadManifest`、`Manifest.Exports(base)`；loader 在符号表/typelinks 自动导出后叠加 manifest 类型导出。
+- 双端 loader 删除全部手工 `type:` 条目（每端 43 条），类型完全由 manifest 提供；Windows 仍保留 loader 自有 stub/测试类型的 fallback。
+- manifest 文件后缀使用 `.myosmanifest`，避免 Windows 把 `<exe>.manifest` 当作 SxS 应用清单导致无法启动。
+- CI：Linux [51298178210](https://github.com/GodGavin/myos/actions/runs/51298178210)、Windows [51298997347](https://github.com/GodGavin/myos/actions/runs/51298997347) 通过；本地 Windows 44 镜像、QEMU Linux（带 `init.myosmanifest`）mod75 通过。
+
+当前 manifest 仅包含类型描述符；下一步应扩展到函数/数据/itab 与 ABI 签名 hash，替代运行时符号表/typelinks 枚举。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
