@@ -1053,6 +1053,22 @@ mod14（泛型 `MaxInt` 包装器）在高频调用时出现 `PC=0x7` 崩溃。�
 
 这验证了 G2 中 OS-targeted 模块的构建/运行路径：Windows 专属编译产物作为 windows-targeted `.myx` 在 Windows host 上运行。注意仍在 Linux CI 中验证 target mismatch 拒绝，尚未加入专门负向测试。
 
+### 2.51 目标选择正向与拒绝验证
+
+新增两个目标专用镜像：
+
+- `mod14-linux-target-meta.myx`：`target=linux/amd64`；
+- `mod14-win-meta.myx`：`target=windows/amd64`。
+
+验证：
+
+- Linux 脚本运行 Linux-targeted 镜像，得到 `MaxInt(3,7)=7`、`meta-image-linux-ok`；
+- Linux 脚本加载 Windows-targeted 镜像，要求失败且输出 `target mismatch: windows/amd64`；
+- Windows 脚本运行 Windows-targeted 镜像，通过；
+- Windows 脚本加载 Linux-targeted 镜像，要求失败且输出 `target mismatch: linux/amd64`。
+
+CI：Linux [51401854608](https://github.com/GodGavin/myos/actions/runs/51401854608)、Windows [51402726397](https://github.com/GodGavin/myos/actions/runs/51402726397) 通过。该验证覆盖 OS-targeted 模块的正向运行与 fail-closed 目标拒绝。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
