@@ -22,9 +22,9 @@ Both test scripts require `module-interface-canonical-ok` for `mod46`, i.e. the 
 
 The verified images are:
 
-`mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40 mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54 mod55 mod56 mod57 mod58 mod59 mod60 mod61 mod62 mod64 mod65 mod66 mod67 mod68 mod69 mod70 mod71 mod72 mod73 mod74`.
+`mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40 mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54 mod55 mod56 mod57 mod58 mod59 mod60 mod61 mod62 mod63 mod64 mod65 mod66 mod67 mod68 mod69 mod70 mod71 mod72 mod73 mod74`.
 
-Verified runs: Linux [51229042808](https://github.com/GodGavin/myos/actions/runs/51229042808), Windows [51229474734](https://github.com/GodGavin/myos/actions/runs/51229474734).
+Verified runs: Linux [51232065581](https://github.com/GodGavin/myos/actions/runs/51232065581), Windows [51232593657](https://github.com/GodGavin/myos/actions/runs/51232593657).
 
 - `mod46`: module-defined interface type × host implementation obtains the itab from `runtime.getitab`; output `module-interface-canonical-ok`.
 - `mod53`: module-defined interface × module implementation through the compiler-generated static itab (`go:itab.*`), including `R_METHODOFF` method tables and a value-receiver method wrapper; output `module-iface-static-itab-ok`. The loader also resolves `runtime.getitab(module interface, module impl)` through the UncommonType method table and calls `itab.Fun[0]`; output `getitab-call=42`, `module-iface-getitab-ok`.
@@ -37,6 +37,7 @@ Verified runs: Linux [51229042808](https://github.com/GodGavin/myos/actions/runs
 - `mod60`: failed type assertion `var x any = T{}; _ = x.(I)`; the loader recovers the panic and verifies the `TypeAssertionError` text `interface conversion: mod60.T is not mod60.I: missing method M`; output `module-assert-panic-ok`.
 - `mod61`: module struct `T{V int; s string}` formatted by the host `fmt` reflect path (`fmt.Sprintf("%v", T{V:7,s:"x"})` = `"{7 x}"`); output `Run()=5`, `module-reflect-fmt-ok`; adds `runtime.memequal` host export.
 - `mod62`: module type name via `fmt.Sprintf("%T", T{})` (expects `"mod62.T"`); host reflect reads module type `Str`/pkg path/name data; output `Run()=7`, `module-reflect-typename-ok`; adds `runtime.zeroVal` host export.
+- `mod63`: module directly imports `reflect` and calls `reflect.TypeOf(T{})` + `PkgPath()/Name()`; fork adds `reflect/myos_alias.go` (flag alias + noinline wrappers), loaders export `reflect.TypeOf`, the `reflect.flag.*` methods and reflect type descriptors; output `Run()=11`, `module-reflect-import-ok`.
 - `mod64`: host fmt/reflect prints struct field names via `%+v` for a module struct (`{V:7 s:x}`); output `Run()=9`, `module-reflect-fieldnames-ok`.
 - `mod65`: host fmt/reflect formats a module pointer type name (`%T` → `*mod65.T`) and a slice (`%v` → `[1 2 3]`); adds `type:[]int` and `runtime.convTslice` exports; output `Run()=15`, `module-reflect-ptr-slice-ok`.
 - `mod66`: generic module init execution — the loader finds `<pkg>..inittask`, calls `runtime.MyOSRunInitTask`, and runs all compiler-generated init functions in order before the entry; output `module-init-task=2`, `Run()=42`, `module-multi-init-ok`.
@@ -49,13 +50,13 @@ Verified runs: Linux [51229042808](https://github.com/GodGavin/myos/actions/runs
 - `mod73`: module-defined `Node` heap object with exact GC data — `Next`/`When` pointer fields survive two `runtime.GC()` calls plus 20000-slot allocation pressure; output `Run()=2072`, `module-custom-type-gc-ok`.
 - `mod74`: module `Holder` with interface/slice/pointer fields — its GC bitmap keeps `Any any`, `Sl []int`, `P *Node`, `T *time.Time` alive across GC plus allocation pressure; interface assertion after GC works; output `Run()=2116`, `module-complex-type-gc-ok`.
 
-Repository scope: this repository currently contains the minimal CI set (MyOS-specific Go source files, the 20 `.myx` images, docs, workflows and test scripts). The full module source corpus and verification tools remain in the local workspace and have not all been pushed yet.
+Repository scope: this repository currently contains the minimal CI set (MyOS-specific Go source files, the 42 `.myx` images, docs, workflows and test scripts). The full module source corpus and verification tools remain in the local workspace and have not all been pushed yet.
 
 ## Current status and limits
 
 The prototype has verified same-SHA256 `.myx` loading on Windows/Linux for the modules above, plus module init/main, type assertions, host interface/itab dispatch, a module-defined interface type obtaining a canonical itab from a host implementation, goroutines, channels, maps, select, panic/recover, defer, generics and module global-data GC roots.
 
-Still incomplete: canonical type metadata/GC roots/reflect, module implementation × host interface and module interface × module implementation itabs, cross-module type identity, complete standard library/ABI export table, Linux transparent io_uring `os.File`, cross-OS hot update/rollback/retire/unload, and G7 performance targets.
+Still incomplete: cross-module type identity, complete standard library/ABI export table (including wider reflect APIs and os/net/time), Linux transparent io_uring `os.File`, cross-OS hot update/rollback/retire/unload, and G7 performance targets.
 
 ## Documents
 
