@@ -2,6 +2,10 @@ package runtime
 
 import "unsafe"
 
+// MyOSScase aliases the unexported select-case type so the MyOS host loader
+// can obtain its canonical type descriptor.
+type MyOSScase = scase
+
 // MyOSDebugItab enables diagnostic output in runtime.itabInit.
 var MyOSDebugItab bool
 
