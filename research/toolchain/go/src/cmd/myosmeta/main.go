@@ -71,12 +71,6 @@ type hostExport = myoscore.HostExport
 
 
 func hostExports(syms map[string]uintptr, hostBase uintptr, manifest *myoscore.Manifest) map[string]hostExport {
-	rt := func(name, alt string) uintptr {
-		if v := syms[name]; v != 0 {
-			return v
-		}
-		return syms[alt]
-	}
 	exports := map[string]hostExport{}
 	for name, exp := range myoscore.AutoSymbolExports(syms) {
 		exports[name] = exp
@@ -94,47 +88,9 @@ func hostExports(syms map[string]uintptr, hostBase uintptr, manifest *myoscore.M
 		"runtime.zeroVal": {ABI: 0, Addr: uintptr(unsafe.Pointer(&hostZeroVal))},
 		"runtime.makeslice":          {ABI: 0, Addr: reflect.ValueOf(hostMakeslice).Pointer()},
 		"runtime.morestack_noctxt":   {ABI: 0, Addr: reflect.ValueOf(hostMorestack).Pointer()},
-		"runtime.convTslice":         {ABI: 0, Addr: rt("runtime.convTslice", "")},
-		"runtime.gopanic":            {ABI: 0, Addr: rt("runtime.gopanic", "")},
-		"runtime.gorecover":          {ABI: 0, Addr: rt("runtime.gorecover", "")},
-		"runtime.deferreturn":        {ABI: 0, Addr: rt("runtime.deferreturn", "runtime.deferreturn.abi0")},
-		"runtime.deferproc":          {ABI: 0, Addr: rt("runtime.deferproc", "")},
-		"runtime.morestack":          {ABI: 0, Addr: rt("runtime.morestack", "runtime.morestack.abi0")},
-		"runtime.rand":               {ABI: 0, Addr: rt("runtime.rand", "")},
-		"runtime.mapassign_fast64":   {ABI: 0, Addr: rt("runtime.mapassign_fast64", "")},
-		"runtime.mapdelete_fast64":   {ABI: 0, Addr: rt("runtime.mapdelete_fast64", "")},
-		"runtime.mapIterStart":       {ABI: 0, Addr: rt("runtime.mapIterStart", "")},
-		"runtime.mapIterNext":        {ABI: 0, Addr: rt("runtime.mapIterNext", "")},
-		"runtime.makechan":           {ABI: 0, Addr: rt("runtime.makechan", "")},
-		"runtime.chansend1":          {ABI: 0, Addr: rt("runtime.chansend1", "")},
-		"runtime.chanrecv1":          {ABI: 0, Addr: rt("runtime.chanrecv1", "")},
-		"runtime.chanrecv2":          {ABI: 0, Addr: rt("runtime.chanrecv2", "")},
-		"runtime.closechan":          {ABI: 0, Addr: rt("runtime.closechan", "")},
-		"runtime.selectnbrecv":       {ABI: 0, Addr: rt("runtime.selectnbrecv", "")},
-		"runtime.selectgo":           {ABI: 0, Addr: rt("runtime.selectgo", "")},
-		"runtime.newproc":            {ABI: 0, Addr: rt("runtime.newproc", "")},
-		"runtime.gcWriteBarrier1":    {ABI: 0, Addr: rt("runtime.gcWriteBarrier1", "")},
-		"runtime.gcWriteBarrier2":    {ABI: 0, Addr: rt("runtime.gcWriteBarrier2", "")},
-		"runtime.gcWriteBarrier3":    {ABI: 0, Addr: rt("runtime.gcWriteBarrier3", "")},
-		"runtime.gcWriteBarrier8":    {ABI: 0, Addr: rt("runtime.gcWriteBarrier8", "")},
-		"runtime.gcWriteBarrier4":    {ABI: 0, Addr: rt("runtime.gcWriteBarrier4", "")},
-		"runtime.writeBarrier":       {ABI: 0, Addr: rt("runtime.writeBarrier", "")},
-		"runtime.newobject":          {ABI: 0, Addr: rt("runtime.newobject", "")},
 		"runtime.panicwrap":          {ABI: 0, Addr: reflect.ValueOf(hostPanicwrap).Pointer()},
-		"runtime.panicdottypeE":      {ABI: 0, Addr: rt("runtime.panicdottypeE", "")},
-		"runtime.panicdottypeI":      {ABI: 0, Addr: rt("runtime.panicdottypeI", "")},
-		"runtime.panicBounds":        {ABI: 0, Addr: rt("runtime.panicBounds", "")},
-		"runtime.typeAssert":         {ABI: 0, Addr: rt("runtime.typeAssert", "")},
-		"runtime.interfaceSwitch":    {ABI: 0, Addr: rt("runtime.interfaceSwitch", "")},
-		"runtime.emptyInterfaceSwitchCache": {ABI: 0, Addr: rt("runtime.emptyInterfaceSwitchCache", "")},
-		"runtime.emptyTypeAssertCache": {ABI: 0, Addr: rt("runtime.emptyTypeAssertCache", "")},
-		"runtime.memequal_varlen":    {ABI: 0, Addr: rt("runtime.memequal_varlen", "")},
-		"runtime.memequal128":        {ABI: 0, Addr: rt("runtime.memequal128", "")},
-		"runtime.GC":                 {ABI: 0, Addr: rt("runtime.GC", "")},
 		"runtime.memequal64·f":       {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf(0))},
 		"runtime.memequal0":          {ABI: 0, Addr: reflect.ValueOf(hostMemequal0).Pointer()},
-		"runtime.memequal":           {ABI: 0, Addr: reflect.ValueOf(hostMemequal).Pointer()},
-		"runtime.nilinterequal":      {ABI: 0, Addr: rt("runtime.nilinterequal", "")},
 		"runtime.interequal·f":       {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf((*any)(nil)).Elem())},
 		"runtime.memequal64":         {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf(0))},
 		"runtime.interequal":         {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf((*any)(nil)).Elem())},
