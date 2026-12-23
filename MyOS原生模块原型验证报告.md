@@ -1108,7 +1108,7 @@ qemu-exit=0
 
 ```text
 Windows:
-image-sha256=a31714c9a7e16d662abeb1f2b7385fd97ca154dd3e0b77eb11426e2230b891a9
+image-sha256=a9bc55b114c9b0ff6bbdb73c6488dcc6e8fc5837e5b3547c26a31cc875783002
 target="portable"
 entry=... size=160 text=143 data=608 gofuncOff=8a080
 FuncForPC="myos/mod8.SumSlice"
@@ -1118,7 +1118,7 @@ SumSlice(1000000)=499999500000 (want 499999500000)
 meta-image-ok
 
 Linux/QEMU:
-image-sha256=a31714c9a7e16d662abeb1f2b7385fd97ca154dd3e0b77eb11426e2230b891a9
+image-sha256=a9bc55b114c9b0ff6bbdb73c6488dcc6e8fc5837e5b3547c26a31cc875783002
 target="portable"
 entry=7ff17f239000 size=160 text=143 data=608 gofuncOff=8a080
 FuncForPC="myos/mod8.SumSlice"
@@ -1160,7 +1160,7 @@ func Run() int {
 Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
-image-sha256=84b87f3a7be1258ae9a76dbb75d3f6e99718eebedd449649e993f9969286398e
+image-sha256=426b9ccc69cc95a9d758b4fc215c3fe7f30dd526615e978f0188cc97d4c1f5bf
 target="portable"
 entry=... name="myos/mod30.Run" size=64 text=47 data=24 gofuncOff=8ace0
 FuncForPC="myos/mod30.Run"
@@ -1169,7 +1169,7 @@ meta-image-ok
 ```
 
 ```text
-image-sha256=84b87f3a7be1258ae9a76dbb75d3f6e99718eebedd449649e993f9969286398e
+image-sha256=426b9ccc69cc95a9d758b4fc215c3fe7f30dd526615e978f0188cc97d4c1f5bf
 target="portable"
 entry=7f348fe18000 name="myos/mod30.Run" size=64 text=47 data=24 gofuncOff=8ace0
 FuncForPC="myos/mod30.Run"
@@ -1210,7 +1210,7 @@ func Run() int {
 Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
-image-sha256=f87edd77b95ccc09562614bd56a3ed6fad78dfed4a5b44a6bac82b749b71a014
+image-sha256=919829bb5d88d58d0d02836edc42827f02cd87b9b8580071549f67ca91b3429e
 target="portable"
 entry=... name="myos/mod31.Run" size=96 text=71 data=32 gofuncOff=914c0
 FuncForPC="myos/mod31.Run"
@@ -1219,7 +1219,7 @@ meta-image-ok
 ```
 
 ```text
-image-sha256=f87edd77b95ccc09562614bd56a3ed6fad78dfed4a5b44a6bac82b749b71a014
+image-sha256=919829bb5d88d58d0d02836edc42827f02cd87b9b8580071549f67ca91b3429e
 target="portable"
 entry=7f2662f4e000 name="myos/mod31.Run" size=96 text=71 data=32 gofuncOff=914c0
 FuncForPC="myos/mod31.Run"
@@ -1287,12 +1287,12 @@ func Run() int {
 }
 ```
 
-对象 `Run` 138 字节，重定位为字符串常量、`strings.ToUpper`、`strconv.Itoa`、`strings.HasPrefix` 和 `runtime.morestack_noctxt`；没有类型描述符导入。镜像 [mod32-meta.myx](<research/proto/build/mod32-meta.myx>)：`sections=2 symbols=6 imports=4 relocs=6 text=138 data=42`，SHA256=`40b86d2df97ed7f71d1d0427c5618abc7a7df752211eb1dc74460b653f74bf1d`。
+对象 `Run` 138 字节，重定位为字符串常量、`strings.ToUpper`、`strconv.Itoa`、`strings.HasPrefix` 和 `runtime.morestack_noctxt`；没有类型描述符导入。镜像 [mod32-meta.myx](<research/proto/build/mod32-meta.myx>)：`sections=2 symbols=6 imports=4 relocs=6 text=138 data=42`，SHA256=`9d678af5959ac4ce24e4b97ced2e84cb69165b3ed552d606a724c759ccdbf239`。
 
 Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
-image-sha256=40b86d2df97ed7f71d1d0427c5618abc7a7df752211eb1dc74460b653f74bf1d
+image-sha256=9d678af5959ac4ce24e4b97ced2e84cb69165b3ed552d606a724c759ccdbf239
 target="portable"
 entry=... name="myos/mod32.Run" size=160 text=138 data=42 gofuncOff=8ad88
 FuncForPC="myos/mod32.Run"
@@ -1301,7 +1301,7 @@ meta-image-ok
 ```
 
 ```text
-image-sha256=40b86d2df97ed7f71d1d0427c5618abc7a7df752211eb1dc74460b653f74bf1d
+image-sha256=9d678af5959ac4ce24e4b97ced2e84cb69165b3ed552d606a724c759ccdbf239
 target="portable"
 entry=7faa2561e000 name="myos/mod32.Run" size=160 text=138 data=42 gofuncOff=8ad88
 FuncForPC="myos/mod32.Run"
@@ -1319,14 +1319,14 @@ qemu-exit=0
 
 ### 1.42 自包含 .myx 跨 OS：泛型（mod14）
 
-`mod14` 的 `MaxInt`、`Max[go.shape.int]`、`Max[int]` 和字典数据全部进入同一个镜像 [mod14-meta.myx](<research/proto/build/mod14-meta.myx>)：`symbols=22 imports=1 relocs=6 text=166 data=392`，SHA256=`e023ea1a563545d5fb980cdb1d38a28f90f2df764d4d11ae01fa2b95149c81af`。
+`mod14` 的 `MaxInt`、`Max[go.shape.int]`、`Max[int]` 和字典数据全部进入同一个镜像 [mod14-meta.myx](<research/proto/build/mod14-meta.myx>)：`symbols=22 imports=1 relocs=6 text=166 data=392`，SHA256=`278e508f7240ab6e6512f8bb69d744934a00536e9baf2423af2489819e49435a`。
 
 加载器已泛化为：注册镜像内所有有 pclntab 的文本函数，`md.text=base`、ftab 按入口偏移排序、`md.maxpc` 取最大函数结束地址；把 `myos/mod14..dict.Max[int]` 数据槽写入宿主 canonical `int` 类型；`MaxInt` 的 shape 调用按镜像内符号重定位。
 
 Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
-image-sha256=e023ea1a563545d5fb980cdb1d38a28f90f2df764d4d11ae01fa2b95149c81af
+image-sha256=278e508f7240ab6e6512f8bb69d744934a00536e9baf2423af2489819e49435a
 target="portable"
 entry=... name="myos/mod14.MaxInt" size=96 text=166 data=392 gofuncOff=8a0d0
 FuncForPC="myos/mod14.MaxInt"
@@ -1336,7 +1336,7 @@ meta-image-ok
 ```
 
 ```text
-image-sha256=e023ea1a563545d5fb980cdb1d38a28f90f2df764d4d11ae01fa2b95149c81af
+image-sha256=278e508f7240ab6e6512f8bb69d744934a00536e9baf2423af2489819e49435a
 target="portable"
 entry=7fccd3e08000 name="myos/mod14.MaxInt" size=96 text=166 data=392 gofuncOff=8a0d0
 FuncForPC="myos/mod14.MaxInt"
@@ -1391,12 +1391,12 @@ func Run() (r int) {
 }
 ```
 
-对象包含 `recoverer` 56 字节、`Run` 119 字节、`Run.deferwrap1` 39 字节；重定位包括 `type:string`、`runtime.gopanic`、`runtime.gorecover`、`runtime.deferreturn`、`runtime.morestack`、`runtime.morestack_noctxt`、`Run.deferwrap1`、`recoverer` 和 `..stmp_0`。镜像 [mod33-meta.myx](<research/proto/build/mod33-meta.myx>)：`symbols=25 imports=6 relocs=11 entry=1 text=231 data=512`，SHA256=`9f4eee4842919256600e2b37e51b51ace0a012efa9479a8c3c77e20239dd7a5c`。
+对象包含 `recoverer` 56 字节、`Run` 119 字节、`Run.deferwrap1` 39 字节；重定位包括 `type:string`、`runtime.gopanic`、`runtime.gorecover`、`runtime.deferreturn`、`runtime.morestack`、`runtime.morestack_noctxt`、`Run.deferwrap1`、`recoverer` 和 `..stmp_0`。镜像 [mod33-meta.myx](<research/proto/build/mod33-meta.myx>)：`symbols=25 imports=6 relocs=11 entry=1 text=231 data=512`，SHA256=`cc8e51d25d8d0a630d414343e1a6b8308d7ad47513ba1d76fb76e06e98871950`。
 
 Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
-image-sha256=9f4eee4842919256600e2b37e51b51ace0a012efa9479a8c3c77e20239dd7a5c
+image-sha256=cc8e51d25d8d0a630d414343e1a6b8308d7ad47513ba1d76fb76e06e98871950
 target="portable"
 entry=... name="myos/mod33.Run" size=128 text=231 data=512 gofuncOff=8a168
 FuncForPC="myos/mod33.Run"
@@ -1405,7 +1405,7 @@ meta-image-ok
 ```
 
 ```text
-image-sha256=9f4eee4842919256600e2b37e51b51ace0a012efa9479a8c3c77e20239dd7a5c
+image-sha256=cc8e51d25d8d0a630d414343e1a6b8308d7ad47513ba1d76fb76e06e98871950
 target="portable"
 entry=7f2b13a0c040 name="myos/mod33.Run" size=128 text=231 data=512 gofuncOff=8a168
 FuncForPC="myos/mod33.Run"
@@ -1438,12 +1438,12 @@ func Run() int {
 }
 ```
 
-对象包含 `inc` 8 字节、`Run` 119 字节、`r` 8 字节数据、`inc·f` 8 字节 funcval；`Run` 使用 `runtime.deferproc` 和两个 `runtime.deferreturn`，不是 open-coded defer。镜像 [mod35-meta.myx](<research/proto/build/mod35-meta.myx>)：`symbols=5 imports=3 relocs=7 entry=1 text=135 data=24`，SHA256=`87ec83fae16bd0c6f343daefa4cd2a8bea279f596c714ab00e0c82ce5f35960c`。
+对象包含 `inc` 8 字节、`Run` 119 字节、`r` 8 字节数据、`inc·f` 8 字节 funcval；`Run` 使用 `runtime.deferproc` 和两个 `runtime.deferreturn`，不是 open-coded defer。镜像 [mod35-meta.myx](<research/proto/build/mod35-meta.myx>)：`symbols=5 imports=3 relocs=7 entry=1 text=135 data=24`，SHA256=`01c99cd062e03ec72c6bcaf6e50ca0e2401263c70b9a16aa07071a348dbe8cec`。
 
 Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
-image-sha256=87ec83fae16bd0c6f343daefa4cd2a8bea279f596c714ab00e0c82ce5f35960c
+image-sha256=01c99cd062e03ec72c6bcaf6e50ca0e2401263c70b9a16aa07071a348dbe8cec
 target="portable"
 entry=... name="myos/mod35.Run" size=128 text=135 data=24 gofuncOff=8a258
 FuncForPC="myos/mod35.Run"
@@ -1454,7 +1454,7 @@ meta-image-ok
 ```
 
 ```text
-image-sha256=87ec83fae16bd0c6f343daefa4cd2a8bea279f596c714ab00e0c82ce5f35960c
+image-sha256=01c99cd062e03ec72c6bcaf6e50ca0e2401263c70b9a16aa07071a348dbe8cec
 target="portable"
 entry=7fea22e3e010 name="myos/mod35.Run" size=128 text=135 data=24 gofuncOff=8a258
 FuncForPC="myos/mod35.Run"
@@ -1488,12 +1488,12 @@ for k, v := range m {
 return sum
 ```
 
-对象 `Run` 380 字节；重定位包括 `runtime.rand`、`type:map[int]int`（本地类型描述符，自引用）、`runtime.mapassign_fast64`、`runtime.mapdelete_fast64`、`runtime.mapIterStart`、`runtime.mapIterNext`、`runtime.morestack_noctxt`；`Run.stkobj` 40 字节，含两个 GCData 重定位。镜像 [mod36-meta.myx](<research/proto/build/mod36-meta.myx>)：`symbols=30 imports=6 relocs=11 entry=0 text=380 data=1080`，SHA256=`35aea6e9b65d0340573dda6405d9a498e420eb456ee59b61f4f3f57fae537660`。
+对象 `Run` 380 字节；重定位包括 `runtime.rand`、`type:map[int]int`（本地类型描述符，自引用）、`runtime.mapassign_fast64`、`runtime.mapdelete_fast64`、`runtime.mapIterStart`、`runtime.mapIterNext`、`runtime.morestack_noctxt`；`Run.stkobj` 40 字节，含两个 GCData 重定位。镜像 [mod36-meta.myx](<research/proto/build/mod36-meta.myx>)：`symbols=30 imports=6 relocs=11 entry=0 text=380 data=1080`，SHA256=`86f40cd379d7e2af64d42b507f668de7d3fd12c3b059fa404da1a3a033a7e485`。
 
 Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
-image-sha256=35aea6e9b65d0340573dda6405d9a498e420eb456ee59b61f4f3f57fae537660
+image-sha256=86f40cd379d7e2af64d42b507f668de7d3fd12c3b059fa404da1a3a033a7e485
 target="portable"
 entry=... name="myos/mod36.Run" size=384 text=380 data=1080 gofuncOff=8a5e0
 FuncForPC="myos/mod36.Run"
@@ -1503,7 +1503,7 @@ meta-image-ok
 ```
 
 ```text
-image-sha256=35aea6e9b65d0340573dda6405d9a498e420eb456ee59b61f4f3f57fae537660
+image-sha256=86f40cd379d7e2af64d42b507f668de7d3fd12c3b059fa404da1a3a033a7e485
 target="portable"
 entry=7f303000c000 name="myos/mod36.Run" size=384 text=380 data=1080 gofuncOff=8a5e0
 FuncForPC="myos/mod36.Run"
@@ -1530,12 +1530,12 @@ ch <- 42
 return <-ch
 ```
 
-对象 `Run` 90 字节；重定位包括 `type:chan int`（本地类型描述符，自引用）、`runtime.makechan`、`runtime.chansend1`、`runtime.chanrecv1`、`..stmp_0` 和 `runtime.morestack_noctxt`。镜像 [mod37-meta.myx](<research/proto/build/mod37-meta.myx>)：`symbols=9 imports=4 relocs=6 entry=0 text=90 data=184`，SHA256=`8a8bf85e6a70a0fcf9824b2096c009812b9fd5f2c2248271b3b5a2f2f22aeb87`。
+对象 `Run` 90 字节；重定位包括 `type:chan int`（本地类型描述符，自引用）、`runtime.makechan`、`runtime.chansend1`、`runtime.chanrecv1`、`..stmp_0` 和 `runtime.morestack_noctxt`。镜像 [mod37-meta.myx](<research/proto/build/mod37-meta.myx>)：`symbols=9 imports=4 relocs=6 entry=0 text=90 data=184`，SHA256=`2593073d2167863d1c4b8f3484e953f2e51c7af53bb13d3efe296d1a3bdd36da`。
 
 Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
-image-sha256=8a8bf85e6a70a0fcf9824b2096c009812b9fd5f2c2248271b3b5a2f2f22aeb87
+image-sha256=2593073d2167863d1c4b8f3484e953f2e51c7af53bb13d3efe296d1a3bdd36da
 target="portable"
 entry=... name="myos/mod37.Run" size=96 text=90 data=184 gofuncOff=8a058
 FuncForPC="myos/mod37.Run"
@@ -1545,7 +1545,7 @@ meta-image-ok
 ```
 
 ```text
-image-sha256=8a8bf85e6a70a0fcf9824b2096c009812b9fd5f2c2248271b3b5a2f2f22aeb87
+image-sha256=2593073d2167863d1c4b8f3484e953f2e51c7af53bb13d3efe296d1a3bdd36da
 target="portable"
 entry=7f915ae09000 name="myos/mod37.Run" size=96 text=90 data=184 gofuncOff=8a058
 FuncForPC="myos/mod37.Run"
@@ -1577,12 +1577,12 @@ for v := range ch {
 return sum
 ```
 
-对象 `Run` 153 字节；重定位包括 `type:chan int`（本地类型描述符，自引用）、`runtime.makechan`、`runtime.chansend1`×2、`runtime.closechan`、`runtime.chanrecv2`、两个 `..stmp` 和 `runtime.morestack_noctxt`。镜像 [mod38-meta.myx](<research/proto/build/mod38-meta.myx>)：`symbols=10 imports=5 relocs=9 entry=0 text=153 data=192`，SHA256=`0500fe3738b6b7b3ca71cee424dadf6a8c36491827e832de160d097329ed57ce`。
+对象 `Run` 153 字节；重定位包括 `type:chan int`（本地类型描述符，自引用）、`runtime.makechan`、`runtime.chansend1`×2、`runtime.closechan`、`runtime.chanrecv2`、两个 `..stmp` 和 `runtime.morestack_noctxt`。镜像 [mod38-meta.myx](<research/proto/build/mod38-meta.myx>)：`symbols=10 imports=5 relocs=9 entry=0 text=153 data=192`，SHA256=`a0042f8c48d227173d2c47794c2afa83f3779533cb042669de0e1ab8852f6dc9`。
 
 Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
-image-sha256=0500fe3738b6b7b3ca71cee424dadf6a8c36491827e832de160d097329ed57ce
+image-sha256=a0042f8c48d227173d2c47794c2afa83f3779533cb042669de0e1ab8852f6dc9
 target="portable"
 entry=... name="myos/mod38.Run" size=160 text=153 data=192 gofuncOff=8a0e0
 FuncForPC="myos/mod38.Run"
@@ -1592,7 +1592,7 @@ meta-image-ok
 ```
 
 ```text
-image-sha256=0500fe3738b6b7b3ca71cee424dadf6a8c36491827e832de160d097329ed57ce
+image-sha256=a0042f8c48d227173d2c47794c2afa83f3779533cb042669de0e1ab8852f6dc9
 target="portable"
 entry=7efc7de09000 name="myos/mod38.Run" size=160 text=153 data=192 gofuncOff=8a0e0
 FuncForPC="myos/mod38.Run"
@@ -1623,12 +1623,12 @@ default:
 }
 ```
 
-对象 `Run` 103 字节；重定位包括 `type:chan int`（本地类型描述符，自引用）、`runtime.makechan`、`runtime.chansend1`、`runtime.selectnbrecv`、`..stmp_0` 和 `runtime.morestack_noctxt`。镜像 [mod39-meta.myx](<research/proto/build/mod39-meta.myx>)：`symbols=9 imports=4 relocs=6 entry=0 text=103 data=184`，SHA256=`190b65d3950defa2c5b27990aca3fccad759269e6d27c8ddc1d4bfc972e7dae5`。
+对象 `Run` 103 字节；重定位包括 `type:chan int`（本地类型描述符，自引用）、`runtime.makechan`、`runtime.chansend1`、`runtime.selectnbrecv`、`..stmp_0` 和 `runtime.morestack_noctxt`。镜像 [mod39-meta.myx](<research/proto/build/mod39-meta.myx>)：`symbols=9 imports=4 relocs=6 entry=0 text=103 data=184`，SHA256=`234d89d3a19ad21cfd3042268882c51c5c1f3ad1b9f76438ca632d046d2e0368`。
 
 Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
-image-sha256=190b65d3950defa2c5b27990aca3fccad759269e6d27c8ddc1d4bfc972e7dae5
+image-sha256=234d89d3a19ad21cfd3042268882c51c5c1f3ad1b9f76438ca632d046d2e0368
 target="portable"
 entry=... name="myos/mod39.Run" size=128 text=103 data=184 gofuncOff=8a0f8
 FuncForPC="myos/mod39.Run"
@@ -1638,7 +1638,7 @@ meta-image-ok
 ```
 
 ```text
-image-sha256=190b65d3950defa2c5b27990aca3fccad759269e6d27c8ddc1d4bfc972e7dae5
+image-sha256=234d89d3a19ad21cfd3042268882c51c5c1f3ad1b9f76438ca632d046d2e0368
 target="portable"
 entry=7f24d540b000 name="myos/mod39.Run" size=128 text=103 data=184 gofuncOff=8a0f8
 FuncForPC="myos/mod39.Run"
@@ -1670,12 +1670,12 @@ case v := <-ch2:
 }
 ```
 
-对象 `Run` 173 字节；重定位包括 `type:chan int`×2（本地类型描述符，自引用）、`runtime.makechan`×2、`runtime.chansend1`、`runtime.selectgo`、`..stmp_0` 和 `runtime.morestack_noctxt`；`Run.stkobj` 24 字节，含 gcbits `0x0f` 重定位。镜像 [mod40-meta.myx](<research/proto/build/mod40-meta.myx>)：`symbols=22 imports=4 relocs=8 entry=0 text=173 data=664`，SHA256=`53708d7445586a7b91ed7d3d7ea32c40a44ab2c95aabca19ad6cf092a03b39ae`。
+对象 `Run` 173 字节；重定位包括 `type:chan int`×2（本地类型描述符，自引用）、`runtime.makechan`×2、`runtime.chansend1`、`runtime.selectgo`、`..stmp_0` 和 `runtime.morestack_noctxt`；`Run.stkobj` 24 字节，含 gcbits `0x0f` 重定位。镜像 [mod40-meta.myx](<research/proto/build/mod40-meta.myx>)：`symbols=22 imports=4 relocs=8 entry=0 text=173 data=664`，SHA256=`657daf732ef9ca8a610380a8ba8b5ffbccab553ff4e364e24a6784e394dae000`。
 
 Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
-image-sha256=53708d7445586a7b91ed7d3d7ea32c40a44ab2c95aabca19ad6cf092a03b39ae
+image-sha256=657daf732ef9ca8a610380a8ba8b5ffbccab553ff4e364e24a6784e394dae000
 target="portable"
 entry=... name="myos/mod40.Run" size=192 text=173 data=664 gofuncOff=8a8f0
 FuncForPC="myos/mod40.Run"
@@ -1685,7 +1685,7 @@ meta-image-ok
 ```
 
 ```text
-image-sha256=53708d7445586a7b91ed7d3d7ea32c40a44ab2c95aabca19ad6cf092a03b39ae
+image-sha256=657daf732ef9ca8a610380a8ba8b5ffbccab553ff4e364e24a6784e394dae000
 target="portable"
 entry=7f351682e000 name="myos/mod40.Run" size=192 text=173 data=664 gofuncOff=8a8f0
 FuncForPC="myos/mod40.Run"
@@ -1716,12 +1716,12 @@ func Run() int {
 }
 ```
 
-对象 `send` 50 字节、`Run` 122 字节；重定位包括 `type:chan int`、`runtime.makechan`、`runtime.writeBarrier`（比较指令）、`runtime.gcWriteBarrier2`、`runtime.newproc`、`runtime.chansend1`、`runtime.chanrecv1`、全局 `ch` 和 `send·f` funcval。镜像 [mod41-meta.myx](<research/proto/build/mod41-meta.myx>)：`symbols=11 imports=7 relocs=15 entry=1 text=186 data=184`，SHA256=`8319da1692c5bdd7a83e24fee976e91a747ca48507a85c484d7fbd21f987fef9`。
+对象 `send` 50 字节、`Run` 122 字节；重定位包括 `type:chan int`、`runtime.makechan`、`runtime.writeBarrier`（比较指令）、`runtime.gcWriteBarrier2`、`runtime.newproc`、`runtime.chansend1`、`runtime.chanrecv1`、全局 `ch` 和 `send·f` funcval。镜像 [mod41-meta.myx](<research/proto/build/mod41-meta.myx>)：`symbols=11 imports=7 relocs=15 entry=1 text=186 data=184`，SHA256=`c745ce6070cdb37444ba3c5341da5926794535922c5a42c32b4d01d29f3f0c5f`。
 
 Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
-image-sha256=8319da1692c5bdd7a83e24fee976e91a747ca48507a85c484d7fbd21f987fef9
+image-sha256=c745ce6070cdb37444ba3c5341da5926794535922c5a42c32b4d01d29f3f0c5f
 target="portable"
 entry=... name="myos/mod41.Run" size=128 text=186 data=184 gofuncOff=8a0c0
 FuncForPC="myos/mod41.Run"
@@ -1731,7 +1731,7 @@ meta-image-ok
 ```
 
 ```text
-image-sha256=8319da1692c5bdd7a83e24fee976e91a747ca48507a85c484d7fbd21f987fef9
+image-sha256=c745ce6070cdb37444ba3c5341da5926794535922c5a42c32b4d01d29f3f0c5f
 target="portable"
 entry=7faf96802040 name="myos/mod41.Run" size=128 text=186 data=184 gofuncOff=8a0c0
 FuncForPC="myos/mod41.Run"
@@ -1759,12 +1759,12 @@ go func() { ch <- 42 }()
 return <-ch
 ```
 
-对象 `Run` 147 字节、`Run.func1` 43 字节；重定位包括 `type:chan int`、`runtime.makechan`、闭包类型 `type:noalg.struct { F uintptr; X0 chan int }`、`runtime.newobject`、`Run.func1`、`runtime.writeBarrier`、`runtime.gcWriteBarrier1`、`runtime.newproc`、`runtime.chanrecv1` 和 `runtime.morestack_noctxt`。镜像 [mod42-meta.myx](<research/proto/build/mod42-meta.myx>)：`symbols=17 imports=9 relocs=13 entry=0 text=203 data=440`，SHA256=`813edf851757a003c17050a1a4d30d4f73c0ec8f322cc689356e1d1ecb32ffdd`。
+对象 `Run` 147 字节、`Run.func1` 43 字节；重定位包括 `type:chan int`、`runtime.makechan`、闭包类型 `type:noalg.struct { F uintptr; X0 chan int }`、`runtime.newobject`、`Run.func1`、`runtime.writeBarrier`、`runtime.gcWriteBarrier1`、`runtime.newproc`、`runtime.chanrecv1` 和 `runtime.morestack_noctxt`。镜像 [mod42-meta.myx](<research/proto/build/mod42-meta.myx>)：`symbols=17 imports=9 relocs=13 entry=0 text=203 data=440`，SHA256=`ed31ef2b50bd2d6caa8938a5958a8269c9eb70099757b6faf4bdbb662949f105`。
 
 Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
-image-sha256=813edf851757a003c17050a1a4d30d4f73c0ec8f322cc689356e1d1ecb32ffdd
+image-sha256=ed31ef2b50bd2d6caa8938a5958a8269c9eb70099757b6faf4bdbb662949f105
 target="portable"
 entry=... name="myos/mod42.Run" size=160 text=203 data=440 gofuncOff=8a0d0
 FuncForPC="myos/mod42.Run"
@@ -1774,7 +1774,7 @@ meta-image-ok
 ```
 
 ```text
-image-sha256=813edf851757a003c17050a1a4d30d4f73c0ec8f322cc689356e1d1ecb32ffdd
+image-sha256=ed31ef2b50bd2d6caa8938a5958a8269c9eb70099757b6faf4bdbb662949f105
 target="portable"
 entry=7f8feaa08000 name="myos/mod42.Run" size=160 text=203 data=440 gofuncOff=8a0d0
 FuncForPC="myos/mod42.Run"
@@ -1845,12 +1845,12 @@ func Run() int {
 }
 ```
 
-对象 `Run` 77 字节；重定位包括 `global`、`type:myos/mod45.T`（自引用类型加载）、`global+8`、`type:interface {}`、`runtime.panicdottypeE`、`runtime.morestack_noctxt`，以及类型描述符的数据重定位（name data、`type:*myos/mod45.T`、`runtime.memequal64·f`、GC bits 等）；`global` 数据 16 字节，含类型指针和数据指针。镜像 [mod45-meta.myx](<research/proto/build/mod45-meta.myx>)：`symbols=13 imports=5 relocs=22 entry=1 text=93 data=264`，SHA256=`3190864b6d26bfaadb888907bfc27d53160cb588c52225faed6e9073daaf1f0e`。
+对象 `Run` 77 字节；重定位包括 `global`、`type:myos/mod45.T`（自引用类型加载）、`global+8`、`type:interface {}`、`runtime.panicdottypeE`、`runtime.morestack_noctxt`，以及类型描述符的数据重定位（name data、`type:*myos/mod45.T`、`runtime.memequal64·f`、GC bits 等）；`global` 数据 16 字节，含类型指针和数据指针。镜像 [mod45-meta.myx](<research/proto/build/mod45-meta.myx>)：`symbols=13 imports=5 relocs=22 entry=1 text=93 data=264`，SHA256=`485159b42e6cabde56cd4dd4a0a1aac5aa5fa56b5fb4eb674be15de1e9a2568f`。
 
 Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
-image-sha256=3190864b6d26bfaadb888907bfc27d53160cb588c52225faed6e9073daaf1f0e
+image-sha256=485159b42e6cabde56cd4dd4a0a1aac5aa5fa56b5fb4eb674be15de1e9a2568f
 target="portable"
 entry=... name="myos/mod45.Run" size=96 text=93 data=264 gofuncOff=8a050
 FuncForPC="myos/mod45.Run"
@@ -1860,7 +1860,7 @@ meta-image-ok
 ```
 
 ```text
-image-sha256=3190864b6d26bfaadb888907bfc27d53160cb588c52225faed6e9073daaf1f0e
+image-sha256=485159b42e6cabde56cd4dd4a0a1aac5aa5fa56b5fb4eb674be15de1e9a2568f
 target="portable"
 entry=... name="myos/mod45.Run" size=96 text=93 data=264 gofuncOff=8a050
 FuncForPC="myos/mod45.Run"
@@ -1896,12 +1896,12 @@ func Run() int {
 }
 ```
 
-对象 `send1`/`send2` 各 50 字节、`Run` 229 字节；重定位包括 `type:chan int`×2、`runtime.makechan`×2、`runtime.writeBarrier`×2、`runtime.gcWriteBarrier2`×2、`runtime.newproc`×2、`send1·f`/`send2·f`、`runtime.chansend1`×2、`runtime.chanrecv1`×2、`ch1`/`ch2` 和 `runtime.morestack_noctxt`。镜像 [mod47-meta.myx](<research/proto/build/mod47-meta.myx>)：`symbols=15 imports=7 relocs=29 entry=2 text=357 data=208`，SHA256=`ded2640d193f289706e44d163d085d4e28a8bada51a5251e7b5ce3228a456522`。
+对象 `send1`/`send2` 各 50 字节、`Run` 229 字节；重定位包括 `type:chan int`×2、`runtime.makechan`×2、`runtime.writeBarrier`×2、`runtime.gcWriteBarrier2`×2、`runtime.newproc`×2、`send1·f`/`send2·f`、`runtime.chansend1`×2、`runtime.chanrecv1`×2、`ch1`/`ch2` 和 `runtime.morestack_noctxt`。镜像 [mod47-meta.myx](<research/proto/build/mod47-meta.myx>)：`symbols=15 imports=7 relocs=29 entry=2 text=357 data=208`，SHA256=`d3c520c599bce6f1cc9b4352a34e7549b33399a0d9d1fae245e503ccfa3d72e9`。
 
 Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
-image-sha256=ded2640d193f289706e44d163d085d4e28a8bada51a5251e7b5ce3228a456522
+image-sha256=d3c520c599bce6f1cc9b4352a34e7549b33399a0d9d1fae245e503ccfa3d72e9
 target="portable"
 entry=... name="myos/mod47.Run" size=256 text=357 data=208 gofuncOff=8a120
 FuncForPC="myos/mod47.Run"
@@ -1911,7 +1911,7 @@ meta-image-ok
 ```
 
 ```text
-image-sha256=ded2640d193f289706e44d163d085d4e28a8bada51a5251e7b5ce3228a456522
+image-sha256=d3c520c599bce6f1cc9b4352a34e7549b33399a0d9d1fae245e503ccfa3d72e9
 target="portable"
 entry=7f5019424080 name="myos/mod47.Run" size=256 text=357 data=208 gofuncOff=8a120
 FuncForPC="myos/mod47.Run"
@@ -1997,12 +1997,12 @@ func Run() int {
 }
 ```
 
-对象：`setup` 91 字节、`Run` 71 字节、`ch` kind=9 size=8；镜像 [mod51-meta.myx](<research/proto/build/mod51-meta.myx>)：`symbols=11 imports=10 relocs=25 entry=1 text=167 data=184`，SHA256=`6c35de6c0943796b31ea747977756215fdce11519760892af9ce114259a48013`。
+对象：`setup` 91 字节、`Run` 71 字节、`ch` kind=9 size=8；镜像 [mod51-meta.myx](<research/proto/build/mod51-meta.myx>)：`symbols=11 imports=10 relocs=25 entry=1 text=167 data=184`，SHA256=`9e92d1a63f2d5c8aea026debb7a1ab9b114edc95123ae78f79c73386f978c22b`。
 
 Windows 与 Linux 读取同一个 `.myx`：
 
 ```text
-image-sha256=6c35de6c0943796b31ea747977756215fdce11519760892af9ce114259a48013
+image-sha256=9e92d1a63f2d5c8aea026debb7a1ab9b114edc95123ae78f79c73386f978c22b
 target="portable"
 entry=... name="myos/mod51.Run" size=96 text=167 data=184 gofuncOff=8a2d8
 FuncForPC="myos/mod51.Run"
@@ -2013,7 +2013,7 @@ meta-image-ok
 ```
 
 ```text
-image-sha256=6c35de6c0943796b31ea747977756215fdce11519760892af9ce114259a48013
+image-sha256=9e92d1a63f2d5c8aea026debb7a1ab9b114edc95123ae78f79c73386f978c22b
 target="portable"
 entry=... name="myos/mod51.Run" size=96 text=167 data=184 gofuncOff=8a2d8
 FuncForPC="myos/mod51.Run"
@@ -2169,7 +2169,7 @@ module-multi-iface-ok
 - 修复 2：收集模块 `go:itab.*` 填入 `md.itablinks`；否则 `getitab` 返回新 itab 而编译器拿它与静态 itab 指针比较，触发 `panicdottypeI`。
 - 修复 3：导出 `runtime.typeAssert`、`runtime.panicdottypeI`、`runtime.emptyTypeAssertCache`、`runtime.memequal_varlen`、`runtime.memequal128` 及 uint8/uint32/int32/uintptr/unsafe.Pointer/*uint8 类型；宿主 `hostForceTypeAssert` 保留符号。
 
-结果：`Run()=42`、`module-any-iface-assert-ok`。镜像 [mod58-meta.myx](<research/proto/build/mod58-meta.myx>)：symbols=104 imports=18 relocs=265 text=369 data=4808，SHA256=`356a671068e980c40be533ddff36e468fe98ebb2c891cc5cd25eac8a03b6ff01`。Linux [51079958332](https://github.com/GodGavin/myos/actions/runs/51079958332)、Windows [51080520211](https://github.com/GodGavin/myos/actions/runs/51080520211) 均通过（26 个镜像）。
+结果：`Run()=42`、`module-any-iface-assert-ok`。镜像 [mod58-meta.myx](<research/proto/build/mod58-meta.myx>)：symbols=104 imports=18 relocs=265 text=369 data=4808，SHA256=`24112deff52c3c3520e501967ff9972e39155e8793120322f0c217abc1ef1277`。Linux [51079958332](https://github.com/GodGavin/myos/actions/runs/51079958332)、Windows [51080520211](https://github.com/GodGavin/myos/actions/runs/51080520211) 均通过（26 个镜像）。
 
 限制：失败路径 panic 文案、多 case 类型 switch、缓存并发更新、跨模块断言未验证。
 
@@ -2343,6 +2343,12 @@ QEMU mod75：`io-uring submits=3 completions=3`、`Run()=105`、`module-file-io-
 新增共享包 [cmd/myoscore/types.go](<research/toolchain/go/src/cmd/myoscore/types.go>)，承载 `HostExport`、`HostTypePtr`、`HostTypeKey`、`HostTypeExports`、`AutoSymbolExports`；runtime 新增 `MyOSHostTypes()` 枚举 typelinks，reflect 新增 `MyOSTypeFromABI`。双端 loader 自动导出宿主符号表函数/数据与 typelinks 类型，手工表降级为 fallback。workflow 已复制 `cmd/myoscore`。
 
 本地 Windows 44 镜像全部通过；双端 CI：Linux [51253620736](https://github.com/GodGavin/myos/actions/runs/51253620736)、Windows [51254210675](https://github.com/GodGavin/myos/actions/runs/51254210675) 通过。随后新增 [cmd/myoscore/image.go](<research/toolchain/go/src/cmd/myoscore/image.go>)（`ReadString`、`FindFunc`、`FindFuncMaybe`、`BuildDataGCMask`），双端 loader 改用共享实现；Linux [51256447266](https://github.com/GodGavin/myos/actions/runs/51256447266)、Windows [51256958367](https://github.com/GodGavin/myos/actions/runs/51256958367) 通过。再新增 [cmd/myoscore/imageparse.go](<research/toolchain/go/src/cmd/myoscore/imageparse.go>)（`ImageBuilder`/`ParseImage`）共享 `.myx` 容器解析；Linux [51258737403](https://github.com/GodGavin/myos/actions/runs/51258737403)、Windows [51259222476](https://github.com/GodGavin/myos/actions/runs/51259222476) 通过。随后新增 [cmd/myoscore/initorder.go](<research/toolchain/go/src/cmd/myoscore/initorder.go>)（`InitTaskOrder`），双端 loader 改用共享 init 排序并删除死代码；Linux [51265834266](https://github.com/GodGavin/myos/actions/runs/51265834266)、Windows [51266283291](https://github.com/GodGavin/myos/actions/runs/51266283291) 通过。再新增 [cmd/myoscore/reloc.go](<research/toolchain/go/src/cmd/myoscore/reloc.go>)（`Relocate`）共享重定位器；Linux [51268304673](https://github.com/GodGavin/myos/actions/runs/51268304673)、Windows [51268715752](https://github.com/GodGavin/myos/actions/runs/51268715752) 通过。随后新增 [cmd/myoscore/layout.go](<research/toolchain/go/src/cmd/myoscore/layout.go>) 共享 runtime 布局类型，双端 loader 改为别名；Linux [51270634167](https://github.com/GodGavin/myos/actions/runs/51270634167)、Windows [51271052936](https://github.com/GodGavin/myos/actions/runs/51271052936) 通过。再新增 [cmd/myoscore/moduledata.go](<research/toolchain/go/src/cmd/myoscore/moduledata.go>)（`ModuleDataInput`/`BuildModuleData`），双端 loader 改用共享构造/注册；Linux [51273135085](https://github.com/GodGavin/myos/actions/runs/51273135085)、Windows [51273620424](https://github.com/GodGavin/myos/actions/runs/51273620424) 通过。当前仍是 Phase 0/1：完整标准库宿主、构建期 manifest、ABI 哈希、通用 canonical interning、loader 测试分支外移尚未完成。
+
+### 1.88 移除模块专用数据补丁与镜像重建
+
+旧 loader 中的 mod14/33/35/41/47 等数据补丁是对旧 builder 镜像缺陷的补偿。改用当前 `myosimage2` 重建全部镜像（18 个镜像内容变化），并从双端 loader 移除 mod14/33/35/36/40/41/45/47 的专用数据补丁；新增 `runtime.MyOSScase`/`type:runtime.scase`、`type:uint16` 导出支持 mod40。mod46 host itab 注入与 `modNN` 测试分支仍待外移到外部 harness。
+
+本地 Windows 44 个重建镜像全部通过；loader 行数 Linux 1244 / Windows 1297，共享 core 880 行。
 
 ## 2. 跨 OS 与宿主机制验证
 
