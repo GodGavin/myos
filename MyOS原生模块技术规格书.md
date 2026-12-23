@@ -539,6 +539,8 @@ UnloadModule(handle) -> status
 
 107. **mod81 runtime 特性**：递归 50000 层栈增长、panic/recover、模块类型对象 finalizer（包级全局根 + runtime.GC）、goroutine + time.After。Linux QEMU/Windows 输出 `Run()=42`、`module-runtime-features-ok`；CI Linux [51378407365](https://github.com/GodGavin/myos/actions/runs/51378407365)、Windows [51379115262](https://github.com/GodGavin/myos/actions/runs/51379115262) 通过（49 镜像）。
 
+108. **共享性能基准（G7 初步）**：`cmd/myoscore/bench.go`；mod8/mod30/mod31/mod32 native/module 对照，3 次试验中位数；CI Linux [51385384368](https://github.com/GodGavin/myos/actions/runs/51385384368)、Windows [51386340816](https://github.com/GodGavin/myos/actions/runs/51386340816) 输出比值（Linux 0.906/1.015/1.056/1.731/1.184；Windows 0.882/1.194/1.087/6.118/1.304）。噪声大且部分低于 0.97，不能作为 G7 验收；mod14 泛型基准触发 GC 栈展开崩溃（PC=0x7），已从基准集合排除，作为已知问题记录。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
