@@ -598,15 +598,24 @@ func main() {
 	}
 	text := img.sections[0].data
 	data := img.sections[1].data
+	var rodata []byte
+	if len(img.sections) >= 3 {
+		rodata = img.sections[2].data
+	}
 	textSize := alignUp(uintptr(len(text)), 16)
-	base, h, err := mapMemory(textSize + uintptr(len(data)) + 4096, hostTypePtr(reflect.TypeOf(func() int { return 0 })))
+	dataSize := alignUp(uintptr(len(data)), 16)
+	base, h, err := mapMemory(textSize + dataSize + uintptr(len(rodata)) + 4096, hostTypePtr(reflect.TypeOf(func() int { return 0 })))
 	if err != nil {
 		panic(err)
 	}
 	_ = h
 	dataBase := base + textSize
+	rodataBase := dataBase + dataSize
 	copy(unsafe.Slice((*byte)(unsafe.Pointer(base)), len(text)), text)
 	copy(unsafe.Slice((*byte)(unsafe.Pointer(dataBase)), len(data)), data)
+	if len(rodata) > 0 {
+		copy(unsafe.Slice((*byte)(unsafe.Pointer(rodataBase)), len(rodata)), rodata)
+	}
 	symAddr := make([]uintptr, len(img.syms))
 	for i, s := range img.syms {
 		switch s.section {
@@ -726,6 +735,7 @@ func main() {
 		PclnData: pclnData, FtabData: ftabData, FindFuncData: findFuncData,
 		FuncnameOff: funcnameOff, CuOff: cuOff, FiletabOff: filetabOff, PctabOff: pctabOff, PclnOff: pclnOff,
 		GofuncOffset: img.gofuncOffset,
+		Rodata:       rodataBase,
 		Base: base, DataBase: dataBase, TextSize: uintptr(textSize), DataSize: uintptr(len(data)),
 		Minpc: base + uintptr(funcs[0].offset), Maxpc: base + uintptr(maxEnd),
 		TypesBase: typesBase, TypesEnd: typesLimit,
