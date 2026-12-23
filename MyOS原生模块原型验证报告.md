@@ -2392,6 +2392,10 @@ manifest 已扩展为全部 text/data ABI 版本 + 类型描述符；loader 优�
 
 边界：仅宿主调用 ref；不覆盖模块内收藏的 uintptr/函数值/接口等隐藏引用；无物理卸载、代际类型 canonical 化/GC 根管理；未完整验收 G5。
 
+### 1.96 mod80：超过 io_uring ring 容量的并发文件 I/O
+
+mod80 用 320 个并发 ReadAt + 320 个并发 WriteAt（ring 256 项），Linux QEMU/CI 输出 `io-uring submits=644 completions=644`、`module-stress-file-io-ok`；Windows 通过。CI Linux [51375082030](https://github.com/GodGavin/myos/actions/runs/51375082030)、Windows [51375911046](https://github.com/GodGavin/myos/actions/runs/51375911046) 通过（48 镜像）。验证 SQ 满 backpressure；未验证取消/超时/关闭竞态。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
