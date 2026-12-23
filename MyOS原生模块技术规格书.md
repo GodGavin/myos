@@ -541,6 +541,8 @@ UnloadModule(handle) -> status
 
 108. **共享性能基准（G7 初步）**：`cmd/myoscore/bench.go`；mod8/mod30/mod31/mod32 native/module 对照，3 次试验中位数；CI Linux [51385384368](https://github.com/GodGavin/myos/actions/runs/51385384368)、Windows [51386340816](https://github.com/GodGavin/myos/actions/runs/51386340816) 输出比值（Linux 0.906/1.015/1.056/1.731/1.184；Windows 0.882/1.194/1.087/6.118/1.304）。噪声大且部分低于 0.97，不能作为 G7 验收；mod14 泛型基准触发 GC 栈展开崩溃（PC=0x7），已从基准集合排除，作为已知问题记录。
 
+109. **泛型包装器预抢占崩溃根因分析**：mod14 在 `GOGC=off`+`asyncpreemptoff` 下仍复现，1000 次正常、1000 万次崩溃；模块对象 `MaxInt` 70 字节、`Max[go.shape.int]` 偏移 0x50，metadata exe ftab 间距 0x60；代码相同但函数边界/padding 不同。结论：独立 metadata exe 的 pclntab/栈映射与模块对象不保证一致，根因属于 `myosimage2` 架构缺陷；根治方向是链接器直接输出 `.myx`。该镜像已从 benchmark 移除，泛型/抢占兼容性仍未通过。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
