@@ -2290,6 +2290,14 @@ mod67：`sub.Base=calc()=40`，`mod67.offset=sub.Base+2=42`，`Run` 返回 `sub.
 
 限制：模块自定义类型堆对象 GCData、多对象/循环引用、并发 GC 压力、卸载移除 GC 根未验证。
 
+### 1.81 模块自定义类型的堆对象与精确 GC 数据（mod73）
+
+`mod73` 定义 `Node{Next *Node; When *time.Time; V int}`；`Save` 在堆上建立 `n1→n2→time.Time` 并存入模块全局 `root`；loader 调 `Save`、两次 `runtime.GC()`，中间分配 20000 个 24 字节对象强制复用可能的错误回收 span。若 GC 未按 `Node` 的 GCData 扫描指针字段，`root.Next` 会被清零，`Run` 返回 0。
+
+结果：`Run()=2072`（2023+7+42）、`module-custom-type-gc-ok`。新增导出 `type:*time.Time`、`runtime.gcWriteBarrier3`。镜像 [mod73-meta.myx](<research/proto/build/mod73-meta.myx>)：symbols=18 imports=15 relocs=44 text=359 data=400，SHA256=`bb919c71dca335257f4773499938877590c03033690f14ff40387a1b6cbefbe0`。Linux [51227159010](https://github.com/GodGavin/myos/actions/runs/51227159010)、Windows [51227671557](https://github.com/GodGavin/myos/actions/runs/51227671557) 通过（40 个镜像）。
+
+验证：模块类型 `GCData`（object gcbits + 重定位）精确扫描、多字写屏障 stub、模块全局根+类型元数据在 GC+分配压力下保活。限制：接口/slice/map 字段 GC 位图、并发 GC 压力、卸载移除 GC 根未验证。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
