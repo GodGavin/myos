@@ -178,7 +178,7 @@ out="$(MYOS_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/mod82-linux-target-met
 rc=$?
 set -e
 echo "$out" | tail -8
-if [ $rc -ne 0 ] || ! echo "$out" | grep -q 'Run()=1' || ! echo "$out" | grep -q 'module-os-specific-ok'; then
+if [ $rc -ne 0 ] || ! echo "$out" | grep -q 'Run()=1' || ! echo "$out" | grep -q 'meta-image-linux-ok'; then
   echo "FAIL os-specific-linux" >&2
   exit 1
 fi
