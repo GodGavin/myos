@@ -566,7 +566,7 @@ Loaded → Registered → Initialized → Active
 
 - 已通过双端 CI 的镜像：44 个（含 mod63 direct reflect、mod75 os 文件 API、mod76 reflect.Value）。
 - 已完成：自动宿主导出（宿主符号表 + runtime typelinks）第一版；共享 `cmd/myoscore` 导出/类型键代码；Linux io_uring 普通文件后端（mod75 `io-uring submits=3 completions=3`）；Windows 普通文件 `FILE_FLAG_OVERLAPPED`/runtime IOCP 路径。
-- 正在进行/下一步：构建期 manifest 生成器与 loader manifest 读取；完整标准库宿主（强制保留全部 stdlib 符号/类型/itab）；通用 canonical 类型 interning；ABI 签名/版本哈希；继续把 loader 核心移入 `cmd/myoscore`、移除 loader 中的 `modNN` 分支和逐 API 手工导出。
+- 已完成：`-myoskeepall` + 全标准库 blank-import 宿主；`-myosmanifest` 构建期 ABI0 text/data + 类型 manifest；loader 读取 manifest，删除手工标准库函数与类型导出。下一步：继续收敛 runtime/stub fallback；通用 canonical 类型 interning；ABI 签名/版本哈希；把 loader 核心继续移入 `cmd/myoscore`、移除 loader 中的 `modNN` 分支。
 - 未完成：跨模块类型身份、热更新/回滚/排空/退役/受限物理卸载、G7/G8/G9、完整纯 Go 语料、生产级安全（W^X/SEH/CFG/CET/签名）。
 
 ## 11. 当前进展与缺口对照
@@ -588,7 +588,7 @@ Loaded → Registered → Initialized → Active
 
 ### 未完成
 
-- 完整标准库宿主（强制保留全部 stdlib 符号/类型/itab）与构建期 export manifest；
+- 构建期 manifest 的 ABI 签名 hash/itab 扩展与 runtime fallback 收敛；
 - ABI 签名/版本/类型布局哈希校验；
 - 通用 canonical 类型 interning（不再按未导出类型逐个加 fork 别名）；
 - 跨模块类型身份；
