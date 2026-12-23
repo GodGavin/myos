@@ -1029,6 +1029,14 @@ mod14（泛型 `MaxInt` 包装器）在高频调用时出现 `PC=0x7` 崩溃。�
 
 结论：这是 `myosimage2` 使用独立 metadata exe 的架构性缺陷，修法不是继续打补丁，而是把 pclntab/栈映射与模块文本从**同一次链接**产生（即链接器直接输出 `.myx`）。mod14 已从共享 benchmark 中移除，当前 benchmark 不包含泛型包装器。
 
+### 2.49 修复 runtime.morestack/morestack_noctxt 的 ABI 选择
+
+模块代码的栈检查路径调用的是 `runtime.morestack_noctxt.abi0` / `runtime.morestack.abi0`，但 [manifest.go](<research/toolchain/go/src/cmd/myoscore/manifest.go>) 之前对所有 text 符号统一优先 ABIInternal，导致宿主导出指向 ABIInternal 自动包装器（带额外 BP/栈帧，并重新加载 g）。已改为对 `runtime.morestack` 与 `runtime.morestack_noctxt` 选择 ABI0 符号。
+
+验证：本地 Windows 49 镜像全部通过；CI Linux [51394250424](https://github.com/GodGavin/myos/actions/runs/51394250424)、Windows [51395171554](https://github.com/GodGavin/myos/actions/runs/51395171554) 通过（含 benchmark、myosgencheck、热更新流程）。
+
+注意：即使选择 ABI0，mod14 的 10M 基准调用仍崩溃，说明 ABI 选择只是栈检查路径的一个独立修正，泛型/模块函数在高频抢占/栈展开下的 pclntab/栈映射问题仍未解决。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
