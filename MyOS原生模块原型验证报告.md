@@ -2380,6 +2380,12 @@ manifest 已扩展为全部 text/data ABI 版本 + 类型描述符；loader 优�
 
 修复 stack object GC mask 基址：`.myx` 新增第三个 `rodata` section，内容为 metadata exe 的 `runtime.rodata..runtime.erodata`；`md.Rodata` 指向该 section，旧 2-section 镜像保持 0。mod78 在 Linux QEMU 上从 GC 崩溃变为 `Run()=0`、`io-uring submits=20 completions=20`、`module-concurrent-file-io-ok`；Windows 通过。本地重建镜像 45 个全部通过；CI Linux [51347897277](https://github.com/GodGavin/myos/actions/runs/51347897277)、Windows [51348673097](https://github.com/GodGavin/myos/actions/runs/51348673097) 通过（46 镜像）。未验证 io_uring 取消/关闭竞态/超时；旧镜像未全部重建。
 
+### 1.94 多代模块加载与热更新/回滚原型
+
+双端 loader 抽出 `loadModule`，支持 `MYOS_IMAGES=a.myx,b.myx`；`loadedModule` 和全局 `loadedModules` 保活 moduledata/pclntab/ftab/findFuncData。mod79a 返回 1、mod79b 返回 2：输出 `hot-gen1=1`、`hot-gen2=2`、旧代 goroutine 在切换期间调用 `hot-drain-old=1`、回滚 `hot-rollback=1`、`module-hot-update-ok`。Linux QEMU 与 Windows 本地一致；CI Linux [51358182104](https://github.com/GodGavin/myos/actions/runs/51358182104)、Windows [51358918486](https://github.com/GodGavin/myos/actions/runs/51358918486) 通过（47 镜像 + 热更新冒烟）。
+
+限制：两代在启动时同时加载，路由是局部变量；无 generation registry、Busy/退役/卸载、代际 GC 根管理；未完整验收 G5。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
