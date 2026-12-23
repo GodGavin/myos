@@ -137,6 +137,16 @@ if ($targetRc -ne 0 -or $targetText -notmatch 'meta-image-ok') {
   Write-Host 'FAIL target-windows'
   exit 1
 }
+Write-Host "=== os-specific-windows"
+$env:MYOS_TEST = '1'
+$osOut = & $loader (Join-Path $root 'research/proto/build/mod82-win-target-meta.myx') 2>&1
+$osRc = $LASTEXITCODE
+$osText = ($osOut | Out-String)
+Write-Host ($osText.Trim())
+if ($osRc -ne 0 -or $osText -notmatch 'Run\(\)=2' -or $osText -notmatch 'module-os-specific-ok') {
+  Write-Host 'FAIL os-specific-windows'
+  exit 1
+}
 Write-Host "=== target-mismatch-linux"
 $targetOut = & $loader (Join-Path $root 'research/proto/build/mod14-linux-target-meta.myx') 2>&1
 $targetRc = $LASTEXITCODE
