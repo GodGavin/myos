@@ -15,10 +15,8 @@ import (
 	"reflect"
 	"runtime"
 	"sort"
-	"strconv"
 	"strings"
 	"syscall"
-	"time"
 	"unsafe"
 )
 
@@ -383,75 +381,6 @@ func loadImage(path string) myImage {
 	return img
 }
 
-//go:noinline
-func nativeSumSlice(n int) int {
-	s := make([]int, n)
-	for i := range s {
-		s[i] = i
-	}
-	sum := 0
-	for _, v := range s {
-		sum += v
-	}
-	return sum
-}
-
-//go:noinline
-func nativeMod30() int { return len(strings.ToUpper("hello")) }
-
-//go:noinline
-func nativeMod31() int {
-	b, err := os.ReadFile("mod28data.txt")
-	if err != nil {
-		return -1
-	}
-	return len(b)
-}
-
-//go:noinline
-func nativeMod32() int {
-	s := strings.ToUpper("hello")
-	n := strconv.Itoa(42)
-	if strings.HasPrefix(s, "HELLO") && len(n) == 2 {
-		return 42
-	}
-	return -1
-}
-
-//go:noinline
-func nativeMax(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}
-
-func benchOne(kind, name string, ops int, fn func() int) int64 {
-	warmup := 100
-	if ops < 10000 {
-		warmup = 2
-	}
-	for i := 0; i < warmup; i++ {
-		fn()
-	}
-	runtime.GC()
-	start := time.Now()
-	checksum := 0
-	for i := 0; i < ops; i++ {
-		checksum += fn()
-	}
-	elapsed := time.Since(start)
-	ns := elapsed.Nanoseconds() / int64(ops)
-	fmt.Printf("bench kind=%s name=%s ops=%d ns/op=%d checksum=%d\n", kind, name, ops, ns, checksum)
-	return ns
-}
-
-func benchPair(name string, ops int, nativeFn, moduleFn func() int) {
-	nn := benchOne("native", name, ops, nativeFn)
-	mn := benchOne("module", name, ops, moduleFn)
-	fmt.Printf("bench-ratio name=%s module/native=%.3f\n", name, float64(mn)/float64(nn))
-}
-
 func forceClosure() int {
 	ch := make(chan int, 1)
 	go func() { ch <- 42 }()
@@ -684,19 +613,7 @@ func main() {
 	})
 	fmt.Println("meta-image-ok")
 	if os.Getenv("MYOS_BENCH") != "" {
-		switch entryName {
-		case "myos/mod8.SumSlice":
-			benchPair("SumSlice(1000000)", 50, func() int { return nativeSumSlice(1000000) }, func() int { return callAdd(entryAddr, 1000000, 0) })
-			benchPair("SumSlice(10)", 10000000, func() int { return nativeSumSlice(10) }, func() int { return callAdd(entryAddr, 10, 0) })
-		case "myos/mod30.Run":
-			benchPair("mod30.Run", 10000000, nativeMod30, func() int { return callAdd(entryAddr, 0, 0) })
-		case "myos/mod31.Run":
-			benchPair("mod31.Run", 2000, nativeMod31, func() int { return callAdd(entryAddr, 0, 0) })
-		case "myos/mod32.Run":
-			benchPair("mod32.Run", 10000000, nativeMod32, func() int { return callAdd(entryAddr, 0, 0) })
-		case "myos/mod14.MaxInt":
-			benchPair("MaxInt", 10000000, func() int { return nativeMax(3, 7) }, func() int { return callAdd(entryAddr, 3, 7) })
-		}
+		myoscore.RunBench(entryName, entryAddr, callAdd)
 	}
 }
 
