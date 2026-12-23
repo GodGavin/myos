@@ -566,7 +566,7 @@ Loaded → Registered → Initialized → Active
 
 - 已通过双端 CI 的镜像：44 个（含 mod63 direct reflect、mod75 os 文件 API、mod76 reflect.Value）。
 - 已完成：自动宿主导出（宿主符号表 + runtime typelinks）第一版；共享 `cmd/myoscore` 导出/类型键代码；Linux io_uring 普通文件后端（mod75 `io-uring submits=3 completions=3`）；Windows 普通文件 `FILE_FLAG_OVERLAPPED`/runtime IOCP 路径。
-- 已完成：`-myoskeepall` + 全标准库 blank-import 宿主；`-myosmanifest` 构建期 ABI0 text/data + 类型 manifest；loader 读取 manifest，删除手工标准库函数与类型导出。下一步：继续收敛 runtime/stub fallback；通用 canonical 类型 interning；ABI 签名/版本哈希；把 loader 核心继续移入 `cmd/myoscore`、移除 loader 中的 `modNN` 分支。
+- 已完成：`-myoskeepall` + 全标准库 blank-import 宿主；`-myosmanifest` 构建期全部 text/data ABI 版本 + 类型 manifest，loader 优先 ABIInternal；手工导出表仅剩 `runtime.memequal64·f`/`runtime.interequal·f`；测试 harness/mod46 注入移入共享 `cmd/myoscore`；mod77 验证 G4 真异步抢占；mod78 验证 G6 并发文件 I/O；新增 `.myx` rodata section 修复 stack object GC mask 基址。下一步：ABI 签名/版本哈希与 itab；合成 equal 符号通用化；链接器直接输出 `.myx`；通用 canonical 类型 interning；热更新/回滚/排空/退役；io_uring 取消/关闭竞态与完整 G4/G6 验收。
 - 未完成：跨模块类型身份、热更新/回滚/排空/退役/受限物理卸载、G7/G8/G9、完整纯 Go 语料、生产级安全（W^X/SEH/CFG/CET/签名）。
 
 ## 11. 当前进展与缺口对照
