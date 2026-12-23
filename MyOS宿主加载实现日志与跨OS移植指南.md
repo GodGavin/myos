@@ -1014,6 +1014,20 @@ CI 实测（run Linux [51385384368](https://github.com/GodGavin/myos/actions/run
 
 比值波动大，且部分低于原定 0.97 计算目标；当前只作为基准框架和初步数据，不能视为 G7 通过。mod31 为文件读取，受 CI 缓存和调度影响明显。曾尝试将 mod14 泛型 `MaxInt` 纳入基准，但长时间重复调用期间后台 GC 在模块泛型实例栈展开处崩溃（PC=0x7），已从基准集合暂时排除，作为待修复的泛型/栈映射问题记录。
 
+### 2.48 泛型包装器预抢占崩溃的根因定位
+
+mod14（泛型 `MaxInt` 包装器）在高频调用时出现 `PC=0x7` 崩溃。定位过程：
+
+- `GOGC=off` 与 `GODEBUG=asyncpreemptoff=1` 下仍复现，排除 GC 与异步抢占作为唯一触发；
+- 1000 次调用不崩溃，1000 万次调用崩溃，符合运行一段时间后发生**同步抢占/栈增长路径**的特征；
+- 检查镜像与 metadata exe：
+  - 模块对象 `myos/mod14.MaxInt` 代码 70 字节，`Max[go.shape.int]` 位于偏移 0x50；
+  - metadata exe 的 `MaxInt` 位于 0x4ada80，`Max[go.shape.int]` 位于 0x4adae0（下个 ftab 入口间距 0x60）；
+  - 两者代码字节一致，但函数间 padding/下一个函数入口不同，pclntab 的 ftab 大小来自 metadata exe。
+- 当前 `.myx` 的 pclntab/栈映射来自**另行编译的 metadata exe**，不能保证与模块对象在泛型实例化、padding 和抢占/栈增长路径上完全一致；这会在抢占/栈展开时使用错误的函数边界/栈映射。
+
+结论：这是 `myosimage2` 使用独立 metadata exe 的架构性缺陷，修法不是继续打补丁，而是把 pclntab/栈映射与模块文本从**同一次链接**产生（即链接器直接输出 `.myx`）。mod14 已从共享 benchmark 中移除，当前 benchmark 不包含泛型包装器。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
