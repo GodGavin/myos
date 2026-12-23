@@ -35,6 +35,8 @@ jobs:
           cp "$SRC/os/myos_alias.go" go/src/os/
           cp "$SRC/reflect/myos_alias.go" go/src/reflect/
           cp "$SRC/sync/atomic/myos_alias.go" go/src/sync/atomic/
+          cp "$SRC/cmd/link/internal/ld/deadcode.go" go/src/cmd/link/internal/ld/
+          cp "$SRC/cmd/link/internal/ld/main.go" go/src/cmd/link/internal/ld/
 
       - name: Build patched Go toolchain
         shell: cmd
@@ -42,6 +44,14 @@ jobs:
           cd /d %RUNNER_TEMP%\go\src
           for /f "delims=" %%i in ('go env GOROOT') do set GOROOT_BOOTSTRAP=%%i
           make.bat
+
+      - name: Generate full stdlib imports
+        shell: bash
+        run: |
+          set -eux
+          GOROOT="$RUNNER_TEMP/go"
+          export GOTOOLCHAIN=local GO111MODULE=off GOPROXY=off GOOS=windows GOARCH=amd64 CGO_ENABLED=0
+          GO="$GOROOT/bin/go.exe" bash research/verify/gen-stdlib-imports.sh windows amd64 "$GOROOT/src/cmd/myosmeta/stdlib_all.go" main
 
       - name: Build Windows host loader
         shell: cmd
@@ -51,7 +61,7 @@ jobs:
           set GO111MODULE=off
           set GOPROXY=off
           if not exist research\verify\bin mkdir research\verify\bin
-          "%GOROOT%\bin\go.exe" build -o research\verify\bin\myosmeta.exe cmd\myosmeta
+          "%GOROOT%\bin\go.exe" build -ldflags=-myoskeepall -o research\verify\bin\myosmeta.exe cmd\myosmeta
 
       - name: Run .myx tests natively
         shell: pwsh
