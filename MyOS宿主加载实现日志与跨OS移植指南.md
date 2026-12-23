@@ -1024,6 +1024,7 @@ mod14（泛型 `MaxInt` 包装器）在高频调用时出现 `PC=0x7` 崩溃。�
   - 模块对象 `myos/mod14.MaxInt` 代码 70 字节，`Max[go.shape.int]` 位于偏移 0x50；
   - metadata exe 的 `MaxInt` 位于 0x4ada80，`Max[go.shape.int]` 位于 0x4adae0（下个 ftab 入口间距 0x60）；
   - 两者代码字节一致，但函数间 padding/下一个函数入口不同，pclntab 的 ftab 大小来自 metadata exe。
+- 临时把 `MaxInt` 改成不调用泛型的手写比较（仍保留相同调用路径和入口）后，10M 次基准调用不再崩溃；只保留泛型调用时崩溃，说明问题集中在 `Max[go.shape.int]` 泛型实例的函数边界/栈映射，而不是 `callAdd` 或包装器本身。
 - 当前 `.myx` 的 pclntab/栈映射来自**另行编译的 metadata exe**，不能保证与模块对象在泛型实例化、padding 和抢占/栈增长路径上完全一致；这会在抢占/栈展开时使用错误的函数边界/栈映射。
 
 结论：这是 `myosimage2` 使用独立 metadata exe 的架构性缺陷，修法不是继续打补丁，而是把 pclntab/栈映射与模块文本从**同一次链接**产生（即链接器直接输出 `.myx`）。mod14 已从共享 benchmark 中移除，当前 benchmark 不包含泛型包装器。
