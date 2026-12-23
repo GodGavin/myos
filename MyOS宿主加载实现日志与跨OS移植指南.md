@@ -569,6 +569,24 @@ loader 新增宿主导出：`sort.Ints`、`strings.Split`、`bytes.Equal`、`str
 
 未验证：`sort.Slice`（回调模块比较函数）、`strings.Builder`/`bytes.Buffer` 等需要堆分配/方法表的类型、`strconv.ParseInt` 等更多函数、`time`/`os`/`net` 等更大 API 面。
 
+### 2.26 宿主标准库回调模块闭包：sort.Slice（mod69）
+
+`mod69` 用 `sort.Slice` 排序模块切片并传入模块闭包：
+
+```go
+a := []int{5, 2, 9, 1}
+sort.Slice(a, func(i, j int) bool { return a[i] < a[j] })
+return a[0]*1000 + a[1]*100 + a[2]*10 + a[3] // [1 2 5 9] → 1259
+```
+
+镜像 imports：`type:[]int`、`runtime.newobject`、`runtime.convTslice`、`sort.Slice`、`runtime.morestack_noctxt`、`runtime.panicBounds`、`sort..inittask`（init 标记跳过）、`runtime.memequal64`、`runtime.memequal_varlen`、`type:int`、`type:uintptr`。
+
+loader 新增宿主导出：`sort.Slice`、`runtime.panicBounds`（宿主 runtime 符号）。
+
+结果：`Run()=1259`、`module-sort-slice-callback-ok`。宿主 `sort.Slice`（含 reflectlite 对模块 `[]int` 的访问）回调模块生成的闭包函数（host → module function value），验证闭包捕获、ABI 回调、宿主 stdlib 与模块代码双向交互。镜像 [mod69-meta.myx](<research/proto/build/mod69-meta.myx>)：symbols=22 imports=11 relocs=39 text=257 data=536，SHA256=`b2dde8c94e36a03934f8041254c3e5314212b0a650259faff3d5084d95bcc367`。GitHub CI：Linux [51219973296](https://github.com/GodGavin/myos/actions/runs/51219973296)、Windows [51220465214](https://github.com/GodGavin/myos/actions/runs/51220465214) 均通过（36 个镜像）。
+
+未验证：回调中 panic 穿过宿主栈、异步保留闭包（sort.Slice 只在调用期间使用）、slice 元素为指针/结构体的排序比较、`sort.SliceStable`。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
