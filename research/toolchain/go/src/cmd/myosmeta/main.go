@@ -921,25 +921,6 @@ func main() {
 	nextTypeSlot = base + alignUp(uintptr(nextTypeSlot-base), 8)
 	nextTramp := base + textSize + uintptr(len(data)) + 256
 	nextTramp = base + alignUp(uintptr(nextTramp-base), 16)
-	typeSlots := map[string]uintptr{}
-	rewriteType := func(site uintptr, name string, exp hostExport) {
-		start := site - 3
-		b0 := *(*byte)(unsafe.Pointer(start))
-		b1 := *(*byte)(unsafe.Pointer(start + 1))
-		b2 := *(*byte)(unsafe.Pointer(start + 2))
-		if b0 < 0x48 || b0 > 0x4f || b1 != 0x8d || (b2&0xc7) != 0x05 {
-			panic("unexpected type load instruction")
-		}
-		slot, ok := typeSlots[name]
-		if !ok {
-			slot = nextTypeSlot
-			nextTypeSlot += 8
-			*(*uint64)(unsafe.Pointer(slot)) = uint64(exp.Addr)
-			typeSlots[name] = slot
-		}
-		*(*byte)(unsafe.Pointer(start + 1)) = 0x8b
-		*(*int32)(unsafe.Pointer(start + 3)) = int32(slot - (start + 7))
-	}
 	var moduleType45 uintptr
 	for i, s := range img.syms {
 		if s.name == "type:myos/mod45.T" && s.section == 1 {
@@ -997,164 +978,28 @@ func main() {
 		typesBase = dataBase + uintptr(typeMin)
 	}
 	typesLimit := typesBase + uintptr(typeMax-typeMin)
-	canonicalOffs := map[int32]uintptr{}
-	tramps := map[string]uintptr{}
-	for _, r := range img.relocs {
-		site := base + uintptr(r.offset)
-		if r.section == 1 {
-			site = dataBase + uintptr(r.offset)
-		}
-		var target uintptr
-		var hostTypeAddr uintptr
-		typ := r.typ & 0x7fff
-		if typ == 23 || typ == 24 || typ == 10 || typ == 99 || typ == 25 {
-			continue
-		}
-		if r.symIndex != 0xffffffff && int(r.symIndex) < len(symAddr) {
-			sname := img.syms[r.symIndex].name
-			if strings.HasPrefix(sname, "type:") {
-				if exp, ok := exports[sname]; ok && typ == 14 {
-					rewriteType(site, sname, exp)
-					continue
-				}
-			}
-			if exp, ok := exports[sname]; ok && typ == 7 {
-				target = exp.Addr
-			} else if strings.HasPrefix(sname, "type:") && !strings.HasPrefix(sname, "type:myos/") && (typ == 1 || typ == 5 || typ == 26) {
-				if exp, ok := exports[sname]; ok {
-					if typ == 5 || typ == 26 {
-						// Keep a module-relative TypeOff and record the canonical
-						// host type in md.typemap, so resolveTypeOff returns the
-						// host's type descriptor (canonical identity).
-						target = symAddr[r.symIndex]
-						hostTypeAddr = exp.Addr
-					} else {
-						target = exp.Addr
-					}
-				} else {
-					target = symAddr[r.symIndex]
-				}
-			} else {
-				target = symAddr[r.symIndex]
-			}
-			// type:.namedata symbols have an 8-byte abi.Name header inserted by
-			// the image builder; references from NameOff/Name.Bytes point at the
-			// name data after that header. The synthetic relocation that fills
-			// the header's Bytes pointer is the only one that keeps the raw
-			// symbol address (it has addend 8 and sits at the header itself).
-			if strings.HasPrefix(sname, "type:.namedata") {
-				rs := img.syms[r.symIndex]
-				synthetic := typ == 1 && r.addend == 8 && r.section == rs.section && r.offset == rs.offset
-				if !synthetic {
-					target = symAddr[r.symIndex] + 8
-				}
-			}
-		} else {
-			if int(r.importIdx) >= len(img.imports) {
-				panic("bad import index")
-			}
-			imp := img.imports[r.importIdx]
-			name := imp.name
-			if name == "runtime.writeBarrier" {
-				start := site - 2
-				if *(*byte)(unsafe.Pointer(start)) != 0x83 || *(*byte)(unsafe.Pointer(start+1)) != 0x3d {
-					panic("unexpected writeBarrier instruction")
-				}
-				exp, ok := exports[name]
-				if !ok {
-					panic("unresolved host export: " + name)
-				}
-				if nextTramp+16 > base+textSize+uintptr(len(data))+4096 {
-					panic("trampoline area full")
-				}
-				stub := nextTramp
-				nextTramp += 16
-				*(*byte)(unsafe.Pointer(stub)) = 0x50
-				*(*byte)(unsafe.Pointer(stub + 1)) = 0x48
-				*(*byte)(unsafe.Pointer(stub + 2)) = 0xb8
-				*(*uint64)(unsafe.Pointer(stub + 3)) = uint64(exp.Addr)
-				*(*byte)(unsafe.Pointer(stub + 11)) = 0x83
-				*(*byte)(unsafe.Pointer(stub + 12)) = 0x38
-				*(*byte)(unsafe.Pointer(stub + 13)) = 0x00
-				*(*byte)(unsafe.Pointer(stub + 14)) = 0x58
-				*(*byte)(unsafe.Pointer(stub + 15)) = 0xc3
-				*(*byte)(unsafe.Pointer(start)) = 0xe8
-				*(*int32)(unsafe.Pointer(start + 1)) = int32(stub - (start + 5))
-				*(*byte)(unsafe.Pointer(start + 5)) = 0x90
-				*(*byte)(unsafe.Pointer(start + 6)) = 0x90
-				continue
-			}
-			if typ == 23 {
-				continue
-			}
-			exp, ok := exports[name]
-			if !ok {
-				panic("unresolved host export: " + name)
-			}
-			if exp.ABI != imp.abi {
-				panic(fmt.Sprintf("ABI mismatch for %s: image %d host %d", name, imp.abi, exp.ABI))
-			}
-			if strings.HasPrefix(name, "type:") && r.section == 0 {
-				rewriteType(site, name, exp)
-				continue
-			}
-			target = exp.Addr
-			if typ == 7 {
-				var tramp uintptr
-				tramp, ok = tramps[name]
-				if !ok {
-					if nextTramp+16 > base+textSize+uintptr(len(data))+4096 {
-						panic("trampoline area full")
-					}
-					tramp = nextTramp
-					nextTramp += 16
-					copy(unsafe.Slice((*byte)(unsafe.Pointer(tramp)), 14), []byte{0xff, 0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0})
-					*(*uint64)(unsafe.Pointer(tramp + 6)) = uint64(target)
-					tramps[name] = tramp
-				}
-				target = tramp
-			}
-		}
-		switch typ {
-		case 7, 14:
-			*(*int32)(unsafe.Pointer(site)) = int32(int64(target) + r.addend - int64(site+4))
-		case 1:
-			*(*uint64)(unsafe.Pointer(site)) = uint64(target) + uint64(r.addend)
-		case 5, 26:
-			var addrBase uintptr
-			if r.symIndex != 0xffffffff && int(r.symIndex) < len(symAddr) {
-				ts := img.syms[r.symIndex]
-				if ts.section == 1 && target >= typesBase && target < typesLimit {
-					addrBase = typesBase
-				} else if ts.section == 0 {
-					addrBase = base
-				}
-			}
-			if addrBase == 0 {
-				// Fallback: offset relative to the containing symbol (legacy
-				// behavior; used only for symbols outside the types section).
-				for i, s := range img.syms {
-					if s.section == r.section && r.offset >= s.offset && r.offset < s.offset+s.size {
-						addrBase = symAddr[i]
-						break
-					}
-				}
-			}
-			if addrBase == 0 {
-				panic("R_ADDROFF: base not found")
-			}
-			off := int64(target) + r.addend - int64(addrBase)
-			if off < -1<<31 || off > 1<<31-1 {
-				panic(fmt.Sprintf("R_ADDROFF out of range: %d", off))
-			}
-			if hostTypeAddr != 0 {
-				canonicalOffs[int32(off)] = hostTypeAddr
-			}
-			*(*uint32)(unsafe.Pointer(site)) = uint32(off)
-		default:
-			panic(fmt.Sprintf("unsupported reloc type %d", typ))
-		}
+	state := &myoscore.RelocState{
+		Base: base, DataBase: dataBase,
+		TextSize: uintptr(textSize), DataSize: uintptr(len(data)),
+		SymAddr: symAddr,
+		Exports: exports,
+		TypesBase: typesBase, TypesLimit: typesLimit,
+		NextTypeSlot: nextTypeSlot, NextTramp: nextTramp,
 	}
+	state.Syms = make([]myoscore.RelocSymbol, len(img.syms))
+	for i, s := range img.syms {
+		state.Syms[i] = myoscore.RelocSymbol{Name: s.name, Section: s.section, Offset: s.offset, Size: s.size, Kind: s.kind, ABI: s.abi}
+	}
+	state.Imports = make([]myoscore.RelocImport, len(img.imports))
+	for i, imp := range img.imports {
+		state.Imports[i] = myoscore.RelocImport{Name: imp.name, ABI: imp.abi}
+	}
+	state.Relocs = make([]myoscore.Reloc, len(img.relocs))
+	for i, r := range img.relocs {
+		state.Relocs[i] = myoscore.Reloc{Section: r.section, Offset: r.offset, Typ: r.typ, SymIndex: r.symIndex, ImportIdx: r.importIdx, Addend: r.addend}
+	}
+	myoscore.Relocate(state)
+	canonicalOffs := state.CanonicalOffs
 	md.pcHeader = (*pcHeader)(unsafe.Pointer(&pclnData[0]))
 	md.funcnametab = pclnData[funcnameOff:cuOff]
 	cutabBytes := pclnData[cuOff:filetabOff]
