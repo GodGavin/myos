@@ -22,9 +22,9 @@ Both test scripts require `module-interface-canonical-ok` for `mod46`, i.e. the 
 
 The verified images are:
 
-`mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40 mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54 mod55 mod56 mod57 mod58 mod59 mod60 mod61 mod62 mod64 mod65 mod66 mod67 mod68`.
+`mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mod40 mod41 mod42 mod44 mod45 mod46 mod47 mod51 mod52 mod53 mod54 mod55 mod56 mod57 mod58 mod59 mod60 mod61 mod62 mod64 mod65 mod66 mod67 mod68 mod69`.
 
-Verified runs: Linux [51218438318](https://github.com/GodGavin/myos/actions/runs/51218438318), Windows [51218881035](https://github.com/GodGavin/myos/actions/runs/51218881035).
+Verified runs: Linux [51219973296](https://github.com/GodGavin/myos/actions/runs/51219973296), Windows [51220465214](https://github.com/GodGavin/myos/actions/runs/51220465214).
 
 - `mod46`: module-defined interface type × host implementation obtains the itab from `runtime.getitab`; output `module-interface-canonical-ok`.
 - `mod53`: module-defined interface × module implementation through the compiler-generated static itab (`go:itab.*`), including `R_METHODOFF` method tables and a value-receiver method wrapper; output `module-iface-static-itab-ok`. The loader also resolves `runtime.getitab(module interface, module impl)` through the UncommonType method table and calls `itab.Fun[0]`; output `getitab-call=42`, `module-iface-getitab-ok`.
@@ -42,6 +42,7 @@ Verified runs: Linux [51218438318](https://github.com/GodGavin/myos/actions/runs
 - `mod66`: generic module init execution — the loader finds `<pkg>..inittask`, calls `runtime.MyOSRunInitTask`, and runs all compiler-generated init functions in order before the entry; output `module-init-task=2`, `Run()=42`, `module-multi-init-ok`.
 - `mod67`: multi-object module image and multi-package init dependency order — `myosimage2` accepts comma-separated objects; the loader orders `<pkg>..inittask` tasks by `R_INITORDER` (type 99) and runs each via `runtime.MyOSRunInitTask`; output `module-init-task=2`, `Run()=42`, `module-multi-package-init-ok`.
 - `mod68`: more standard-library calls — `sort.Ints`, `strings.Split`, `bytes.Equal`, `strconv.Atoi`; output `Run()=47`, `module-stdlib-sort-ok`.
+- `mod69`: host stdlib calls back into a module closure — `sort.Slice(a, func(i, j int) bool { ... })` sorts `[5,2,9,1]` into `[1,2,5,9]`; output `Run()=1259`, `module-sort-slice-callback-ok`.
 
 Repository scope: this repository currently contains the minimal CI set (MyOS-specific Go source files, the 20 `.myx` images, docs, workflows and test scripts). The full module source corpus and verification tools remain in the local workspace and have not all been pushed yet.
 
