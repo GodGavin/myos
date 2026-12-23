@@ -2420,6 +2420,10 @@ mod14 高频调用崩溃在 `GOGC=off` 和 `GODEBUG=asyncpreemptoff=1` 下仍复
 
 Linux 运行 Linux-targeted 镜像成功；Linux 加载 Windows-targeted 镜像被拒绝（`target mismatch: windows/amd64`）。Windows 运行 Windows-targeted 镜像成功；Windows 加载 Linux-targeted 镜像被拒绝（`target mismatch: linux/amd64`）。CI Linux [51401854608](https://github.com/GodGavin/myos/actions/runs/51401854608)、Windows [51402726397](https://github.com/GodGavin/myos/actions/runs/51402726397) 通过。
 
+### 1.103 OS 专属 build-tag 模块
+
+`prog82` 通过 `//go:build linux`/`windows` 提供不同 `osValue()`：Linux-targeted 镜像 `Run()=1`，Windows-targeted 镜像 `Run()=2`；双端 host 各自运行并通过 target mismatch 反向检查。CI Linux [51407197774](https://github.com/GodGavin/myos/actions/runs/51407197774)、Windows [51407916596](https://github.com/GodGavin/myos/actions/runs/51407916596) 通过。另记录一次 Linux CI mod65 的 `runtime.scanblock` 崩溃（重跑通过），说明模块栈扫描存在不稳定风险。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
