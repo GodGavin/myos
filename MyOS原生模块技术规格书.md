@@ -549,6 +549,8 @@ UnloadModule(handle) -> status
 
 112. **目标选择正负验证**：Linux 运行 linux/amd64 镜像成功、拒绝 windows/amd64（`target mismatch: windows/amd64`）；Windows 运行 windows/amd64 镜像成功、拒绝 linux/amd64（`target mismatch: linux/amd64`）。CI Linux [51401854608](https://github.com/GodGavin/myos/actions/runs/51401854608)、Windows [51402726397](https://github.com/GodGavin/myos/actions/runs/51402726397) 通过。
 
+113. **OS 专属 build-tag 模块验证**：`prog82` 通过 `//go:build linux`/`windows` 提供不同 `osValue()`；Linux-targeted 镜像 `Run()=1`，Windows-targeted 镜像 `Run()=2`；双端 host 运行并做 target mismatch 检查。CI Linux [51407197774](https://github.com/GodGavin/myos/actions/runs/51407197774)、Windows [51407916596](https://github.com/GodGavin/myos/actions/runs/51407916596) 通过。记录：一次 Linux CI mod65 出现 `runtime.scanblock` 崩溃，重跑通过，模块栈映射不稳定问题仍未解决。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
