@@ -122,12 +122,8 @@ func putRecord(w *bytes.Buffer, tag uint32, payload []byte) {
 
 func main() {
 	if len(os.Args) < 4 {
-		fmt.Fprintln(os.Stderr, "usage: myosimage2 <object.o> <entry-symbol> <out.myx> [target] [metadata-exe]")
+		fmt.Fprintln(os.Stderr, "usage: myosimage2 <object.o[,object2.o...]> <entry-symbol> <out.myx> [target] [metadata-exe]")
 		os.Exit(2)
-	}
-	b, err := os.ReadFile(os.Args[1])
-	if err != nil {
-		panic(err)
 	}
 	entryName := os.Args[2]
 	outPath := os.Args[3]
@@ -139,76 +135,103 @@ func main() {
 	if len(os.Args) > 5 {
 		metadataExe = os.Args[5]
 	}
-	obj, err := extractObject(b)
-	if err != nil {
-		panic(err)
+	type objCtx struct {
+		r      *goobj.Reader
+		refs   map[goobj.SymRef]string
+		imgMap map[int]int
 	}
-	r := goobj.NewReaderFromBytes(obj, true)
-	if r == nil {
-		panic("cannot read Go object")
+	var objs []*objCtx
+	for _, path := range strings.Split(os.Args[1], ",") {
+		path = strings.TrimSpace(path)
+		if path == "" {
+			continue
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			panic(err)
+		}
+		obj, err := extractObject(b)
+		if err != nil {
+			panic(err)
+		}
+		r := goobj.NewReaderFromBytes(obj, true)
+		if r == nil {
+			panic("cannot read Go object: " + path)
+		}
+		refs := make(map[goobj.SymRef]string)
+		for i := 0; i < r.NRefName(); i++ {
+			rn := r.RefName(i)
+			refs[rn.Sym()] = rn.Name(r)
+		}
+		objs = append(objs, &objCtx{r: r, refs: refs})
 	}
-	refs := make(map[goobj.SymRef]string)
-	for i := 0; i < r.NRefName(); i++ {
-		rn := r.RefName(i)
-		refs[rn.Sym()] = rn.Name(r)
-	}
-	nalldef := r.NSym() + r.NHashed64def() + r.NHasheddef() + r.NNonpkgdef()
 	type symInfo struct {
-		name       string
-		section    int
-		offset     int
-		size       int
-		kind       int
-		abi        int
-		origIndex  int
-		relocs     []goobj.Reloc
+		name      string
+		section   int
+		offset    int
+		size      int
+		kind      int
+		abi       int
+		objIdx    int
+		origIndex int
+		relocs    []goobj.Reloc
 	}
 	var syms []symInfo
 	var text, data []byte
-	imgIndex := make(map[int]int)
-	for i := 0; i < nalldef; i++ {
-		s := r.Sym(uint32(i))
-		kind := objabi.SymKind(s.Type())
-		isText := kind == objabi.STEXT
-		isData := kind == objabi.SRODATA || kind == objabi.SNOPTRDATA || kind == objabi.SDATA ||
-			kind == objabi.SBSS || kind == objabi.SNOPTRBSS
-		if !isText && !isData {
-			continue
-		}
-		name := s.Name(r)
-		if name == "" {
-			continue
-		}
-		var sec int
-		var off int
-		if isText {
-			text = append(text, make([]byte, alignUp(len(text), 16)-len(text))...)
-			off = len(text)
-			text = append(text, r.Data(uint32(i))...)
-			sec = 0
-		} else {
-			data = append(data, make([]byte, alignUp(len(data), 8)-len(data))...)
-			off = len(data)
-			d := r.Data(uint32(i))
-			if strings.HasPrefix(name, "type:.namedata") {
-				data = append(data, make([]byte, 8)...)
+	for oi, oc := range objs {
+		r := oc.r
+		oc.imgMap = make(map[int]int)
+		nalldef := r.NSym() + r.NHashed64def() + r.NHasheddef() + r.NNonpkgdef()
+		for i := 0; i < nalldef; i++ {
+			s := r.Sym(uint32(i))
+			kind := objabi.SymKind(s.Type())
+			isText := kind == objabi.STEXT
+			isData := kind == objabi.SRODATA || kind == objabi.SNOPTRDATA || kind == objabi.SDATA ||
+				kind == objabi.SBSS || kind == objabi.SNOPTRBSS
+			if !isText && !isData {
+				continue
 			}
-			data = append(data, d...)
-			if len(d) < int(s.Siz()) {
-				data = append(data, make([]byte, int(s.Siz())-len(d))...)
+			name := s.Name(r)
+			if name == "" {
+				continue
 			}
-			sec = 1
+			var sec int
+			var off int
+			if isText {
+				text = append(text, make([]byte, alignUp(len(text), 16)-len(text))...)
+				off = len(text)
+				text = append(text, r.Data(uint32(i))...)
+				sec = 0
+			} else {
+				data = append(data, make([]byte, alignUp(len(data), 8)-len(data))...)
+				off = len(data)
+				d := r.Data(uint32(i))
+				if strings.HasPrefix(name, "type:.namedata") {
+					data = append(data, make([]byte, 8)...)
+				}
+				data = append(data, d...)
+				if len(d) < int(s.Siz()) {
+					data = append(data, make([]byte, int(s.Siz())-len(d))...)
+				}
+				sec = 1
+			}
+			si := len(syms)
+			oc.imgMap[i] = si
+			relocs := make([]goobj.Reloc, r.NReloc(uint32(i)))
+			copy(relocs, r.Relocs(uint32(i)))
+			size := int(s.Siz())
+			if !isText && strings.HasPrefix(name, "type:.namedata") {
+				size += 8
+			}
+			syms = append(syms, symInfo{name: name, section: sec, offset: off, size: size,
+				kind: int(kind), abi: int(s.ABI()), objIdx: oi, origIndex: i, relocs: relocs})
 		}
-		si := len(syms)
-		imgIndex[i] = si
-		relocs := make([]goobj.Reloc, r.NReloc(uint32(i)))
-		copy(relocs, r.Relocs(uint32(i)))
-		size := int(s.Siz())
-		if !isText && strings.HasPrefix(name, "type:.namedata") {
-			size += 8
+	}
+	byName := make(map[string]int, len(syms))
+	for i := range syms {
+		if _, ok := byName[syms[i].name]; !ok {
+			byName[syms[i].name] = i
 		}
-		syms = append(syms, symInfo{name: name, section: sec, offset: off, size: size,
-			kind: int(kind), abi: int(s.ABI()), origIndex: i, relocs: relocs})
 	}
 	entryIndex := -1
 	for i := range syms {
@@ -232,13 +255,20 @@ func main() {
 	}
 	var rels []relInfo
 	for i := range syms {
+		oc := objs[syms[i].objIdx]
+		r := oc.r
 		for _, rel := range syms[i].relocs {
 			sr := rel.Sym()
-			targetName := refNameWithRefs(r, sr, refs)
+			targetName := refNameWithRefs(r, sr, oc.refs)
 			symIdx := -1
 			impIdx := -1
 			if idx, ok := resolveSymIdx(r, sr); ok {
-				if si, ok := imgIndex[idx]; ok {
+				if si, ok := oc.imgMap[idx]; ok {
+					symIdx = si
+				}
+			}
+			if symIdx < 0 {
+				if si, ok := byName[targetName]; ok {
 					symIdx = si
 				}
 			}
