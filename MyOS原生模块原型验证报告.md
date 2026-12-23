@@ -2396,6 +2396,10 @@ manifest 已扩展为全部 text/data ABI 版本 + 类型描述符；loader 优�
 
 mod80 用 320 个并发 ReadAt + 320 个并发 WriteAt（ring 256 项），Linux QEMU/CI 输出 `io-uring submits=644 completions=644`、`module-stress-file-io-ok`；Windows 通过。CI Linux [51375082030](https://github.com/GodGavin/myos/actions/runs/51375082030)、Windows [51375911046](https://github.com/GodGavin/myos/actions/runs/51375911046) 通过（48 镜像）。验证 SQ 满 backpressure；未验证取消/超时/关闭竞态。
 
+### 1.97 mod81：finalizer、timer、栈增长、panic/recover
+
+mod81 递归 50000 层触发栈增长；panic/recover；模块类型对象经包级全局 `finalizerRoot` 被 `runtime.SetFinalizer` 注册并在 GC 后执行；goroutine + `time.After` select。Linux QEMU/Windows 输出 `Run()=42`、`module-runtime-features-ok`；CI Linux [51378407365](https://github.com/GodGavin/myos/actions/runs/51378407365)、Windows [51379115262](https://github.com/GodGavin/myos/actions/runs/51379115262) 通过（49 镜像）。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
