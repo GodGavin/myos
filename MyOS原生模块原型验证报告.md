@@ -2314,6 +2314,14 @@ mod67：`sub.Base=calc()=40`，`mod67.offset=sub.Base+2=42`，`Run` 返回 `sub.
 
 限制：`-l=4` 构建（78 个导入、大量 `reflect.(*rtype).*` 方法）、`reflect.Value` 的方法、未导出 `*reflect.rtype` canonical interning 未验证。
 
+### 1.84 模块直接使用 os 文件 API（mod75）
+
+`mod75` 在模块中执行 `os.CreateTemp(".", "myos75-*")`、`(*File).Write("hello")`、`Close`、`os.ReadFile`、`os.Remove`，成功返回 105。loader 导出 `os.CreateTemp`、`os.(*File).Name/Write/Close`、`os.Remove`、`sync/atomic.CompareAndSwapPointer/SwapPointer/StorePointer` 及 `type:*os.dirInfo`、`type:sync/atomic.noCopy`、`type:sync.Mutex`、`type:[]uintptr`、`type:[]uint8`；新增 fork 别名文件 `os/myos_alias.go`、`sync/atomic/myos_alias.go`。
+
+结果：`Run()=105`、`module-file-io-ok`。镜像 [mod75-meta.myx](<research/proto/build/mod75-meta.myx>)：symbols=124 imports=25 relocs=305 text=1002 data=4360，SHA256=`ccfa1330a7c2bc1001c2cdb3ef847c6d4102561db26ac66059e28d749376ec9c`。Linux [51234682359](https://github.com/GodGavin/myos/actions/runs/51234682359)、Windows [51235087506](https://github.com/GodGavin/myos/actions/runs/51235087506) 通过（43 个镜像）。Windows 宿主普通文件走 `FILE_FLAG_OVERLAPPED`/runtime IOCP 路径；Linux io_uring 尚未实现。
+
+限制：更多 os API/错误路径/并发与大文件、Linux io_uring 未验证。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
