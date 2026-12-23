@@ -74,6 +74,18 @@ jobs:
           export GOTOOLCHAIN=local GO111MODULE=off GOPROXY=off GOOS=windows GOARCH=amd64 CGO_ENABLED=0
           "$GOROOT/bin/go.exe" run cmd/myosgencheck
 
+      - name: Run module benchmarks
+        shell: pwsh
+        run: |
+          $root = $PWD.Path
+          $env:MYOS_TEST = '1'
+          $env:MYOS_BENCH = '1'
+          foreach ($m in @('mod8','mod30','mod31','mod32')) {
+            $img = Join-Path $root "research/proto/build/$m-meta.myx"
+            Write-Host "=== bench $m"
+            & (Join-Path $root 'research/verify/bin/myosmeta.exe') $img
+          }
+
       - name: Run .myx tests natively
         shell: pwsh
         run: pwsh -File research/verify/run-windows-native.ps1
