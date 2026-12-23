@@ -233,6 +233,10 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"strings.TrimSpace":        {ABI: 0, Addr: reflect.ValueOf(strings.TrimSpace).Pointer()},
 		"strings.ReplaceAll":       {ABI: 0, Addr: reflect.ValueOf(strings.ReplaceAll).Pointer()},
 		"strings.HasPrefix":        {ABI: 0, Addr: reflect.ValueOf(strings.HasPrefix).Pointer()},
+		"sort.Ints":                  {ABI: 0, Addr: reflect.ValueOf(sort.Ints).Pointer()},
+		"strings.Split":              {ABI: 0, Addr: reflect.ValueOf(strings.Split).Pointer()},
+		"bytes.Equal":                {ABI: 0, Addr: reflect.ValueOf(bytes.Equal).Pointer()},
+		"strconv.Atoi":               {ABI: 0, Addr: reflect.ValueOf(strconv.Atoi).Pointer()},
 		"strconv.Itoa":             {ABI: 0, Addr: reflect.ValueOf(strconv.Itoa).Pointer()},
 		"os.ReadFile":              {ABI: 0, Addr: reflect.ValueOf(os.ReadFile).Pointer()},
 	}
@@ -1622,6 +1626,13 @@ func main() {
 			panic("mod67 multi-package init/order failed")
 		}
 		fmt.Println("module-multi-package-init-ok")
+	} else if entryName == "myos/mod68.Run" {
+		r := callAdd(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 47)\n", r)
+		if r != 47 {
+			panic("mod68 stdlib sort/strings/bytes/strconv failed")
+		}
+		fmt.Println("module-stdlib-sort-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
