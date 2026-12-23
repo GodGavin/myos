@@ -201,6 +201,7 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"runtime.newproc":          {ABI: 0, Addr: rt("runtime.newproc", "")},
 		"runtime.gcWriteBarrier1":  {ABI: 0, Addr: rt("runtime.gcWriteBarrier1", "")},
 		"runtime.gcWriteBarrier2":  {ABI: 0, Addr: rt("runtime.gcWriteBarrier2", "")},
+		"runtime.gcWriteBarrier4":    {ABI: 0, Addr: rt("runtime.gcWriteBarrier4", "")},
 		"runtime.writeBarrier":     {ABI: 0, Addr: rt("runtime.writeBarrier", "")},
 		"runtime.newobject":        {ABI: 0, Addr: rt("runtime.newobject", "")},
 		"runtime.panicwrap":        {ABI: 0, Addr: reflect.ValueOf(hostPanicwrap).Pointer()},
@@ -225,6 +226,7 @@ func hostExports(syms map[string]uintptr) map[string]hostExport {
 		"runtime.interequal":       {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf((*any)(nil)).Elem())},
 		"type:interface {}":        {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*any)(nil)).Elem())},
 		"type:func() int":          {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(func() int { return 0 }))},
+		"type:time.Time":             {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(time.Time{}))},
 		"type:func() string":       {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(func() string { return "" }))},
 		"type:myos/mod45.T":        {ABI: 0, Addr: hostTypePtr(reflect.TypeOf(mod45.T{}))},
 		"type:myos/mod46.I":        {ABI: 0, Addr: hostTypePtr(reflect.TypeOf((*mod46.I)(nil)).Elem())},
@@ -1667,6 +1669,24 @@ func main() {
 			panic("mod71 time.Time methods failed")
 		}
 		fmt.Println("module-time-methods-ok")
+	} else if entryName == "myos/mod72.Save" {
+		callAdd(entryAddr, 0, 0)
+		runtime.GC()
+		runIdx := -1
+		for i, s := range img.syms {
+			if s.name == "myos/mod72.Run" && s.section == 0 {
+				runIdx = i
+			}
+		}
+		if runIdx < 0 {
+			panic("mod72 Run symbol not found")
+		}
+		r := callAdd(symAddr[runIdx], 0, 0)
+		fmt.Printf("Run()=%d (want 2023)\n", r)
+		if r != 2023 {
+			panic("mod72 saved *time.Time GC root failed")
+		}
+		fmt.Println("module-heap-gc-root-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
