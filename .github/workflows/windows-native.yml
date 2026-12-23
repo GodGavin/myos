@@ -66,6 +66,26 @@ jobs:
           set LDFLAGS=-myoskeepall -myosmanifest=research\verify\bin\myosmeta.exe.myosmanifest
           "%GOROOT%\bin\go.exe" build -ldflags="%LDFLAGS%" -o research\verify\bin\myosmeta.exe cmd\myosmeta
 
+      - name: Build and run Windows-targeted module
+        shell: cmd
+        run: |
+          set GOROOT=%RUNNER_TEMP%\go
+          set GOTOOLCHAIN=local
+          set GO111MODULE=off
+          set GOPROXY=off
+          if not exist research\verify\bin mkdir research\verify\bin
+          "%GOROOT%\bin\go.exe" build -o research\verify\bin\myosimage2.exe cmd\myosimage2
+          set GO111MODULE=on
+          set GOPROXY=off
+          set GOOS=windows
+          set GOARCH=amd64
+          set CGO_ENABLED=0
+          "%GOROOT%\bin\go.exe" build -C research\proto\prog14 -gcflags=all=-l -o "%CD%\research\proto\build\mod14-win.o" myos/mod14
+          "%GOROOT%\bin\go.exe" build -C research\proto\prog14 -gcflags=all=-l -o "%CD%\research\verify\bin\prog14-win.exe" .\main
+          research\verify\bin\myosimage2.exe research\proto\build\mod14-win.o myos/mod14.MaxInt research\proto\build\mod14-win-meta.myx windows/amd64 research\verify\bin\prog14-win.exe
+          set MYOS_TEST=1
+          research\verify\bin\myosmeta.exe research\proto\build\mod14-win-meta.myx
+
       - name: Test shared core
         shell: bash
         run: |
