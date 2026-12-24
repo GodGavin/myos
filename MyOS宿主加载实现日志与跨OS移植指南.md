@@ -1252,6 +1252,19 @@ CI：Linux [51483319759](https://github.com/GodGavin/myos/actions/runs/514833197
 
 这验证了启动后真正运行期加载 `.myx` 的路径；仍未实现隐藏引用追踪、物理卸载和完整代际 GC 根管理。
 
+### 2.64 mod84：并发 close/error 竞态验证
+
+新增 [mod84](<research/proto/prog84/mod84/mod.go>)：
+
+- 1MB 临时文件写入并 Sync；
+- 8 个 goroutine 并发执行 2000 次 `ReadAt`；
+- 主 goroutine 在 1ms 后调用 `Close`；
+- 等待全部 goroutine；
+- 关闭后再次 `ReadAt` 必须返回错误；
+- 成功返回 42。
+
+Linux QEMU/Windows 本地输出 `Run()=42`、`module-close-race-ok`；CI Linux [51490734135](https://github.com/GodGavin/myos/actions/runs/51490734135)、Windows [51491582569](https://github.com/GodGavin/myos/actions/runs/51491582569) 通过（51 个镜像）。验证了普通文件并发读 + 关闭 + 关闭后错误路径；仍未验证 io_uring/IOCP 取消语义与极端关闭竞态。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
