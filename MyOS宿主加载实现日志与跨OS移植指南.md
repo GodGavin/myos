@@ -1770,6 +1770,20 @@ CI：Linux [51608245581](https://github.com/GodGavin/myos/actions/runs/516082455
 
 这实现了按符号的 ABI 版本（ABI0/ABIInternal）校验；完整的 Go 类型签名 hash 仍未实现。
 
+### 2.97 manifest per-symbol ABI 元数据摘要
+
+manifest 新增 `abi_digest`：
+
+- linker 对全部 `{name, kind, ABI}` 排序后计算 SHA-256；
+- loader `LoadManifestChecked` 校验摘要，不匹配直接拒绝；
+- 旧 manifest 没有摘要时兼容接受；
+- 新增 `bad-abidigest` CI 测试：fake manifest `abi_digest=deadbeef` 被拒绝，输出：
+  `manifest ABI digest mismatch`。
+
+该摘要覆盖 per-symbol ABI 版本/kind 元数据，不是完整 Go 函数参数/返回值类型签名 hash；完整签名摘要仍未实现。
+
+CI：Linux [51614581970](https://github.com/GodGavin/myos/actions/runs/51614581970)、Windows [51615447257](https://github.com/GodGavin/myos/actions/runs/51615447257) 通过（60 镜像）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
