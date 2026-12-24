@@ -202,6 +202,21 @@ if ($badRc -eq 0 -or $badText -notmatch 'unsupported MyOS manifest version 99') 
   Write-Host 'FAIL bad-manifest'
   exit 1
 }
+Write-Host "=== bad-buildid"
+$env:MYOS_TEST = '1'
+$badBuildID = [System.IO.Path]::GetTempFileName()
+Set-Content -Path $badBuildID -Value '{"version":1,"build_id":"deadbeef/cafebabe","entries":[]}' -Encoding ASCII
+$env:MYOS_MANIFEST = $badBuildID
+$badBidOut = & $loader (Join-Path $root 'research/proto/build/mod8-meta.myx') 2>&1
+$badBidRc = $LASTEXITCODE
+$badBidText = ($badBidOut | Out-String)
+Write-Host ($badBidText.Trim())
+Remove-Item Env:MYOS_MANIFEST
+Remove-Item -Force $badBuildID
+if ($badBidRc -eq 0 -or $badBidText -notmatch 'manifest build ID deadbeef/cafebabe does not match host') {
+  Write-Host 'FAIL bad-buildid'
+  exit 1
+}
 Write-Host "=== abi-mismatch"
 $env:MYOS_TEST = '1'
 $abiOut = & $loader (Join-Path $root 'research/proto/build/mod14-abi-bad.myx') 2>&1
