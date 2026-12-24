@@ -424,6 +424,13 @@ func RunTests(env HarnessEnv) {
 			panic("mod81 finalizer/timer/stack/panic failed")
 		}
 		fmt.Println("module-runtime-features-ok")
+	} else if entryName == "myos/mod84.Run" {
+		r := env.Call(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 42)\n", r)
+		if r != 42 {
+			panic("mod84 close/error race failed")
+		}
+		fmt.Println("module-close-race-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
