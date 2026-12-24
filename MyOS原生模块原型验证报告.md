@@ -2564,6 +2564,10 @@ mod91 使用 loopback TCP listen/dial、goroutine Accept、io.ReadFull、timer �
 
 mod92 覆盖 sort.Slice、regexp、sync/atomic.Int64、WaitGroup；Windows host 增加对应 blank imports。CI Linux [51575163522](https://github.com/GodGavin/myos/actions/runs/51575163522)、Windows [51575735319](https://github.com/GodGavin/myos/actions/runs/51575735319) 通过（58 镜像）。
 
+### 1.139 live 栈扫描改进
+
+MyOSModuleInUse 仅在 sched.sp 有效时扫描 [sched.sp, stack.hi)，减少未使用栈槽中的陈旧模块地址误判；mod79a/b 卸载通过。带类型模块卸载仍被保守检查/类型检查拒绝。CI Linux [51577892318](https://github.com/GodGavin/myos/actions/runs/51577892318)、Windows [51578682987](https://github.com/GodGavin/myos/actions/runs/51578682987) 通过（58 镜像）。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
