@@ -1626,6 +1626,16 @@ QEMU/Windows 输出 `Run()=42`、`module-sort-regexp-ok`。CI Linux [51575163522
 
 实验性尝试放宽为允许“有 types 但无 itabs”的模块卸载时，仍因 goroutine 栈上存在模块 text 地址（host 栈局部变量持有 entryAddr）被拒绝；该实验未启用，带类型模块卸载继续拒绝。隐藏引用追踪仍是未完成项。
 
+### 2.89 manifest host build ID 校验
+
+- linker `-myosmanifest` 现在写入 `build_id`；为避免 bootstrap 阶段 `cmd/internal/buildid` 不可用，linker 内用标准库实现 ELF PT_NOTE 与 PE raw build ID 读取；
+- loader `ValidateHostBuildID` 读取自身可执行文件 build ID 并校验；比较 action ID（最后一个 `/` 之前），因为链接后 Go 工具可能重写 content ID；
+- Linux initramfs 中 `os.Executable()` 可能因缺少 `/proc/self/exe` 失败，回退读取 `/init`；
+- 新增 `bad-buildid` CI 测试：fake manifest `{"version":1,"build_id":"deadbeef/cafebabe","entries":[]}` 必须被拒绝，输出：
+  `manifest build ID deadbeef/cafebabe does not match host ...`。
+
+CI：Linux [51582374696](https://github.com/GodGavin/myos/actions/runs/51582374696)、Windows [51583116981](https://github.com/GodGavin/myos/actions/runs/51583116981) 通过（58 镜像）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
