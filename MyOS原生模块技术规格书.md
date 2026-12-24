@@ -630,6 +630,8 @@ UnloadModule(handle) -> status
 
 153. **G7 计算/I/O 目标通过**：基准改为 native/module 交替采样、3 组中位数；mod86 计算目标 >=0.97，mod88 缓存文件读取 I/O 目标 >=0.90；CI 强制检查 `g7-compute-ok`/`g7-io-ok`。CI Linux [51593820698](https://github.com/GodGavin/myos/actions/runs/51593820698)：0.993/1.008；Windows [51594416967](https://github.com/GodGavin/myos/actions/runs/51594416967)：1.008/1.001。G7 计算/I/O 目标通过；小调用开销基准单独报告。
 
+154. **卸载前宿主堆/全局引用扫描**：`MyOSModuleInUse(p, base, size, skips)` 检查 goroutine 帧、其他模块 globals/bss、Go 堆已标记对象；跳过 md/pcln/ftab/findfunc；loader 清除引用并双 GC；Linux 按 base/size munmap；CI Linux [51601026336](https://github.com/GodGavin/myos/actions/runs/51601026336)、Windows [51601673372](https://github.com/GodGavin/myos/actions/runs/51601673372) 通过（60 镜像）。带 types/itabs 模块仍拒绝；保守扫描可能返回 Busy。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
