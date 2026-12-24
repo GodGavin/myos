@@ -16,6 +16,7 @@ type ImageBuilder interface {
 	SetTarget(target string)
 	SetPclntab(data []byte)
 	SetGofuncOffset(off int)
+	SetABI(abi string)
 	SetEntry(entry int)
 }
 
@@ -115,6 +116,10 @@ func ParseImage(b []byte, hostTarget string, bld ImageBuilder) error {
 			if len(p) >= 8 {
 				bld.SetGofuncOffset(int(binary.LittleEndian.Uint64(p)))
 			}
+		case 8:
+			po := 0
+			abi := ReadString(p, &po)
+			bld.SetABI(abi)
 		}
 	}
 	if sections != sectionCount || symbols != symbolCount || imports != importCount || relocs != relocCount {
