@@ -2588,6 +2588,10 @@ mod93 覆盖 compress/gzip 压缩/解压与 bytes.Equal 往返校验；Windows h
 
 MyOSModuleInUse 增加 other modules globals/bss 扫描与 Go 堆已标记对象扫描，跳过 md/pcln/ftab/findfunc 元数据；loader 清除引用并双 GC；Linux 按 base/size munmap。CI Linux [51601026336](https://github.com/GodGavin/myos/actions/runs/51601026336)、Windows [51601673372](https://github.com/GodGavin/myos/actions/runs/51601673372) 通过（60 镜像）。带 types/itabs 模块仍拒绝；保守扫描可能返回 Busy。
 
+### 1.145 无 itab 的类型模块卸载
+
+新增 `MyOSModuleHasItabs`、`MyOSPrepareModuleUnload`、`MyOSRestoreModuleTypemap`；loader 双 GC + FreeOSMemory 后堆/全局扫描。mod8 有 types 无 itabs 卸载成功（module-typed-unload-ok），mod46 有 itab 拒绝（module-unload-refused-ok），mod79a/b 卸载通过。CI Linux [51604605462](https://github.com/GodGavin/myos/actions/runs/51604605462)、Windows [51605407539](https://github.com/GodGavin/myos/actions/runs/51605407539) 通过（60 镜像）。仍有 itab 的模块返回 Busy，itab 表删除未实现。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
