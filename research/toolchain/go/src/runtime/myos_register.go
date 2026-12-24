@@ -42,6 +42,43 @@ func MyOSRegisterModule(p unsafe.Pointer) {
 // only safe for a quiescent module with no types/itabs and no live callers;
 // the host loader must enforce those preconditions and unmap the image only
 // after this returns.
+// MyOSModuleInUse conservatively reports whether any goroutine stack still
+// contains a code address in the module's text range. It is used to refuse
+// physical unload while module code may still be running. Hidden references
+// in the host heap are not covered by this check.
+func MyOSModuleInUse(p unsafe.Pointer) bool {
+	md := (*moduledata)(p)
+	w := stopTheWorld(stwUnknown)
+	inUse := false
+	ptrSize := unsafe.Sizeof(uintptr(0))
+	for _, gp := range allgs {
+		if gp == nil {
+			continue
+		}
+		if pc := gp.sched.pc; pc >= md.text && pc < md.etext {
+			inUse = true
+			break
+		}
+		lo := gp.stack.lo
+		hi := gp.stack.hi
+		if lo == 0 || hi <= lo || hi-lo > 1<<30 {
+			continue
+		}
+		for sp := lo; sp+ptrSize <= hi; sp += ptrSize {
+			v := *(*uintptr)(unsafe.Pointer(sp))
+			if v >= md.text && v < md.etext {
+				inUse = true
+				break
+			}
+		}
+		if inUse {
+			break
+		}
+	}
+	startTheWorld(w)
+	return inUse
+}
+
 func MyOSUnregisterModule(p unsafe.Pointer) {
 	w := stopTheWorld(stwUnknown)
 	md := (*moduledata)(p)
