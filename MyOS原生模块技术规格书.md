@@ -614,6 +614,8 @@ UnloadModule(handle) -> status
 
 145. **mod89 context/sync/timer 语料**：覆盖 goroutine、Mutex、WaitGroup、context.WithTimeout、timer、errors.Is；Windows host 增加 `_ "context"` blank import 解决本地 `unresolved host export: context.Background`；QEMU/Windows 输出 `module-context-sync-ok`；CI Linux [51567883335](https://github.com/GodGavin/myos/actions/runs/51567883335)、Windows [51568519314](https://github.com/GodGavin/myos/actions/runs/51568519314) 通过（55 镜像）。
 
+146. **mod90 json/sha256/hex 语料**：覆盖 encoding/json（struct tag）、crypto/sha256、encoding/hex；Windows host 增加对应 blank imports；QEMU/Windows 输出 `module-json-sha-ok`；CI Linux [51570365671](https://github.com/GodGavin/myos/actions/runs/51570365671)、Windows [51571019088](https://github.com/GodGavin/myos/actions/runs/51571019088) 通过（56 镜像）。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
