@@ -2480,6 +2480,10 @@ loader 填充模块 `md.Typelinks`，`myosTypelinksInitModule` 对模块类型�
 
 mod86 无 host 调用确定性计算循环；`benchPair` 增加 native/module 结果一致性检查。CI Linux [51515879885](https://github.com/GodGavin/myos/actions/runs/51515879885)、Windows [51516591627](https://github.com/GodGavin/myos/actions/runs/51516591627)：mod86 ratio 0.984/0.976（达到 0.97）；小工作量基准仍受调用开销影响，G7 未整体通过。
 
+### 1.118 io_uring 取消与关闭钩子
+
+io_uring 增加 `ASYNC_CANCEL`/`CANCEL_USERDATA`，记录 op.fd，FD.Close 调用 `cancelUringOps`；非 Linux 提供 stub。mod84 close 竞态在 QEMU 通过；CI Linux [51518302917](https://github.com/GodGavin/myos/actions/runs/51518302917)、Windows [51518803780](https://github.com/GodGavin/myos/actions/runs/51518803780) 通过。尚无独立 cancel 计数/确定性取消测试。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
