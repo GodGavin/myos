@@ -610,6 +610,8 @@ UnloadModule(handle) -> status
 
 143. **有类型模块卸载拒绝测试**：双端脚本对 mod8 调用 unloadModule，要求因 types or itabs 拒绝并输出 `module-unload-refused-ok`；CI Linux [51562963593](https://github.com/GodGavin/myos/actions/runs/51562963593)、Windows [51563516779](https://github.com/GodGavin/myos/actions/runs/51563516779) 通过（54 镜像）。
 
+144. **Windows IOCP 命名管道取消自测**：CreateNamedPipeW + CreateFile + overlapped ReadFile（ERROR_IO_PENDING）+ CancelIoEx + GetOverlappedResult（ERROR_OPERATION_ABORTED）；输出 `myos-windows-cancel-ok`。CI Linux [51565070674](https://github.com/GodGavin/myos/actions/runs/51565070674)、Windows [51565590191](https://github.com/GodGavin/myos/actions/runs/51565590191) 通过（54 镜像）。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
