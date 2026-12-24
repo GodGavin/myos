@@ -1470,6 +1470,25 @@ hot-gen2-after-unload=2
 
 限制：这不是通用安全卸载；有 types/itabs 的模块、仍存在隐藏引用的模块不能卸载。完整隐藏引用追踪和带类型模块卸载仍未完成。
 
+### 2.80 mod88：4MB 临时文件读写基准
+
+新增 [mod88](<research/proto/prog88/mod88/mod.go>)：
+
+- `os.CreateTemp` 创建临时文件；
+- 写入 4MB 数据；
+- Close 后用 `os.ReadFile` 读回；
+- 校验长度并删除临时文件；
+- 返回 4194304。
+
+共享 bench 增加 `benchNativeMod88`，`benchPair` 校验 native/module 结果一致。最新 CI：
+
+- Linux mod88 ratio = 1.112；
+- Windows mod88 ratio = 0.984；
+- mod86 计算基准 ratio = 0.995 / 1.016；
+- 小工作量基准仍波动（SumSlice 1M 1.647/0.968、mod31 0.941/1.245 等）。
+
+结论：4MB 文件 I/O 场景接近 native；G7 仍需统一基准方法和阈值，不能整体宣称通过。CI Linux [51558414745](https://github.com/GodGavin/myos/actions/runs/51558414745)、Windows [51559342721](https://github.com/GodGavin/myos/actions/runs/51559342721) 通过（54 镜像）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
