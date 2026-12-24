@@ -2556,6 +2556,10 @@ mod89 覆盖 goroutine、Mutex、WaitGroup、context.WithTimeout、timer、error
 
 mod90 覆盖 encoding/json（struct tag）、crypto/sha256、encoding/hex；Windows host 增加对应 blank imports。CI Linux [51570365671](https://github.com/GodGavin/myos/actions/runs/51570365671)、Windows [51571019088](https://github.com/GodGavin/myos/actions/runs/51571019088) 通过（56 镜像）。
 
+### 1.137 mod91 TCP loopback/netpoll
+
+mod91 使用 loopback TCP listen/dial、goroutine Accept、io.ReadFull、timer 超时；Windows host 增加 net/io blank imports。CI Linux [51572700923](https://github.com/GodGavin/myos/actions/runs/51572700923)、Windows [51573580000](https://github.com/GodGavin/myos/actions/runs/51573580000) 通过（57 镜像），输出 module-netpoll-ok。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
