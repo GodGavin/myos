@@ -3,6 +3,7 @@
 package main
 
 import (
+	_ "context"
 	"bytes"
 	"cmd/myoscore"
 	"cmd/myosmeta/mod46"
