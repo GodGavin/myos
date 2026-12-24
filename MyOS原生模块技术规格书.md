@@ -561,6 +561,8 @@ UnloadModule(handle) -> status
 
 118. **重复模块函数调用与栈增长交互诊断**：跳过 RunTests + 常量模块调用时 host growStack 正常；保留模块调用 10M 次崩溃；mod8（host makeslice）正常，mod14/helper（模块内调用）崩溃。线索指向模块到模块调用与栈增长/抢占交互；根因待定位，未修复。
 
+119. **mod83 对照**：模块 `Run()` 内部 10M 次调用模块内 helper、host 只调用一次，运行通过；mod14/helper 在 host 重复调用时崩溃。问题集中在重复 host→module 调用边界与栈增长/抢占交互；未修复。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
