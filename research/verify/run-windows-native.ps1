@@ -3,7 +3,7 @@ $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $loader = Join-Path $root 'research\verify\bin\myosmeta.exe'
 $images = @(
   'mod8', 'mod30', 'mod31', 'mod32', 'mod14', 'mod33', 'mod35', 'mod36', 'mod37', 'mod38',
-  'mod39', 'mod40', 'mod41', 'mod42', 'mod44', 'mod45', 'mod46', 'mod47', 'mod51', 'mod52', 'mod53', 'mod54', 'mod55', 'mod56', 'mod57', 'mod58', 'mod59', 'mod60', 'mod61', 'mod62', 'mod63', 'mod64', 'mod65', 'mod66', 'mod67', 'mod68', 'mod69', 'mod70', 'mod71', 'mod72', 'mod73', 'mod74', 'mod75', 'mod76', 'mod77', 'mod78', 'mod80', 'mod81', 'mod84', 'mod86', 'mod87', 'mod88', 'mod89', 'mod90', 'mod91', 'mod92'
+  'mod39', 'mod40', 'mod41', 'mod42', 'mod44', 'mod45', 'mod46', 'mod47', 'mod51', 'mod52', 'mod53', 'mod54', 'mod55', 'mod56', 'mod57', 'mod58', 'mod59', 'mod60', 'mod61', 'mod62', 'mod63', 'mod64', 'mod65', 'mod66', 'mod67', 'mod68', 'mod69', 'mod70', 'mod71', 'mod72', 'mod73', 'mod74', 'mod75', 'mod76', 'mod77', 'mod78', 'mod80', 'mod81', 'mod84', 'mod86', 'mod87', 'mod88', 'mod89', 'mod90', 'mod91', 'mod92', 'mod93'
 )
 $failed = @()
 foreach ($m in $images) {
@@ -140,6 +140,10 @@ foreach ($m in $images) {
   }
   elseif ($m -eq 'mod92' -and $text -notmatch 'module-sort-regexp-ok') {
     Write-Host "FAIL mod92: sort/regexp/atomic failed"
+    $failed += $m
+  }
+  elseif ($m -eq 'mod93' -and $text -notmatch 'module-gzip-ok') {
+    Write-Host "FAIL mod93: gzip failed"
     $failed += $m
   }
 }
