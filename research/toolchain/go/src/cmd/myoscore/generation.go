@@ -152,13 +152,13 @@ func (m *GenerationManager) SetRoute(route string, id uint64) error {
 		return ErrGenState
 	}
 	old := m.routes[route]
+	m.routePrev[route] = old
+	m.routes[route] = id
 	if old != 0 && old != id {
 		if oldg := m.gens[old]; oldg != nil && oldg.State() == GenActive && old != m.current && !m.routeUsesLocked(old) {
 			oldg.state.Store(uint32(GenDraining))
 		}
 	}
-	m.routePrev[route] = old
-	m.routes[route] = id
 	g.state.Store(uint32(GenActive))
 	m.cond.Broadcast()
 	return nil
