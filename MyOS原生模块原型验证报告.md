@@ -2592,6 +2592,10 @@ MyOSModuleInUse 增加 other modules globals/bss 扫描与 Go 堆已标记对象
 
 新增 `MyOSModuleHasItabs`、`MyOSPrepareModuleUnload`、`MyOSRestoreModuleTypemap`；loader 双 GC + FreeOSMemory 后堆/全局扫描。mod8 有 types 无 itabs 卸载成功（module-typed-unload-ok），mod46 有 itab 拒绝（module-unload-refused-ok），mod79a/b 卸载通过。CI Linux [51604605462](https://github.com/GodGavin/myos/actions/runs/51604605462)、Windows [51605407539](https://github.com/GodGavin/myos/actions/runs/51605407539) 通过（60 镜像）。仍有 itab 的模块返回 Busy，itab 表删除未实现。
 
+### 1.146 有 itab 模块卸载与隐藏引用拒绝恢复
+
+实现 itab 表移除/恢复 token（persistentalloc）与 typemap 恢复；mod53（有静态 itab）卸载成功（module-itab-unload-ok），mod8 类型模块卸载成功，mod53 在 host 全局持有 entry 时拒绝卸载并恢复 itab/typemap，再次调用返回 42（module-unload-refused-ok）。CI Linux [51608245581](https://github.com/GodGavin/myos/actions/runs/51608245581)、Windows [51609026207](https://github.com/GodGavin/myos/actions/runs/51609026207) 通过（60 镜像）。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
