@@ -1281,6 +1281,18 @@ Linux QEMU/Windows 本地输出 `Run()=42`、`module-close-race-ok`；CI Linux [
 
 CI：Linux [51513683930](https://github.com/GodGavin/myos/actions/runs/51513683930)、Windows [51514227225](https://github.com/GodGavin/myos/actions/runs/51514227225) 通过（51 镜像 + 动态加载/热更新）。注意：跨代类型规范化尚未完整，不能宣称单类型系统已完成。
 
+### 2.66 mod86 计算基准与 native/module 结果校验
+
+新增 [mod86](<research/proto/prog86/mod86/mod.go>)：无 host 调用的确定性计算循环（4M 次迭代），用于测量模块机器码执行吞吐而不是 host 调用开销。`benchPair` 增加结果校验：先调用 native 与 module 各一次，结果不一致直接 panic。
+
+最新 CI（[Linux 51515879885](https://github.com/GodGavin/myos/actions/runs/51515879885)、[Windows 51516591627](https://github.com/GodGavin/myos/actions/runs/51516591627)）：
+
+- mod86.Run：Linux module/native = 0.984，Windows = 0.976（达到 0.97 目标）；
+- 其他小工作量基准比值仍受单次调用开销/调度噪声影响（SumSlice 1M 1.058/0.987，mod30 1.136/1.067，mod31 1.279/1.432，mod32 1.318/1.219，MaxInt 5.000/3.000）；
+- MaxInt 只有极短函数体，主要是 host→module 调用开销，不代表模块计算吞吐。
+
+结论：大工作量计算场景达到 0.97 目标，但 G7 仍需统一基准方法、明确每项阈值并覆盖 I/O 场景，不能整体宣称通过。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
