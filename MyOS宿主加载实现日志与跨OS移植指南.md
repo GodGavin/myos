@@ -1531,6 +1531,25 @@ Windows loader 新增 `MYOS_WINDOWS_CANCEL_TEST=1` 自测：
 
 CI：Linux [51565070674](https://github.com/GodGavin/myos/actions/runs/51565070674)、Windows [51565590191](https://github.com/GodGavin/myos/actions/runs/51565590191) 通过（54 镜像 + Windows 取消自测）。
 
+### 2.84 mod89：context/sync/timer 语料与 Windows host context 导出
+
+新增 [mod89](<research/proto/prog89/mod89/mod.go>)：
+
+- 8 个 goroutine 并发 `sync.Mutex` 累加，`sync.WaitGroup` 等待；
+- `context.WithTimeout` 10ms + `select` 等待 `ctx.Done()`；
+- 校验 `errors.Is(ctx.Err(), context.DeadlineExceeded)`；
+- 返回 42。
+
+本地 Windows 首次加载失败：
+
+```text
+unresolved host export: context.Background
+```
+
+原因是本地 Windows host 未包含 context 包（CI 会生成全 stdlib 导入，但本地直接构建没有）；在 Windows loader 增加 `_ "context"` blank import 后通过。Linux host 已有全 stdlib 导入。
+
+QEMU/Windows 输出 `Run()=42`、`module-context-sync-ok`。CI Linux [51567883335](https://github.com/GodGavin/myos/actions/runs/51567883335)、Windows [51568519314](https://github.com/GodGavin/myos/actions/runs/51568519314) 通过（55 镜像）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
