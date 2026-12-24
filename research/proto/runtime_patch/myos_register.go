@@ -2,6 +2,10 @@ package runtime
 
 import "unsafe"
 
+// MyOSScase aliases the unexported select-case type so the MyOS host loader
+// can obtain its canonical type descriptor.
+type MyOSScase = scase
+
 // MyOSDebugItab enables diagnostic output in runtime.itabInit.
 var MyOSDebugItab bool
 
@@ -13,6 +17,7 @@ func MyOSSetDebugItab(v bool) { MyOSDebugItab = v }
 // The production version must run under the appropriate world stop and
 // validate the module before publication.
 func MyOSRegisterModule(p unsafe.Pointer) {
+	w := stopTheWorld(stwUnknown)
 	md := (*moduledata)(p)
 	md.next = nil
 	lastmoduledatap.next = md
@@ -30,6 +35,7 @@ func MyOSRegisterModule(p unsafe.Pointer) {
 		itabAdd(i)
 	}
 	unlock(&itabLock)
+	startTheWorld(w)
 }
 
 // MyOSRunInitTask is a prototype fork hook for running a module init task.
@@ -50,9 +56,10 @@ func myosIsModulePrivate(t *_type) bool {
 	return len(p) >= 5 && p[:5] == "myos/"
 }
 
-// myosTypelinksInitModule is a prototype of module-private type identity.
-// Host types are de-duplicated; types in the myos/ namespace are kept
-// distinct per module. The production design uses explicit ModuleID/TypeID.
+// myosTypelinksInitModule canonicalizes module types against all previously
+// loaded modules. Types with equal descriptor (including package path/name)
+// are mapped to the earlier descriptor, so same-package generations share
+// type identity. Different module package paths remain distinct.
 func myosTypelinksInitModule(md *moduledata) {
 	typehash := make(map[uint32][]*_type)
 	modules := activeModules()
@@ -67,7 +74,7 @@ func myosTypelinksInitModule(md *moduledata) {
 			} else {
 				t = prev.typemap[typeOff(tl)]
 			}
-			if t == nil || myosIsModulePrivate(t) {
+			if t == nil {
 				continue
 			}
 			found := false
@@ -89,13 +96,11 @@ func myosTypelinksInitModule(md *moduledata) {
 	}
 	for _, tl := range md.typelinks {
 		t := (*_type)(unsafe.Pointer(md.types + uintptr(tl)))
-		if !myosIsModulePrivate(t) {
-			for _, candidate := range typehash[t.Hash] {
-				seen := map[_typePair]struct{}{}
-				if typesEqual(t, candidate, seen) {
-					t = candidate
-					break
-				}
+		for _, candidate := range typehash[t.Hash] {
+			seen := map[_typePair]struct{}{}
+			if typesEqual(t, candidate, seen) {
+				t = candidate
+				break
 			}
 		}
 		md.typemap[typeOff(tl)] = t
@@ -109,4 +114,32 @@ func MyOSLookupTypeMap(p unsafe.Pointer, off int32) unsafe.Pointer {
 		return nil
 	}
 	return unsafe.Pointer(md.typemap[typeOff(off)])
+}
+
+// MyOSHostTypes returns the unique type descriptors registered in the host
+// moduledata typelinks. The MyOS host loader uses it to build a canonical
+// "type:<name>" export table automatically instead of listing host types by
+// hand.
+func MyOSHostTypes() []unsafe.Pointer {
+	var out []unsafe.Pointer
+	seen := make(map[*_type]bool)
+	for _, md := range activeModules() {
+		for _, tl := range md.typelinks {
+			var t *_type
+			if md.typemap == nil {
+				t = (*_type)(unsafe.Pointer(md.types + uintptr(tl)))
+			} else {
+				t = md.typemap[typeOff(tl)]
+			}
+			if t == nil || seen[t] {
+				continue
+			}
+			if myosIsModulePrivate(t) {
+				continue
+			}
+			seen[t] = true
+			out = append(out, unsafe.Pointer(t))
+		}
+	}
+	return out
 }
