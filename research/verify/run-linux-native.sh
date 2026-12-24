@@ -162,6 +162,17 @@ for m in "${images[@]}"; do
   fi
 done
 
+echo "=== dynamic-load"
+set +e
+out="$(MYOS_TEST=1 MYOS_DYNAMIC_LOAD=1 MYOS_IMAGES="$ROOT/research/proto/build/mod79a-meta.myx,$ROOT/research/proto/build/mod79b-meta.myx" "$LOADER" 2>&1)"
+rc=$?
+set -e
+echo "$out"
+if [ $rc -ne 0 ] || ! echo "$out" | grep -q 'dynamic-gen1=1' || ! echo "$out" | grep -q 'module-hot-update-ok'; then
+  echo "FAIL dynamic-load" >&2
+  exit 1
+fi
+
 echo "=== target-linux"
 set +e
 out="$(MYOS_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/mod14-linux-target-meta.myx" "$LOADER" 2>&1)"
