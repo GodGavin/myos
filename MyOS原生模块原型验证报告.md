@@ -2468,6 +2468,10 @@ mod83 `Run()` 内部 10M 次调用模块内 helper，host 仅调用 `Run()` 一�
 
 `MYOS_DYNAMIC_LOAD=1`：启动只加载 gen1，调用后运行期 `loadModule` 加载 gen2，STW 注册，然后切换/排空/回滚/退役。Windows/QEMU Linux 通过；CI Linux [51488767364](https://github.com/GodGavin/myos/actions/runs/51488767364)、Windows [51489277476](https://github.com/GodGavin/myos/actions/runs/51489277476) 通过。仍无隐藏引用追踪/物理卸载。
 
+### 1.115 mod84 并发 close/error 竞态
+
+mod84 在 8 goroutine 并发 ReadAt 时关闭文件，并验证关闭后读错误；Linux/Windows 输出 `module-close-race-ok`。CI Linux [51490734135](https://github.com/GodGavin/myos/actions/runs/51490734135)、Windows [51491582569](https://github.com/GodGavin/myos/actions/runs/51491582569) 通过（51 镜像）。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
