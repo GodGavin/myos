@@ -56,10 +56,9 @@ func myosIsModulePrivate(t *_type) bool {
 	return len(p) >= 5 && p[:5] == "myos/"
 }
 
-// myosTypelinksInitModule canonicalizes module types against all previously
-// loaded modules. Types with equal descriptor (including package path/name)
-// are mapped to the earlier descriptor, so same-package generations share
-// type identity. Different module package paths remain distinct.
+// myosTypelinksInitModule is a prototype of module-private type identity.
+// Host types are de-duplicated; types in the myos/ namespace are kept
+// distinct per module until explicit cross-generation type versioning exists.
 func myosTypelinksInitModule(md *moduledata) {
 	typehash := make(map[uint32][]*_type)
 	modules := activeModules()
@@ -74,7 +73,7 @@ func myosTypelinksInitModule(md *moduledata) {
 			} else {
 				t = prev.typemap[typeOff(tl)]
 			}
-			if t == nil {
+			if t == nil || myosIsModulePrivate(t) {
 				continue
 			}
 			found := false
@@ -96,11 +95,13 @@ func myosTypelinksInitModule(md *moduledata) {
 	}
 	for _, tl := range md.typelinks {
 		t := (*_type)(unsafe.Pointer(md.types + uintptr(tl)))
-		for _, candidate := range typehash[t.Hash] {
-			seen := map[_typePair]struct{}{}
-			if typesEqual(t, candidate, seen) {
-				t = candidate
-				break
+		if !myosIsModulePrivate(t) {
+			for _, candidate := range typehash[t.Hash] {
+				seen := map[_typePair]struct{}{}
+				if typesEqual(t, candidate, seen) {
+					t = candidate
+					break
+				}
 			}
 		}
 		md.typemap[typeOff(tl)] = t
