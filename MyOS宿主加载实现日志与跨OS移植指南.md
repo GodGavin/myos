@@ -1293,6 +1293,20 @@ CI：Linux [51513683930](https://github.com/GodGavin/myos/actions/runs/515136839
 
 结论：大工作量计算场景达到 0.97 目标，但 G7 仍需统一基准方法、明确每项阈值并覆盖 I/O 场景，不能整体宣称通过。
 
+### 2.67 io_uring 取消与 FD.Close 钩子
+
+[uring_linux.go](<research/toolchain/go/src/internal/poll/uring_linux.go>) 新增：
+
+- `IORING_OP_ASYNC_CANCEL`（opcode 14）+ `IORING_ASYNC_CANCEL_USERDATA`；
+- `uringOp.fd` 记录所属 fd；
+- `enqueue` 统一 SQE 提交路径，`submitCancel` 提交按 user_data 取消；
+- `cancelUringOps(fd)` 在 `FD.Close` 时取消该 fd 的 in-flight io_uring 操作；
+- [uring_stub.go](<research/toolchain/go/src/internal/poll/uring_stub.go>) 提供非 Linux/amd64 空实现。
+
+验证：QEMU mod84（并发 ReadAt + Close + 关闭后读错误）通过；双端 CI Linux [51518302917](https://github.com/GodGavin/myos/actions/runs/51518302917)、Windows [51518803780](https://github.com/GodGavin/myos/actions/runs/51518803780) 通过（52 镜像 + 基准/动态加载/热更新）。
+
+边界：未增加独立 cancel 计数器/确定性取消测试；mod84 的 close 竞态主要验证无崩溃/无死锁/关闭后错误路径，尚不能证明所有 in-flight 操作都被内核取消。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
