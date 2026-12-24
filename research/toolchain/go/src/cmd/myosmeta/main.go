@@ -5,7 +5,9 @@ package main
 import (
 	_ "compress/gzip"
 	_ "context"
+	_ "crypto/rand"
 	_ "crypto/sha256"
+	_ "encoding/base64"
 	_ "encoding/hex"
 	_ "encoding/json"
 	_ "io"
