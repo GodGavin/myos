@@ -2572,6 +2572,10 @@ MyOSModuleInUse 仅在 sched.sp 有效时扫描 [sched.sp, stack.hi)，减少未
 
 linker 写入 build_id（stdlib ELF/PE 读取，bootstrap-safe）；loader 校验 action ID；Linux initramfs 回退 `/init`；bad-buildid CI 测试拒绝 fake manifest。CI Linux [51582374696](https://github.com/GodGavin/myos/actions/runs/51582374696)、Windows [51583116981](https://github.com/GodGavin/myos/actions/runs/51583116981) 通过（58 镜像）。
 
+### 1.141 精确 unwinder 帧检查
+
+MyOSModuleInUse 改为 STW 下用 unwinder/tracebackPCs 检查 allgs 活跃帧与 syscallpc；mod79a/b 卸载通过。临时放宽类型检查时 mod8 卸载成功，但因宿主堆隐藏引用未追踪未启用。CI Linux [51585146965](https://github.com/GodGavin/myos/actions/runs/51585146965)、Windows [51585789933](https://github.com/GodGavin/myos/actions/runs/51585789933) 通过（58 镜像）。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
