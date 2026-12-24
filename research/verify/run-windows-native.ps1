@@ -195,10 +195,22 @@ if ($typeUnloadRc -ne 0 -or $typeUnloadText -notmatch 'module-typed-unload-ok') 
   Write-Host 'FAIL unload-types'
   exit 1
 }
+Write-Host "=== unload-itab"
+$env:MYOS_TEST = '1'
+$env:MYOS_UNLOAD_ITAB_TEST = '1'
+$itabUnloadOut = & $loader (Join-Path $root 'research/proto/build/mod53-meta.myx') 2>&1
+$itabUnloadRc = $LASTEXITCODE
+$itabUnloadText = ($itabUnloadOut | Out-String)
+Write-Host ($itabUnloadText.Trim())
+Remove-Item Env:MYOS_UNLOAD_ITAB_TEST
+if ($itabUnloadRc -ne 0 -or $itabUnloadText -notmatch 'module-itab-unload-ok') {
+  Write-Host 'FAIL unload-itab'
+  exit 1
+}
 Write-Host "=== unload-refuse"
 $env:MYOS_TEST = '1'
 $env:MYOS_UNLOAD_REFUSE_TEST = '1'
-$refuseOut = & $loader (Join-Path $root 'research/proto/build/mod46-meta.myx') 2>&1
+$refuseOut = & $loader (Join-Path $root 'research/proto/build/mod53-meta.myx') 2>&1
 $refuseRc = $LASTEXITCODE
 $refuseText = ($refuseOut | Out-String)
 Write-Host ($refuseText.Trim())
