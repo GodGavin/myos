@@ -135,6 +135,16 @@ if ($hotrc -ne 0 -or $hottext -notmatch 'module-hot-update-ok' -or $hottext -not
   exit 1
 }
 Remove-Item Env:MYOS_IMAGES
+Write-Host "=== abi-mismatch"
+$env:MYOS_TEST = '1'
+$abiOut = & $loader (Join-Path $root 'research/proto/build/mod14-abi-bad.myx') 2>&1
+$abiRc = $LASTEXITCODE
+$abiText = ($abiOut | Out-String)
+Write-Host ($abiText.Trim())
+if ($abiRc -eq 0 -or $abiText -notmatch 'ABI mismatch: image go1\.25\.0/amd64 host go1\.26\.0/amd64') {
+  Write-Host 'FAIL abi-mismatch'
+  exit 1
+}
 Write-Host "=== dynamic-load"
 $env:MYOS_TEST = '1'
 $env:MYOS_DYNAMIC_LOAD = '1'
