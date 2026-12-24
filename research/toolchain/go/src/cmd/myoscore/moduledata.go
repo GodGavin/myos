@@ -30,6 +30,7 @@ type ModuleDataInput struct {
 
 	TypesBase uintptr
 	TypesEnd  uintptr
+	Typelinks []int32
 
 	CanonicalOffs map[int32]uintptr
 	GcDataMask    BitVector
@@ -66,6 +67,7 @@ func BuildModuleData(md *ModuleData, in ModuleDataInput) {
 		md.Types = in.TypesBase
 		md.Etypes = in.TypesEnd
 	}
+	md.Typelinks = in.Typelinks
 	if len(in.CanonicalOffs) > 0 {
 		if md.Typemap == nil {
 			md.Typemap = make(map[TypeOff]*Type, len(in.CanonicalOffs))
