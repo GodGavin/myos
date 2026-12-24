@@ -1445,6 +1445,31 @@ CI：Linux [51550118124](https://github.com/GodGavin/myos/actions/runs/515501181
 
 CI：Linux [51551921662](https://github.com/GodGavin/myos/actions/runs/51551921662)、Windows [51552693660](https://github.com/GodGavin/myos/actions/runs/51552693660) 通过（53 镜像）。
 
+### 2.79 受限物理卸载（quiescent module）
+
+本轮实现受限物理卸载，仅适用于：
+
+- 模块已退役/无调用者；
+- 模块没有 types/itabs（`md.Typelinks`、`md.Itablinks` 为空）；
+- 调用方保证无隐藏引用（函数值/接口/timer/异步回调等）。
+
+实现：
+
+- runtime `MyOSUnregisterModule` 在 STW 下从 `firstmoduledata` 链摘除 md，更新 `lastmoduledatap`，调用 `modulesinit()` 重建模块表；
+- Linux loader `unloadModule`：检查无 types/itabs，调用 unregister，清空 loadedModule 中指向模块内存的字段并移出 `loadedModules`，用 `SYS_MUNMAP`（按页对齐长度）解除映射；
+- Windows loader `unloadModule`：调用 unregister，清空字段/移出 keepalive，`UnmapViewOfFile(base)` 并 `CloseHandle` mapping handle。
+
+测试（mod79a/mod79b，热更新退役 gen1 后卸载）：
+
+```text
+module-physical-unload-ok
+hot-gen2-after-unload=2
+```
+
+本地 Windows 与 QEMU Linux 通过；CI Linux [51555888628](https://github.com/GodGavin/myos/actions/runs/51555888628)、Windows [51556527057](https://github.com/GodGavin/myos/actions/runs/51556527057) 通过（53 镜像 + 卸载测试）。
+
+限制：这不是通用安全卸载；有 types/itabs 的模块、仍存在隐藏引用的模块不能卸载。完整隐藏引用追踪和带类型模块卸载仍未完成。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
