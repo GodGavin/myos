@@ -194,16 +194,107 @@ func myosDropTypemap(md *moduledata) {
 	md.typemap = nil
 }
 
-// MyOSPrepareModuleUnload drops a module's typemap from runtime globals before
-// the loader runs GC and reference scans. It returns true if a typemap was
-// removed; MyOSRestoreModuleTypemap can restore it if the scan finds references.
-func MyOSPrepareModuleUnload(p unsafe.Pointer) bool {
+type myosPreparedUnload struct {
+	md         *moduledata
+	itabPtr    unsafe.Pointer
+	itabCount  int
+	hadTypemap bool
+}
+
+func myosRemoveModuleItabs(md *moduledata) []*itab {
+	if md.types == md.etypes {
+		return nil
+	}
+	lock(&itabLock)
+	old := itabTable
+	var kept, removed []*itab
+	if old != nil {
+		base := unsafe.Pointer(&old.entries)
+		ptrSize := unsafe.Sizeof(uintptr(0))
+		for i := uintptr(0); i < old.size; i++ {
+			it := *(**itab)(unsafe.Add(base, i*ptrSize))
+			if it == nil {
+				continue
+			}
+			ty := uintptr(unsafe.Pointer(it.Type))
+			in := uintptr(unsafe.Pointer(it.Inter))
+			if (ty >= md.types && ty < md.etypes) || (in >= md.types && in < md.etypes) {
+				removed = append(removed, it)
+			} else {
+				kept = append(kept, it)
+			}
+		}
+	}
+	itabTableInit.size = itabInitSize
+	itabTableInit.count = 0
+	for i := range itabTableInit.entries {
+		itabTableInit.entries[i] = nil
+	}
+	itabTable = &itabTableInit
+	for _, it := range kept {
+		itabAdd(it)
+	}
+	unlock(&itabLock)
+	return removed
+}
+
+// MyOSPrepareModuleUnload removes a module's itabs and typemap from runtime
+// globals before the loader runs GC and reference scans. The returned token
+// must be passed to MyOSRestoreModuleUnload on failure or
+// MyOSDiscardModuleUnload on success.
+func MyOSPrepareModuleUnload(p unsafe.Pointer) unsafe.Pointer {
 	md := (*moduledata)(p)
 	w := stopTheWorld(stwUnknown)
+	removed := myosRemoveModuleItabs(md)
 	had := md.typemap != nil
 	myosDropTypemap(md)
+	tok := (*myosPreparedUnload)(persistentalloc(unsafe.Sizeof(myosPreparedUnload{}), unsafe.Sizeof(uintptr(0)), &memstats.other_sys))
+	tok.md = md
+	tok.hadTypemap = had
+	tok.itabCount = len(removed)
+	if len(removed) > 0 {
+		ptrSize := unsafe.Sizeof(uintptr(0))
+		arr := persistentalloc(uintptr(len(removed))*ptrSize, ptrSize, &memstats.other_sys)
+		for i, it := range removed {
+			*(**itab)(unsafe.Add(arr, uintptr(i)*ptrSize)) = it
+		}
+		tok.itabPtr = arr
+	}
 	startTheWorld(w)
-	return had
+	return unsafe.Pointer(tok)
+}
+
+// MyOSRestoreModuleUnload restores itabs and typemap after a refused unload.
+func MyOSRestoreModuleUnload(tokp unsafe.Pointer) {
+	if tokp == nil {
+		return
+	}
+	tok := (*myosPreparedUnload)(tokp)
+	w := stopTheWorld(stwUnknown)
+	if tok.hadTypemap && tok.md.typemap == nil {
+		myosTypelinksInitModule(tok.md)
+	}
+	if tok.itabPtr != nil {
+		ptrSize := unsafe.Sizeof(uintptr(0))
+		lock(&itabLock)
+		for i := 0; i < tok.itabCount; i++ {
+			it := *(**itab)(unsafe.Add(tok.itabPtr, uintptr(i)*ptrSize))
+			itabAdd(it)
+		}
+		unlock(&itabLock)
+	}
+	startTheWorld(w)
+}
+
+// MyOSDiscardModuleUnload drops references to a committed unload token.
+func MyOSDiscardModuleUnload(tokp unsafe.Pointer) {
+	if tokp == nil {
+		return
+	}
+	tok := (*myosPreparedUnload)(tokp)
+	tok.md = nil
+	tok.itabPtr = nil
+	tok.itabCount = 0
 }
 
 // MyOSRestoreModuleTypemap rebuilds a dropped module typemap after a refused
