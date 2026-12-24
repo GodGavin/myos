@@ -147,6 +147,18 @@ if ($hotrc -ne 0 -or $hottext -notmatch 'module-hot-update-ok' -or $hottext -not
 Remove-Item Env:MYOS_IMAGES
 Remove-Item Env:MYOS_ROUTE_TEST
 Remove-Item Env:MYOS_UNLOAD_TEST
+Write-Host "=== unload-refuse"
+$env:MYOS_TEST = '1'
+$env:MYOS_UNLOAD_REFUSE_TEST = '1'
+$refuseOut = & $loader (Join-Path $root 'research/proto/build/mod8-meta.myx') 2>&1
+$refuseRc = $LASTEXITCODE
+$refuseText = ($refuseOut | Out-String)
+Write-Host ($refuseText.Trim())
+Remove-Item Env:MYOS_UNLOAD_REFUSE_TEST
+if ($refuseRc -ne 0 -or $refuseText -notmatch 'module-unload-refused-ok') {
+  Write-Host 'FAIL unload-refuse'
+  exit 1
+}
 Write-Host "=== bad-manifest"
 $env:MYOS_TEST = '1'
 $badManifest = [System.IO.Path]::GetTempFileName()
