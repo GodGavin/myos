@@ -579,6 +579,8 @@ UnloadModule(handle) -> status
 
 127. **mod86 计算基准与结果校验**：无 host 调用确定性计算循环；`benchPair` 校验 native/module 结果一致。CI Linux [51515879885](https://github.com/GodGavin/myos/actions/runs/51515879885)、Windows [51516591627](https://github.com/GodGavin/myos/actions/runs/51516591627)：mod86 ratio 0.984/0.976（达到 0.97）；其他小工作量基准受调用开销影响，G7 未整体通过。
 
+128. **io_uring 取消与 FD.Close 钩子**：新增 `IORING_OP_ASYNC_CANCEL`/`CANCEL_USERDATA`、op.fd、统一 enqueue、`cancelUringOps` 并在 FD.Close 调用；非 Linux stub。QEMU mod84 与双端 CI Linux [51518302917](https://github.com/GodGavin/myos/actions/runs/51518302917)、Windows [51518803780](https://github.com/GodGavin/myos/actions/runs/51518803780) 通过（52 镜像）。未增加独立 cancel 计数/确定性取消测试。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
