@@ -2520,6 +2520,10 @@ mod84 在 Windows CI 出现 `internal/poll.(*FD).Close` 死锁：overlapped 常�
 
 新增 apply-fork.sh，集中复制 fork 文件并应用 Linux iface_debug patch；workflow 改用脚本。CI Linux [51548075004](https://github.com/GodGavin/myos/actions/runs/51548075004)、Windows [51548683724](https://github.com/GodGavin/myos/actions/runs/51548683724) 通过。
 
+### 1.128 manifest 格式版本严格校验
+
+新增 `LoadManifestChecked`：缺失 manifest 仍回退，损坏 JSON/不支持的 Version 报错；双端 loader 使用并 panic。本地 bad manifest 输出 `unsupported MyOS manifest version 99`。CI Linux [51550118124](https://github.com/GodGavin/myos/actions/runs/51550118124)、Windows [51550590353](https://github.com/GodGavin/myos/actions/runs/51550590353) 通过。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
