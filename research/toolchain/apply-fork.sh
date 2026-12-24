@@ -53,6 +53,7 @@ for f in \
   runtime/myos_register.go \
   os/file_windows.go \
   os/myos_alias.go \
+  internal/poll/fd_windows.go \
   reflect/myos_alias.go \
   sync/atomic/myos_alias.go \
   cmd/link/internal/ld/deadcode.go \
