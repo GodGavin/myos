@@ -2548,6 +2548,10 @@ runtime `MyOSModuleInUse` 在 STW 下遍历 allgs，检查 sched.pc 并保守扫
 
 新增 Windows named-pipe overlapped ReadFile + CancelIoEx + GetOverlappedResult 自测，期望 ERROR_OPERATION_ABORTED，输出 myos-windows-cancel-ok。CI Linux [51565070674](https://github.com/GodGavin/myos/actions/runs/51565070674)、Windows [51565590191](https://github.com/GodGavin/myos/actions/runs/51565590191) 通过（54 镜像）。
 
+### 1.135 mod89 context/sync/timer
+
+mod89 覆盖 goroutine、Mutex、WaitGroup、context.WithTimeout、timer、errors.Is；Windows host 增加 context blank import 解决本地 unresolved host export。CI Linux [51567883335](https://github.com/GodGavin/myos/actions/runs/51567883335)、Windows [51568519314](https://github.com/GodGavin/myos/actions/runs/51568519314) 通过（55 镜像）。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
