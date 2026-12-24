@@ -3,6 +3,7 @@
 package poll
 
 import (
+	"errors"
 	"io"
 	"runtime"
 	"sync"
@@ -26,6 +27,7 @@ const (
 	ioUringOpRead  = 22
 	ioUringOpWrite = 23
 	ioUringOpAsyncCancel = 14
+	ioUringOpTimeout = 11
 	ioUringAsyncCancelUserdata = 1
 
 	ioUringRingEntries = 256
@@ -358,6 +360,39 @@ func (r *uringRing) submit(opcode uint8, fd int, buf unsafe.Pointer, length int,
 
 func (r *uringRing) submitCancel(id uint64) {
 	_ = r.enqueue(ioUringOpAsyncCancel, -1, id, 0, 0, ioUringAsyncCancelUserdata, 0)
+}
+
+type kernelTimespec struct {
+	sec  int64
+	nsec int64
+}
+
+// MyOSUringCancelSelfTest submits a long timeout op and cancels it with
+// IORING_OP_ASYNC_CANCEL. It returns false,nil when io_uring is unavailable.
+func MyOSUringCancelSelfTest() (bool, error) {
+	r := getUring()
+	if r == nil {
+		return false, nil
+	}
+	ts := &kernelTimespec{sec: 5}
+	id := atomic.AddUint64(&r.nextID, 1)
+	op := &uringOp{id: id, done: make(chan struct{})}
+	r.opMu.Lock()
+	r.ops[id] = op
+	r.opMu.Unlock()
+	if err := r.enqueue(ioUringOpTimeout, -1, uint64(uintptr(unsafe.Pointer(ts))), 1, 0, 0, id); err != nil {
+		r.removeOp(id)
+		return false, err
+	}
+	r.submitCancel(id)
+	<-op.done
+	if op.err == syscall.ECANCELED {
+		return true, nil
+	}
+	if op.err == nil {
+		return false, errors.New("timeout completed before cancel")
+	}
+	return false, op.err
 }
 
 func cancelUringOps(fd int) {
