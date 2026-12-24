@@ -1439,6 +1439,12 @@ panic: unsupported MyOS manifest version 99
 
 CI：Linux [51550118124](https://github.com/GodGavin/myos/actions/runs/51550118124)、Windows [51550590353](https://github.com/GodGavin/myos/actions/runs/51550590353) 通过（53 镜像）。
 
+### 2.78 坏 manifest CI 测试
+
+双端脚本新增 `bad-manifest` 测试：生成 `{"version":99,"entries":[]}` 临时 manifest，设置 `MYOS_MANIFEST` 运行 loader，要求失败并输出 `unsupported MyOS manifest version 99`。
+
+CI：Linux [51551921662](https://github.com/GodGavin/myos/actions/runs/51551921662)、Windows [51552693660](https://github.com/GodGavin/myos/actions/runs/51552693660) 通过（53 镜像）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
