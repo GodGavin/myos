@@ -612,6 +612,8 @@ UnloadModule(handle) -> status
 
 144. **Windows IOCP 命名管道取消自测**：CreateNamedPipeW + CreateFile + overlapped ReadFile（ERROR_IO_PENDING）+ CancelIoEx + GetOverlappedResult（ERROR_OPERATION_ABORTED）；输出 `myos-windows-cancel-ok`。CI Linux [51565070674](https://github.com/GodGavin/myos/actions/runs/51565070674)、Windows [51565590191](https://github.com/GodGavin/myos/actions/runs/51565590191) 通过（54 镜像）。
 
+145. **mod89 context/sync/timer 语料**：覆盖 goroutine、Mutex、WaitGroup、context.WithTimeout、timer、errors.Is；Windows host 增加 `_ "context"` blank import 解决本地 `unresolved host export: context.Background`；QEMU/Windows 输出 `module-context-sync-ok`；CI Linux [51567883335](https://github.com/GodGavin/myos/actions/runs/51567883335)、Windows [51568519314](https://github.com/GodGavin/myos/actions/runs/51568519314) 通过（55 镜像）。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
