@@ -2560,6 +2560,10 @@ mod90 覆盖 encoding/json（struct tag）、crypto/sha256、encoding/hex；Wind
 
 mod91 使用 loopback TCP listen/dial、goroutine Accept、io.ReadFull、timer 超时；Windows host 增加 net/io blank imports。CI Linux [51572700923](https://github.com/GodGavin/myos/actions/runs/51572700923)、Windows [51573580000](https://github.com/GodGavin/myos/actions/runs/51573580000) 通过（57 镜像），输出 module-netpoll-ok。
 
+### 1.138 mod92 sort/regexp/atomic
+
+mod92 覆盖 sort.Slice、regexp、sync/atomic.Int64、WaitGroup；Windows host 增加对应 blank imports。CI Linux [51575163522](https://github.com/GodGavin/myos/actions/runs/51575163522)、Windows [51575735319](https://github.com/GodGavin/myos/actions/runs/51575735319) 通过（58 镜像）。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
