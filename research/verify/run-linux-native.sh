@@ -314,6 +314,20 @@ if [ $rc -eq 0 ] || ! echo "$out" | grep -q 'unsupported MyOS manifest version 9
   exit 1
 fi
 
+echo "=== bad-abidigest"
+badabidigest=$(mktemp)
+printf '{"version":1,"abi_digest":"deadbeef","entries":[]}' > "$badabidigest"
+set +e
+out="$(MYOS_TEST=1 MYOS_MANIFEST="$badabidigest" MYOS_IMAGE="$ROOT/research/proto/build/mod8-meta.myx" "$LOADER" 2>&1)"
+rc=$?
+set -e
+rm -f "$badabidigest"
+echo "$out" | tail -5
+if [ $rc -eq 0 ] || ! echo "$out" | grep -q 'manifest ABI digest mismatch'; then
+  echo "FAIL bad-abidigest" >&2
+  exit 1
+fi
+
 echo "=== bad-buildid"
 badbid=$(mktemp)
 printf '{"version":1,"build_id":"deadbeef/cafebabe","entries":[]}' > "$badbid"
