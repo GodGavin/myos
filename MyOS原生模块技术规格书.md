@@ -616,6 +616,8 @@ UnloadModule(handle) -> status
 
 146. **mod90 json/sha256/hex 语料**：覆盖 encoding/json（struct tag）、crypto/sha256、encoding/hex；Windows host 增加对应 blank imports；QEMU/Windows 输出 `module-json-sha-ok`；CI Linux [51570365671](https://github.com/GodGavin/myos/actions/runs/51570365671)、Windows [51571019088](https://github.com/GodGavin/myos/actions/runs/51571019088) 通过（56 镜像）。
 
+147. **mod91 TCP loopback/netpoll 语料**：net.Listen/Dial 127.0.0.1、goroutine Accept、io.ReadFull、3s timer 超时；Windows host 增加 net/io blank imports；CI Linux [51572700923](https://github.com/GodGavin/myos/actions/runs/51572700923)、Windows [51573580000](https://github.com/GodGavin/myos/actions/runs/51573580000) 通过（57 镜像），输出 `module-netpoll-ok`。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
