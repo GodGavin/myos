@@ -573,6 +573,8 @@ UnloadModule(handle) -> status
 
 124. **启动后运行期动态加载**：`MYOS_DYNAMIC_LOAD=1` 启动只加载 gen1，运行期 `loadModule` 加载 gen2，STW 注册后切换/排空/回滚/退役；输出 `dynamic-gen1=1`、`module-hot-update-ok`。CI Linux [51488767364](https://github.com/GodGavin/myos/actions/runs/51488767364)、Windows [51489277476](https://github.com/GodGavin/myos/actions/runs/51489277476) 通过。仍无隐藏引用追踪/物理卸载。
 
+125. **mod84 并发 close/error 竞态**：8 goroutine 并发 ReadAt，主 goroutine 关闭文件，关闭后读必须报错；Linux/Windows `module-close-race-ok`；CI Linux [51490734135](https://github.com/GodGavin/myos/actions/runs/51490734135)、Windows [51491582569](https://github.com/GodGavin/myos/actions/runs/51491582569) 通过（51 镜像）。未验证 io_uring/IOCP 取消语义与极端关闭竞态。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
