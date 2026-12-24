@@ -25,20 +25,7 @@ jobs:
           cd "$RUNNER_TEMP"
           curl -fsSLO https://go.dev/dl/go1.26.0.src.tar.gz
           tar -xzf go1.26.0.src.tar.gz
-          SRC="$GITHUB_WORKSPACE/research/toolchain/go/src"
-          cp -r "$SRC/cmd/myosmeta" go/src/cmd/
-          cp -r "$SRC/cmd/myosmetalinux" go/src/cmd/
-          cp -r "$SRC/cmd/myosimage2" go/src/cmd/
-          cp -r "$SRC/cmd/myoscore" go/src/cmd/
-          cp -r "$SRC/cmd/myosgencheck" go/src/cmd/
-          cp "$SRC/runtime/myos_register.go" go/src/runtime/
-          cp "$SRC/os/file_windows.go" go/src/os/
-          cp "$SRC/os/myos_alias.go" go/src/os/
-          cp "$SRC/reflect/myos_alias.go" go/src/reflect/
-          cp "$SRC/sync/atomic/myos_alias.go" go/src/sync/atomic/
-          cp "$SRC/cmd/link/internal/ld/deadcode.go" go/src/cmd/link/internal/ld/
-          cp "$SRC/cmd/link/internal/ld/main.go" go/src/cmd/link/internal/ld/
-          cp "$SRC/cmd/link/internal/ld/myosmanifest.go" go/src/cmd/link/internal/ld/
+          bash "$GITHUB_WORKSPACE/research/toolchain/apply-fork.sh" "$RUNNER_TEMP/go" windows
 
       - name: Build patched Go toolchain
         shell: cmd
