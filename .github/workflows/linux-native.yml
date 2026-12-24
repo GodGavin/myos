@@ -84,7 +84,7 @@ jobs:
           set -eux
           ROOT="$GITHUB_WORKSPACE"
           export GOROOT=/tmp/go GOTOOLCHAIN=local GO111MODULE=off GOPROXY=off CGO_ENABLED=0 GOOS=linux GOARCH=amd64
-          for m in mod8 mod30 mod31 mod32; do
+          for m in mod8 mod30 mod31 mod32 mod14; do
             MYOS_TEST=1 MYOS_BENCH=1 MYOS_IMAGE="$ROOT/research/proto/build/${m}-meta.myx" "$ROOT/research/verify/bin/myosmetalinux"
           done
 
