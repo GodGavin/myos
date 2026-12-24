@@ -1710,6 +1710,28 @@ Linux 解除映射改用保存的 base/size 计算页对齐长度；Windows 继�
 
 边界：带 types/itabs 的模块仍在扫描前拒绝；堆扫描是保守检查，可能因 host 堆中的模块地址值返回 Busy；未证明安全的模块不会解除映射。
 
+### 2.94 无 itab 的类型模块可安全卸载
+
+本轮把受限卸载从“无 types/itabs”扩展到“无 itabs”：
+
+- runtime `MyOSModuleHasItabs` 扫描 itabTable，检查模块类型范围内的 concrete/interface type；有 itab 则返回 Busy；
+- runtime `MyOSPrepareModuleUnload` 在 STW 下从 `pinnedTypemaps` 移除模块 typemap，并清零切片尾部旧指针，防止 GC 继续扫描旧 map；
+- `MyOSRestoreModuleTypemap` 在扫描失败时重建 typemap；
+- loader 在清除引用后执行 `runtime.GC()` 两次 + `debug.FreeOSMemory()`，确保旧 map/对象被清扫，再进行堆/全局引用扫描；
+- 扫描通过后 unregister + unmap。
+
+测试：
+
+- `MYOS_UNLOAD_TYPES_TEST=1` 对 mod8（有 types、无 itabs）卸载成功：
+  `module-typed-unload-ok`；
+- `MYOS_UNLOAD_REFUSE_TEST=1` 改用 mod46（有 itab），要求拒绝：
+  `module-unload-refused-ok`；
+- mod79a/b 热更新卸载仍通过。
+
+CI：Linux [51604605462](https://github.com/GodGavin/myos/actions/runs/51604605462)、Windows [51605407539](https://github.com/GodGavin/myos/actions/runs/51605407539) 通过（60 镜像）。
+
+边界：仍有 itab 的模块返回 Busy，未实现 itab 表删除；宿主堆/全局扫描是保守检查，可能因不可达但未清扫对象或 host 中的模块地址值返回 Busy；失败后当前 loader 句柄引用已清除。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
