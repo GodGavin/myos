@@ -1404,6 +1404,25 @@ Linux/Windows loader 的 `hostExports` 现在只提供 `runtime.memequal64·f`/`
 
 CI：Linux [51543273662](https://github.com/GodGavin/myos/actions/runs/51543273662)、Windows [51543877129](https://github.com/GodGavin/myos/actions/runs/51543877129) 通过（53 镜像 + benchmark/动态加载/热更新）。
 
+### 2.75 修复 Windows 常规文件 Close 不取消 overlapped I/O
+
+CI 运行 mod84 时出现：
+
+```text
+fatal error: all goroutines are asleep - deadlock!
+internal/poll.(*FD).Close
+```
+
+根因：为常规文件启用 `FILE_FLAG_OVERLAPPED` 后，Windows `internal/poll.FD.Close` 原来只在 `fd.kind == kindPipe` 时调用 `CancelIoEx`；常规文件 `kindFile` 的 pending ReadFile 不会被取消，Close 等待 csema 死锁。
+
+修复：`internal/poll/fd_windows.go` 的 `Close` 对 `kindFile` 也调用 `CancelIoEx(fd.Sysfd, nil)`。本地 Windows 连续 5 次 mod84 通过；双端 CI Linux [51548075004](https://github.com/GodGavin/myos/actions/runs/51548075004)、Windows [51548683724](https://github.com/GodGavin/myos/actions/runs/51548683724) 通过（53 镜像）。
+
+### 2.76 apply-fork 脚本与 workflow 复用
+
+新增 [apply-fork.sh](<research/toolchain/apply-fork.sh>)，集中复制 MyOS fork 文件到 Go 源码树，支持 `linux`/`windows` 模式；Linux 模式复制 internal/poll 的 uring 文件并应用 iface_debug patch，Windows 模式复制 fd_windows.go 等文件。脚本拒绝把 fork 源树本身作为目标，避免误删源文件。
+
+双端 workflow 的 “Prepare patched Go source” 改为调用该脚本。CI Linux [51548075004](https://github.com/GodGavin/myos/actions/runs/51548075004)、Windows [51548683724](https://github.com/GodGavin/myos/actions/runs/51548683724) 通过，证明脚本在干净 Go 源码树上可用。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
