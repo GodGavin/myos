@@ -575,6 +575,8 @@ UnloadModule(handle) -> status
 
 125. **mod84 并发 close/error 竞态**：8 goroutine 并发 ReadAt，主 goroutine 关闭文件，关闭后读必须报错；Linux/Windows `module-close-race-ok`；CI Linux [51490734135](https://github.com/GodGavin/myos/actions/runs/51490734135)、Windows [51491582569](https://github.com/GodGavin/myos/actions/runs/51491582569) 通过（51 镜像）。未验证 io_uring/IOCP 取消语义与极端关闭竞态。
 
+126. **模块 Typelinks 与跨代类型 typemap 规范化（部分）**：loader 填充 `md.Typelinks`；`myosTypelinksInitModule` 对模块类型执行 `typesEqual` 并写 `md.typemap`。局部 mod85a/b 显示 `reflect.TypeOf(T{})` 直接描述符地址仍不同，静态类型符号引用未经过 typemap；跨代类型身份未完成。CI Linux [51513683930](https://github.com/GodGavin/myos/actions/runs/51513683930)、Windows [51514227225](https://github.com/GodGavin/myos/actions/runs/51514227225) 通过。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
