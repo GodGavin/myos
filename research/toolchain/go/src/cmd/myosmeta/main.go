@@ -996,6 +996,19 @@ func unloadModule(lm *loadedModule) error {
 	md := lm.md
 	base := lm.base
 	size := lm.mapSize
+	var skips []uintptr
+	addSkipBytes := func(b []byte) {
+		if len(b) > 0 {
+			lo := uintptr(unsafe.Pointer(&b[0]))
+			skips = append(skips, lo, lo+uintptr(cap(b)))
+		}
+	}
+	addSkipBytes(lm.pclnData)
+	addSkipBytes(lm.findFuncData)
+	if len(lm.ftabData) > 0 {
+		lo := uintptr(unsafe.Pointer(&lm.ftabData[0]))
+		skips = append(skips, lo, lo+uintptr(cap(lm.ftabData))*unsafe.Sizeof(lm.ftabData[0]))
+	}
 	// Drop loader-held references before scanning the host heap.
 	lm.md = nil
 	lm.entryAddr = 0
@@ -1015,7 +1028,7 @@ func unloadModule(lm *loadedModule) error {
 	}
 	runtime.GC()
 	runtime.GC()
-	if runtime.MyOSModuleInUse(unsafe.Pointer(md), base, size) {
+	if runtime.MyOSModuleInUse(unsafe.Pointer(md), base, size, skips) {
 		return fmt.Errorf("module still has references (goroutine, heap, or globals)")
 	}
 	runtime.MyOSUnregisterModule(unsafe.Pointer(md))
