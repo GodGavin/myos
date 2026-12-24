@@ -284,6 +284,20 @@ if [ $rc -eq 0 ] || ! echo "$out" | grep -q 'unsupported MyOS manifest version 9
   exit 1
 fi
 
+echo "=== bad-buildid"
+badbid=$(mktemp)
+printf '{"version":1,"build_id":"deadbeef/cafebabe","entries":[]}' > "$badbid"
+set +e
+out="$(MYOS_TEST=1 MYOS_MANIFEST="$badbid" MYOS_IMAGE="$ROOT/research/proto/build/mod8-meta.myx" "$LOADER" 2>&1)"
+rc=$?
+set -e
+rm -f "$badbid"
+echo "$out" | tail -5
+if [ $rc -eq 0 ] || ! echo "$out" | grep -q 'manifest build ID deadbeef/cafebabe does not match host'; then
+  echo "FAIL bad-buildid" >&2
+  exit 1
+fi
+
 echo "=== abi-mismatch"
 set +e
 out="$(MYOS_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/mod14-abi-bad.myx" "$LOADER" 2>&1)"
