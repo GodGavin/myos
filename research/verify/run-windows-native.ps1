@@ -183,10 +183,22 @@ if ($winCancelRc -ne 0 -or $winCancelText -notmatch 'myos-windows-cancel-ok') {
   Write-Host 'FAIL windows-cancel-selftest'
   exit 1
 }
+Write-Host "=== unload-types"
+$env:MYOS_TEST = '1'
+$env:MYOS_UNLOAD_TYPES_TEST = '1'
+$typeUnloadOut = & $loader (Join-Path $root 'research/proto/build/mod8-meta.myx') 2>&1
+$typeUnloadRc = $LASTEXITCODE
+$typeUnloadText = ($typeUnloadOut | Out-String)
+Write-Host ($typeUnloadText.Trim())
+Remove-Item Env:MYOS_UNLOAD_TYPES_TEST
+if ($typeUnloadRc -ne 0 -or $typeUnloadText -notmatch 'module-typed-unload-ok') {
+  Write-Host 'FAIL unload-types'
+  exit 1
+}
 Write-Host "=== unload-refuse"
 $env:MYOS_TEST = '1'
 $env:MYOS_UNLOAD_REFUSE_TEST = '1'
-$refuseOut = & $loader (Join-Path $root 'research/proto/build/mod8-meta.myx') 2>&1
+$refuseOut = & $loader (Join-Path $root 'research/proto/build/mod46-meta.myx') 2>&1
 $refuseRc = $LASTEXITCODE
 $refuseText = ($refuseOut | Out-String)
 Write-Host ($refuseText.Trim())
