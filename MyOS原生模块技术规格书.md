@@ -591,6 +591,8 @@ UnloadModule(handle) -> status
 
 133. **io_uring 取消自测**：新增 `MyOSUringCancelSelfTest`，提交 5s timeout op 后立即 async cancel，期望 ECANCELED；Linux loader 在 `MYOS_URING_CANCEL_TEST=1` 输出 `myos-uring-cancel-ok`。QEMU 与 CI Linux [51538701445](https://github.com/GodGavin/myos/actions/runs/51538701445)、Windows [51539412592](https://github.com/GodGavin/myos/actions/runs/51539412592) 通过（53 镜像）。不等同于普通文件读取消的确定性测试。
 
+134. **io_uring 读操作取消自测**：阻塞 pipe 读 pending 后 async cancel，期望 ECANCELED；Linux loader 在 `MYOS_URING_READ_CANCEL_TEST=1` 输出 `myos-uring-read-cancel-ok`；QEMU 与 CI Linux [51540855745](https://github.com/GodGavin/myos/actions/runs/51540855745)、Windows [51541604074](https://github.com/GodGavin/myos/actions/runs/51541604074) 通过（53 镜像）。普通文件 ReadAt pending 取消与 Windows IOCP 自测仍未覆盖。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
