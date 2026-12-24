@@ -26,7 +26,7 @@ The verified images are:
 
 G7 compute/I/O targets: PASS (Linux 0.993/1.008, Windows 1.008/1.001; mod86 compute >=0.97, mod88 I/O >=0.90).
 
-Verified runs: Linux [51608245581](https://github.com/GodGavin/myos/actions/runs/51608245581), Windows [51609026207](https://github.com/GodGavin/myos/actions/runs/51609026207).
+Verified runs: Linux [51611514796](https://github.com/GodGavin/myos/actions/runs/51611514796), Windows [51612134804](https://github.com/GodGavin/myos/actions/runs/51612134804).
 
 - `mod46`: module-defined interface type × host implementation obtains the itab from `runtime.getitab`; output `module-interface-canonical-ok`.
 - `mod53`: module-defined interface × module implementation through the compiler-generated static itab (`go:itab.*`), including `R_METHODOFF` method tables and a value-receiver method wrapper; output `module-iface-static-itab-ok`. The loader also resolves `runtime.getitab(module interface, module impl)` through the UncommonType method table and calls `itab.Fun[0]`; output `getitab-call=42`, `module-iface-getitab-ok`.
