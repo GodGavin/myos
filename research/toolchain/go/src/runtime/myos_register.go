@@ -50,29 +50,25 @@ func MyOSModuleInUse(p unsafe.Pointer) bool {
 	md := (*moduledata)(p)
 	w := stopTheWorld(stwUnknown)
 	inUse := false
-	ptrSize := unsafe.Sizeof(uintptr(0))
+	self := getg()
+	var pcBuf [128]uintptr
 	for _, gp := range allgs {
-		if gp == nil {
+		if gp == nil || gp == self || gp.stack.lo == 0 {
 			continue
 		}
-		if pc := gp.sched.pc; pc >= md.text && pc < md.etext {
+		if pc := gp.syscallpc; pc >= md.text && pc < md.etext {
 			inUse = true
 			break
 		}
-		lo := gp.stack.lo
-		hi := gp.stack.hi
-		if lo == 0 || hi <= lo || hi-lo > 1<<30 {
-			continue
-		}
-		// Only scan the live part of the stack when the goroutine has a
-		// saved stack pointer; unused stack slots below SP may retain stale
-		// module code addresses from an earlier call.
-		if sp := gp.sched.sp; sp >= lo && sp < hi {
-			lo = sp
-		}
-		for sp := lo; sp+ptrSize <= hi; sp += ptrSize {
-			v := *(*uintptr)(unsafe.Pointer(sp))
-			if v >= md.text && v < md.etext {
+		var u unwinder
+		u.init(gp, unwindSilentErrors)
+		n := tracebackPCs(&u, 0, pcBuf[:])
+		for i := 0; i < n; i++ {
+			pc := pcBuf[i]
+			if pc > 0 {
+				pc--
+			}
+			if pc >= md.text && pc < md.etext {
 				inUse = true
 				break
 			}
