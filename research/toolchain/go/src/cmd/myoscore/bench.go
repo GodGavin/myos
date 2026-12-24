@@ -61,6 +61,36 @@ func benchNativeCompute() int {
 	return x
 }
 
+//go:noinline
+func benchNativeMod88() int {
+	const size = 4 << 20
+	f, err := os.CreateTemp(".", "myos88-*")
+	if err != nil {
+		return -1
+	}
+	name := f.Name()
+	defer os.Remove(name)
+	buf := make([]byte, size)
+	for i := range buf {
+		buf[i] = byte(i*3 + 1)
+	}
+	if _, err := f.Write(buf); err != nil {
+		f.Close()
+		return -2
+	}
+	if err := f.Close(); err != nil {
+		return -3
+	}
+	b, err := os.ReadFile(name)
+	if err != nil {
+		return -4
+	}
+	if len(b) != size {
+		return -5
+	}
+	return len(b)
+}
+
 func benchOne(kind, name string, ops int, fn func() int) int64 {
 	warmup := 100
 	if ops < 10000 {
@@ -123,5 +153,7 @@ func RunBench(entryName string, entryAddr uintptr, call func(uintptr, int, int) 
 		benchPair("MaxInt", 10000000, func() int { return benchNativeMax(3, 7) }, func() int { return call(entryAddr, 3, 7) })
 	case "myos/mod86.Run":
 		benchPair("mod86.Run", 10, benchNativeCompute, func() int { return call(entryAddr, 0, 0) })
+	case "myos/mod88.Run":
+		benchPair("mod88.Run", 5, benchNativeMod88, func() int { return call(entryAddr, 0, 0) })
 	}
 }
