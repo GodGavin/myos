@@ -2512,6 +2512,14 @@ loader 热更新流程以 mod79a/mod79b 验证命名路由切换/回滚/共享�
 
 双端 hostExports 合并逻辑移入 myoscore.BuildHostExports；loader 仅保留 OS manual 条目。CI Linux [51543273662](https://github.com/GodGavin/myos/actions/runs/51543273662)、Windows [51543877129](https://github.com/GodGavin/myos/actions/runs/51543877129) 通过（53 镜像）。
 
+### 1.126 Windows 常规文件 Close 取消修复
+
+mod84 在 Windows CI 出现 `internal/poll.(*FD).Close` 死锁：overlapped 常规文件 pending I/O 未取消。修复 `internal/poll/fd_windows.go` Close 对 kindFile 也调用 CancelIoEx；本地连续 5 次通过；CI Linux [51548075004](https://github.com/GodGavin/myos/actions/runs/51548075004)、Windows [51548683724](https://github.com/GodGavin/myos/actions/runs/51548683724) 通过。
+
+### 1.127 apply-fork 脚本
+
+新增 apply-fork.sh，集中复制 fork 文件并应用 Linux iface_debug patch；workflow 改用脚本。CI Linux [51548075004](https://github.com/GodGavin/myos/actions/runs/51548075004)、Windows [51548683724](https://github.com/GodGavin/myos/actions/runs/51548683724) 通过。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
