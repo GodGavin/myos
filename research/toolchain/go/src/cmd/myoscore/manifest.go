@@ -1,9 +1,11 @@
 package myoscore
 
 import (
+	"cmd/internal/buildid"
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 )
 
 // ManifestEntry is one linker-emitted host symbol/type record.
@@ -20,11 +22,38 @@ type ManifestEntry struct {
 // runtime symbol/typelink introspection.
 type Manifest struct {
 	Version int             `json:"version"`
+	BuildID string          `json:"build_id,omitempty"`
 	Entries []ManifestEntry `json:"entries"`
 }
 
 // LoadManifest reads a manifest file. A missing/unreadable file returns nil so
 // the loader can fall back to automatic runtime export discovery.
+// ValidateHostBuildID checks that the manifest was emitted for the running
+// host executable. Old manifests without a build_id are accepted.
+func (m *Manifest) ValidateHostBuildID() error {
+	if m == nil || m.BuildID == "" {
+		return nil
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	id, err := buildid.ReadFile(exe)
+	if err != nil {
+		return err
+	}
+	action := func(v string) string {
+		if i := strings.LastIndexByte(v, '/'); i >= 0 {
+			return v[:i]
+		}
+		return v
+	}
+	if action(id) != action(m.BuildID) {
+		return fmt.Errorf("manifest build ID %s does not match host %s", m.BuildID, id)
+	}
+	return nil
+}
+
 func LoadManifest(path string) *Manifest {
 	m, _ := LoadManifestChecked(path)
 	return m
