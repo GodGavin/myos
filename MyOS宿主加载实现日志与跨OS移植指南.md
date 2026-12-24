@@ -1489,6 +1489,25 @@ hot-gen2-after-unload=2
 
 结论：4MB 文件 I/O 场景接近 native；G7 仍需统一基准方法和阈值，不能整体宣称通过。CI Linux [51558414745](https://github.com/GodGavin/myos/actions/runs/51558414745)、Windows [51559342721](https://github.com/GodGavin/myos/actions/runs/51559342721) 通过（54 镜像）。
 
+### 2.81 卸载前的 goroutine 栈使用检查
+
+runtime 新增 `MyOSModuleInUse(p)`：
+
+- 在 STW 下遍历 `allgs`；
+- 检查每个 goroutine 的 `sched.pc` 是否落在 `[md.text, md.etext)`；
+- 保守扫描 goroutine 栈字，若出现模块 text 地址范围则判定仍在使用；
+- 检查完成恢复调度。
+
+loader `unloadModule` 在注销/解除映射前调用该检查，返回：
+
+```text
+module still has code references on goroutine stacks
+```
+
+时拒绝卸载。Windows/QEMU 的 mod79a/b 卸载测试仍通过；CI Linux [51560954166](https://github.com/GodGavin/myos/actions/runs/51560954166)、Windows [51561706925](https://github.com/GodGavin/myos/actions/runs/51561706925) 通过（54 镜像）。
+
+限制：这是保守栈检查，不能发现宿主堆中的函数值/接口/uintptr 等隐藏引用；也不能证明无 goroutine 已离开但堆中仍持有模块代码指针。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
