@@ -271,6 +271,7 @@ var (
 	gcDummy       byte
 	moduleGCMasks [][]byte
 	loadedModules []*loadedModule
+	unloadTestRef uintptr
 	imagePath     = "/mod8-meta.myx"
 )
 
@@ -519,6 +520,7 @@ func main() {
 		}
 		fmt.Println("myos-uring-read-cancel-ok")
 	}
+
 	if p := os.Getenv("MYOS_IMAGE"); p != "" {
 		imagePath = p
 	}
@@ -738,9 +740,23 @@ func main() {
 		fmt.Println("module-typed-unload-ok")
 		return
 	}
+	if os.Getenv("MYOS_UNLOAD_ITAB_TEST") != "" {
+		if err := unloadModule(lm); err != nil {
+			panic(err)
+		}
+		fmt.Println("module-itab-unload-ok")
+		return
+	}
 	if os.Getenv("MYOS_UNLOAD_REFUSE_TEST") != "" {
-		if err := unloadModule(lm); err == nil || !strings.Contains(err.Error(), "itabs") {
-			panic("unload of itab module must be refused")
+		entry := lm.entryAddr
+		unloadTestRef = entry
+		err := unloadModule(lm)
+		unloadTestRef = 0
+		if err == nil || !strings.Contains(err.Error(), "references") {
+			panic("unload with hidden reference must be refused")
+		}
+		if callAdd(entry, 0, 0) != 42 {
+			panic("module unusable after refused unload")
 		}
 		fmt.Println("module-unload-refused-ok")
 		return
@@ -976,13 +992,10 @@ func unloadModule(lm *loadedModule) error {
 	if lm == nil || lm.md == nil {
 		return fmt.Errorf("nil module")
 	}
-	if len(lm.md.Itablinks) != 0 || runtime.MyOSModuleHasItabs(unsafe.Pointer(lm.md)) {
-		return fmt.Errorf("module still has itabs")
-	}
 	md := lm.md
 	base := lm.base
 	size := lm.mapSize
-	hadTypemap := runtime.MyOSPrepareModuleUnload(unsafe.Pointer(md))
+	tok := runtime.MyOSPrepareModuleUnload(unsafe.Pointer(md))
 	var skips []uintptr
 	addSkipBytes := func(b []byte) {
 		if len(b) > 0 {
@@ -1017,12 +1030,11 @@ func unloadModule(lm *loadedModule) error {
 	runtime.GC()
 	debug.FreeOSMemory()
 	if runtime.MyOSModuleInUse(unsafe.Pointer(md), base, size, skips) {
-		if hadTypemap {
-			runtime.MyOSRestoreModuleTypemap(unsafe.Pointer(md))
-		}
+		runtime.MyOSRestoreModuleUnload(tok)
 		return fmt.Errorf("module still has references (goroutine, heap, or globals)")
 	}
 	runtime.MyOSUnregisterModule(unsafe.Pointer(md))
+	runtime.MyOSDiscardModuleUnload(tok)
 	if base != 0 && size != 0 {
 		_, _, errno := syscall.Syscall(syscall.SYS_MUNMAP, base, uintptr(alignUp(int(size), 4096)), 0)
 		if errno != 0 {
