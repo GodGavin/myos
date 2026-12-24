@@ -127,6 +127,20 @@ if ($hotrc -ne 0 -or $hottext -notmatch 'module-hot-update-ok' -or $hottext -not
   exit 1
 }
 Remove-Item Env:MYOS_IMAGES
+Write-Host "=== dynamic-load"
+$env:MYOS_TEST = '1'
+$env:MYOS_DYNAMIC_LOAD = '1'
+$env:MYOS_IMAGES = (Join-Path $root 'research/proto/build/mod79a-meta.myx') + ',' + (Join-Path $root 'research/proto/build/mod79b-meta.myx')
+$dyn = & $loader 2>&1
+$dynrc = $LASTEXITCODE
+$dyntext = ($dyn | Out-String)
+Write-Host ($dyntext.Trim())
+if ($dynrc -ne 0 -or $dyntext -notmatch 'dynamic-gen1=1' -or $dyntext -notmatch 'module-hot-update-ok') {
+  Write-Host 'FAIL dynamic-load'
+  exit 1
+}
+Remove-Item Env:MYOS_DYNAMIC_LOAD
+Remove-Item Env:MYOS_IMAGES
 Write-Host "=== target-windows"
 $env:MYOS_TEST = '1'
 $targetOut = & $loader (Join-Path $root 'research/proto/build/mod14-win-meta.myx') 2>&1
