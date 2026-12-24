@@ -2448,6 +2448,10 @@ Linux 运行 Linux-targeted 镜像成功；Linux 加载 Windows-targeted 镜像�
 
 mod83 `Run()` 内部 10M 次调用模块内 helper，host 仅调用 `Run()` 一次，运行通过。与 mod8（host 重复调用→host 函数）和 mod14/helper（host 重复调用→模块函数）对照，问题集中在重复 host→module 调用边界与栈增长/抢占交互，而不是模块内模块到模块调用本身。未修复。
 
+### 1.110 无模块调用时 host 栈增长正常
+
+`MYOS_SKIP_RUN=1 + MYOS_BENCH_NOMOD=1` 时，host `benchGrowStack(10000)` 与 10M 次基准正常；保留模块调用则崩溃。排除“模块注册本身破坏 host 栈增长”，问题需要实际重复模块调用触发。仍未修复。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
