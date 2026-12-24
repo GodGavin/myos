@@ -533,8 +533,16 @@ func main() {
 	} else {
 		paths = []string{os.Args[1]}
 	}
+	dynamic := os.Getenv("MYOS_DYNAMIC_LOAD") != ""
+	limit := len(paths)
+	if dynamic {
+		limit = 1
+	}
 	var loaded []*loadedModule
-	for _, p := range paths {
+	for i, p := range paths {
+		if i >= limit {
+			break
+		}
 		p = strings.TrimSpace(p)
 		if p == "" {
 			continue
@@ -546,8 +554,22 @@ func main() {
 	if len(loaded) == 0 {
 		panic("no image")
 	}
+	if dynamic && len(loaded) == 1 {
+		fmt.Printf("dynamic-gen1=%d\n", callAdd(loaded[0].entryAddr, 0, 0))
+	}
 	fmt.Printf("hostBase=%x makeslice=%x morestack=%x export-makeslice=%x export-morestack=%x target=%q\n", hostBase, syms["runtime.makeslice"], syms["runtime.morestack_noctxt"], exports["runtime.makeslice"].Addr, exports["runtime.morestack_noctxt"].Addr, loaded[0].target)
-	if len(loaded) > 1 {
+	if len(loaded) > 1 || (dynamic && len(paths) > 1) {
+		if dynamic {
+			for _, p := range paths[1:] {
+				p = strings.TrimSpace(p)
+				if p == "" {
+					continue
+				}
+				lm := loadModule(p, exports)
+				loaded = append(loaded, lm)
+				loadedModules = append(loadedModules, lm)
+			}
+		}
 		fmt.Printf("hot-modules=%d\n", len(loaded))
 		mgr := myoscore.NewGenerationManager()
 		var gens []*myoscore.Generation
