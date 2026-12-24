@@ -728,6 +728,13 @@ func main() {
 		myoscore.RunBench(lm.entryName, lm.entryAddr, callAdd)
 	}
 	fmt.Println("meta-image-linux-ok")
+	if os.Getenv("MYOS_UNLOAD_REFUSE_TEST") != "" {
+		if err := unloadModule(lm); err == nil || !strings.Contains(err.Error(), "types or itabs") {
+			panic("unload of typed module must be refused")
+		}
+		fmt.Println("module-unload-refused-ok")
+		return
+	}
 	if os.Getenv("MYOS_TEST") != "" {
 		return
 	}
