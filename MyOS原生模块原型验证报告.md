@@ -2508,6 +2508,10 @@ loader 热更新流程以 mod79a/mod79b 验证命名路由切换/回滚/共享�
 
 新增 `MyOSUringReadCancelSelfTest`：阻塞 pipe 读 pending 后 async cancel，期望 ECANCELED；Linux loader 在 `MYOS_URING_READ_CANCEL_TEST=1` 输出 `myos-uring-read-cancel-ok`。QEMU 与 CI Linux [51540855745](https://github.com/GodGavin/myos/actions/runs/51540855745)、Windows [51541604074](https://github.com/GodGavin/myos/actions/runs/51541604074) 通过（53 镜像）。普通文件 ReadAt pending 取消与 Windows IOCP 自测仍未覆盖。
 
+### 1.125 共享 BuildHostExports 抽取
+
+双端 hostExports 合并逻辑移入 myoscore.BuildHostExports；loader 仅保留 OS manual 条目。CI Linux [51543273662](https://github.com/GodGavin/myos/actions/runs/51543273662)、Windows [51543877129](https://github.com/GodGavin/myos/actions/runs/51543877129) 通过（53 镜像）。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
