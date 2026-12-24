@@ -1571,6 +1571,27 @@ _ "encoding/json"
 
 QEMU/Windows 输出 `Run()=42`、`module-json-sha-ok`。CI Linux [51570365671](https://github.com/GodGavin/myos/actions/runs/51570365671)、Windows [51571019088](https://github.com/GodGavin/myos/actions/runs/51571019088) 通过（56 镜像）。
 
+### 2.86 mod91：TCP loopback/netpoll 语料
+
+新增 [mod91](<research/proto/prog91/mod91/mod.go>)：
+
+- `net.Listen("tcp", "127.0.0.1:0")`；
+- 服务端 goroutine Accept + `io.ReadFull` 读取 `"hello"`；
+- 客户端 Dial + 写 `"hello"` + 读 `"ok"`；
+- 3 秒 timer 超时保护；
+- 成功返回 42。
+
+Windows host 增加 blank imports：
+
+```go
+_ "io"
+_ "net"
+```
+
+确保本地 Windows host 保留 net/io 标准库符号。Windows 本地与双端 CI 通过，输出 `module-netpoll-ok`。
+
+CI：Linux [51572700923](https://github.com/GodGavin/myos/actions/runs/51572700923)、Windows [51573580000](https://github.com/GodGavin/myos/actions/runs/51573580000) 通过（57 镜像）。该测试验证 loopback TCP 与 host netpoll 路径；QEMU initramfs 未配置 loopback 时不作为本地验证环境。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
