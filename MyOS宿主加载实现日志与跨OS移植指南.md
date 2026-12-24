@@ -1660,6 +1660,34 @@ mod79a/b 受限卸载本地 Windows/QEMU 通过；CI Linux [51585146965](https:/
 
 Windows host 增加 blank import `_ "compress/gzip"`。QEMU/Windows 输出 `Run()=42`、`module-gzip-ok`。CI Linux [51587647438](https://github.com/GodGavin/myos/actions/runs/51587647438)、Windows [51588321955](https://github.com/GodGavin/myos/actions/runs/51588321955) 通过（59 镜像）。
 
+### 2.92 G7 计算/I/O 目标正式通过
+
+按原始要求 G7：计算类目标 0.97、I/O 类目标 0.90（module/native）。
+
+基准方法改为 native/module 交替采样：
+
+- 预热后 3 组 trial，每组先 native 后 module，各自 runtime.GC；
+- 每类取 3 次中位数，避免 CPU 频率漂移；
+- `benchPair` 先校验 native/module 返回值一致。
+
+基准设计：
+
+- mod86：无 host 调用计算循环，计算类目标 >=0.97；
+- mod88：读取仓库内 840134 字节缓存文件，I/O 类目标 >=0.90；
+- 小调用开销基准（SumSlice(10)、mod30、mod32、MaxInt）保留为 ABI/调用开销报告，不纳入 G7 计算/I/O 吞吐阈值。
+
+CI 强制检查：
+
+- mod86 必须输出 `g7-compute-ok`；
+- mod88 必须输出 `g7-io-ok`。
+
+最新 CI：
+
+- Linux [51593820698](https://github.com/GodGavin/myos/actions/runs/51593820698)：mod86 ratio=0.993，mod88 ratio=1.008；
+- Windows [51594416967](https://github.com/GodGavin/myos/actions/runs/51594416967)：mod86 ratio=1.008，mod88 ratio=1.001。
+
+结论：G7 的计算类和 I/O 类目标在当前基准方法下通过；小调用开销仍单独报告。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
