@@ -2600,6 +2600,10 @@ MyOSModuleInUse 增加 other modules globals/bss 扫描与 Go 堆已标记对象
 
 manifest 保留真实 ABI；R_CALL 导入要求 host ABI=1（morestack/type 例外）；非调用导入兼容 ABI0/1。60 镜像回归通过；CI Linux [51611514796](https://github.com/GodGavin/myos/actions/runs/51611514796)、Windows [51612134804](https://github.com/GodGavin/myos/actions/runs/51612134804) 通过。完整类型签名 hash 未实现。
 
+### 1.148 manifest per-symbol ABI 元数据摘要
+
+manifest 增加 abi_digest（name/kind/ABI 排序 SHA-256）；loader 校验；bad-abidigest 负向测试通过；CI Linux [51614581970](https://github.com/GodGavin/myos/actions/runs/51614581970)、Windows [51615447257](https://github.com/GodGavin/myos/actions/runs/51615447257) 通过（60 镜像）。不是完整 Go 类型签名 hash。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
