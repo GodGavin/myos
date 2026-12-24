@@ -239,6 +239,20 @@ if [ $rc -eq 0 ] || ! echo "$out" | grep -q 'target mismatch: windows/amd64'; th
   exit 1
 fi
 
+echo "=== bad-manifest"
+badmanifest=$(mktemp)
+printf '{"version":99,"entries":[]}' > "$badmanifest"
+set +e
+out="$(MYOS_TEST=1 MYOS_MANIFEST="$badmanifest" MYOS_IMAGE="$ROOT/research/proto/build/mod8-meta.myx" "$LOADER" 2>&1)"
+rc=$?
+set -e
+rm -f "$badmanifest"
+echo "$out" | tail -5
+if [ $rc -eq 0 ] || ! echo "$out" | grep -q 'unsupported MyOS manifest version 99'; then
+  echo "FAIL bad-manifest" >&2
+  exit 1
+fi
+
 echo "=== abi-mismatch"
 set +e
 out="$(MYOS_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/mod14-abi-bad.myx" "$LOADER" 2>&1)"
