@@ -234,6 +234,21 @@ if ($badRc -eq 0 -or $badText -notmatch 'unsupported MyOS manifest version 99') 
   Write-Host 'FAIL bad-manifest'
   exit 1
 }
+Write-Host "=== bad-abidigest"
+$env:MYOS_TEST = '1'
+$badABI = [System.IO.Path]::GetTempFileName()
+Set-Content -Path $badABI -Value '{"version":1,"abi_digest":"deadbeef","entries":[]}' -Encoding ASCII
+$env:MYOS_MANIFEST = $badABI
+$badAOut = & $loader (Join-Path $root 'research/proto/build/mod8-meta.myx') 2>&1
+$badARc = $LASTEXITCODE
+$badAText = ($badAOut | Out-String)
+Write-Host ($badAText.Trim())
+Remove-Item Env:MYOS_MANIFEST
+Remove-Item -Force $badABI
+if ($badARc -eq 0 -or $badAText -notmatch 'manifest ABI digest mismatch') {
+  Write-Host 'FAIL bad-abidigest'
+  exit 1
+}
 Write-Host "=== bad-buildid"
 $env:MYOS_TEST = '1'
 $badBuildID = [System.IO.Path]::GetTempFileName()
