@@ -731,9 +731,16 @@ func main() {
 		myoscore.RunBench(lm.entryName, lm.entryAddr, callAdd)
 	}
 	fmt.Println("meta-image-linux-ok")
+	if os.Getenv("MYOS_UNLOAD_TYPES_TEST") != "" {
+		if err := unloadModule(lm); err != nil {
+			panic(err)
+		}
+		fmt.Println("module-typed-unload-ok")
+		return
+	}
 	if os.Getenv("MYOS_UNLOAD_REFUSE_TEST") != "" {
-		if err := unloadModule(lm); err == nil || !strings.Contains(err.Error(), "types or itabs") {
-			panic("unload of typed module must be refused")
+		if err := unloadModule(lm); err == nil || !strings.Contains(err.Error(), "itabs") {
+			panic("unload of itab module must be refused")
 		}
 		fmt.Println("module-unload-refused-ok")
 		return
@@ -969,12 +976,13 @@ func unloadModule(lm *loadedModule) error {
 	if lm == nil || lm.md == nil {
 		return fmt.Errorf("nil module")
 	}
-	if len(lm.md.Itablinks) != 0 || len(lm.md.Typelinks) != 0 {
-		return fmt.Errorf("module has types or itabs")
+	if len(lm.md.Itablinks) != 0 || runtime.MyOSModuleHasItabs(unsafe.Pointer(lm.md)) {
+		return fmt.Errorf("module still has itabs")
 	}
 	md := lm.md
 	base := lm.base
 	size := lm.mapSize
+	hadTypemap := runtime.MyOSPrepareModuleUnload(unsafe.Pointer(md))
 	var skips []uintptr
 	addSkipBytes := func(b []byte) {
 		if len(b) > 0 {
@@ -1007,7 +1015,11 @@ func unloadModule(lm *loadedModule) error {
 	}
 	runtime.GC()
 	runtime.GC()
+	debug.FreeOSMemory()
 	if runtime.MyOSModuleInUse(unsafe.Pointer(md), base, size, skips) {
+		if hadTypemap {
+			runtime.MyOSRestoreModuleTypemap(unsafe.Pointer(md))
+		}
 		return fmt.Errorf("module still has references (goroutine, heap, or globals)")
 	}
 	runtime.MyOSUnregisterModule(unsafe.Pointer(md))
