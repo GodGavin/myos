@@ -1224,6 +1224,20 @@ CI：Linux [51483319759](https://github.com/GodGavin/myos/actions/runs/514833197
 
 注意：仍需继续运行更多抢占/GC/泛型语料验证，不能仅凭本次 CI 认为所有模块栈映射问题已完全解决。
 
+### 2.62 模块注册进入 stop-the-world
+
+[myos_register.go](<research/toolchain/go/src/runtime/myos_register.go>) 的 `MyOSRegisterModule` 现在用 `stopTheWorld(stwUnknown)` / `startTheWorld` 包裹：
+
+- 链接 moduledata 到运行时链；
+- `modulesinit()`；
+- `typelinksinit()` / 模块私有 typelinks；
+- `pluginftabverify` / `moduledataverify1`；
+- `itabAdd` 注册。
+
+这是为后续运行期加载模块/热更新做准备：不能在 GC 或其他 goroutine 访问模块链时无同步地修改运行时全局状态。使用已有 `stwUnknown` 原因，避免为本次修改 fork 上游 `runtime/proc.go` 的 reason 枚举；后续如需准确 trace 原因再扩展。
+
+验证：本地 Windows 50 镜像、mod14 10M benchmark 通过；CI Linux [51486696266](https://github.com/GodGavin/myos/actions/runs/51486696266)、Windows [51487290031](https://github.com/GodGavin/myos/actions/runs/51487290031) 通过（含 mod14 benchmark、50 镜像、hash 校验）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
