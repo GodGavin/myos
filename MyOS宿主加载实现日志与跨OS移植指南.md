@@ -1732,6 +1732,31 @@ CI：Linux [51604605462](https://github.com/GodGavin/myos/actions/runs/516046054
 
 边界：仍有 itab 的模块返回 Busy，未实现 itab 表删除；宿主堆/全局扫描是保守检查，可能因不可达但未清扫对象或 host 中的模块地址值返回 Busy；失败后当前 loader 句柄引用已清除。
 
+### 2.95 有 itab 模块的卸载与隐藏引用拒绝恢复
+
+本轮实现 itab 表移除/恢复：
+
+- runtime `MyOSPrepareModuleUnload` 返回持久化 token：
+  - 在 STW 下从 `itabTable` 移除 concrete/interface type 落在模块类型范围的 itab；
+  - 重建 itab 表并保留其他 itab；
+  - 移除并清零模块 typemap；
+- `MyOSRestoreModuleUnload` 在扫描发现隐藏引用时恢复 itab 与 typemap；
+- `MyOSDiscardModuleUnload` 在卸载成功后释放 token 引用；
+- itab token 与 typemap 状态放在 `persistentalloc` 内存中，不进入 Go 堆扫描。
+
+测试：
+
+- `unload-itab`：mod53（含静态 itab）卸载成功：
+  `module-itab-unload-ok`；
+- `unload-types`：mod8（有 types、无 itabs）卸载成功：
+  `module-typed-unload-ok`；
+- `unload-refuse`：mod53 在 host 全局 `unloadTestRef` 持有模块入口地址时拒绝卸载：
+  `module-unload-refused-ok`；拒绝后 itab/typemap 恢复，再次调用 `Run()` 返回 42。
+
+CI：Linux [51608245581](https://github.com/GodGavin/myos/actions/runs/51608245581)、Windows [51609026207](https://github.com/GodGavin/myos/actions/runs/51609026207) 通过（60 镜像）。
+
+边界：隐藏引用检查仍是保守扫描；itab 表重建会移除模块全部相关 itab，不保留动态缓存；扫描失败会恢复运行时 itab/typemap，但 loader 句柄引用已清除。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
