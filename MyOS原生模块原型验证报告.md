@@ -2544,6 +2544,10 @@ runtime `MyOSModuleInUse` 在 STW 下遍历 allgs，检查 sched.pc 并保守扫
 
 双端脚本对 mod8 调用 unloadModule，要求因 types or itabs 拒绝并输出 module-unload-refused-ok。CI Linux [51562963593](https://github.com/GodGavin/myos/actions/runs/51562963593)、Windows [51563516779](https://github.com/GodGavin/myos/actions/runs/51563516779) 通过（54 镜像）。
 
+### 1.134 Windows IOCP 命名管道取消自测
+
+新增 Windows named-pipe overlapped ReadFile + CancelIoEx + GetOverlappedResult 自测，期望 ERROR_OPERATION_ABORTED，输出 myos-windows-cancel-ok。CI Linux [51565070674](https://github.com/GodGavin/myos/actions/runs/51565070674)、Windows [51565590191](https://github.com/GodGavin/myos/actions/runs/51565590191) 通过（54 镜像）。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
