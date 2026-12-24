@@ -587,6 +587,8 @@ UnloadModule(handle) -> status
 
 131. **GenerationManager 命名路由表**：增加 SetRoute/SwitchRoute/RollbackRoute/AcquireRoute；旧代仅在无路由/default 引用时 Draining；Retire 拒绝仍被路由引用的代；回滚到 Retired 代被拒绝。myosgencheck 多路由测试通过；CI Linux [51531475755](https://github.com/GodGavin/myos/actions/runs/51531475755)、Windows [51532067693](https://github.com/GodGavin/myos/actions/runs/51532067693) 通过。
 
+132. **命名路由真实模块代际集成**：loader 热更新流程用 mod79a/mod79b 验证命名路由 a/b 初始绑定、切换、回滚、共享引用、Drain/Retire，输出 `module-route-table-ok`；修复 SetRoute 路由表更新顺序。CI Linux [51536148670](https://github.com/GodGavin/myos/actions/runs/51536148670)、Windows [51536763735](https://github.com/GodGavin/myos/actions/runs/51536763735) 通过。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
