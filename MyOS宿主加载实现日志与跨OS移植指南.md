@@ -1133,6 +1133,17 @@ CI：Linux [51415260935](https://github.com/GodGavin/myos/actions/runs/514152609
 
 注意：mod8 等镜像同样注册 moduledata 却未触发，说明还需要对比 mod14 与 mod8 的 `moduledata`/符号/类型布局；该问题仍未修复，不能把本轮实验当作解决。
 
+### 2.57 进一步隔离：重复模块函数调用与 host 栈增长的交互
+
+补充诊断：
+
+- 跳过 `RunTests` 且把 benchmark 的模块调用替换成常量后，`benchGrowStack(10000)` 正常；
+- 只跳过 `RunTests`、仍执行模块调用，10M 次调用时仍崩溃；
+- mod8（调用 host `runtime.makeslice`）基准正常；
+- mod14（调用模块内 `Max[go.shape.int]`）和临时 helper 版本（调用模块内普通 helper）都崩溃。
+
+因此当前最强线索是：**重复的模块函数调用（尤其模块到模块调用）与栈增长/抢占路径交互时崩溃**，而不是单纯的模块注册或 host 自身递归。需要继续对比 mod14 与 mod8 的 pclntab/栈映射、调用目标重定位和 `morestack` 返回路径；未修复。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
