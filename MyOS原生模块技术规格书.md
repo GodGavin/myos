@@ -604,6 +604,8 @@ UnloadModule(handle) -> status
 
 140. **受限物理卸载**：runtime `MyOSUnregisterModule` 在 STW 下摘除 moduledata 链并 modulesinit；双端 loader `unloadModule` 检查无 types/itabs、清空字段、移出 keepalive、munmap/UnmapViewOfFile。mod79a/b 热更新后卸载 gen1 并继续调用 gen2，输出 `module-physical-unload-ok`、`hot-gen2-after-unload=2`；CI Linux [51555888628](https://github.com/GodGavin/myos/actions/runs/51555888628)、Windows [51556527057](https://github.com/GodGavin/myos/actions/runs/51556527057) 通过。仅适用于无 types/itabs 且无隐藏引用的 quiescent 模块，通用安全卸载未完成。
 
+141. **mod88 4MB 文件 I/O 基准**：写 4MB 临时文件、Close、ReadFile 读回并校验长度；benchPair 校验结果一致。CI Linux [51558414745](https://github.com/GodGavin/myos/actions/runs/51558414745) ratio 1.112，Windows [51559342721](https://github.com/GodGavin/myos/actions/runs/51559342721) ratio 0.984；G7 未整体通过。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
