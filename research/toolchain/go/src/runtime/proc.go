@@ -1465,7 +1465,6 @@ const (
 	stwForTestReadMemStatsSlow                      // "ReadMemStatsSlow (test)"
 	stwForTestPageCachePagesLeaked                  // "PageCachePagesLeaked (test)"
 	stwForTestResetDebugLog                         // "ResetDebugLog (test)"
-	stwMyOSModule                                   // "MyOS module registration"
 )
 
 func (r stwReason) String() string {
@@ -1497,7 +1496,6 @@ var stwReasonStrings = [...]string{
 	stwForTestReadMemStatsSlow:     "ReadMemStatsSlow (test)",
 	stwForTestPageCachePagesLeaked: "PageCachePagesLeaked (test)",
 	stwForTestResetDebugLog:        "ResetDebugLog (test)",
-	stwMyOSModule:                  "MyOS module registration",
 }
 
 // worldStop provides context from the stop-the-world required by the
