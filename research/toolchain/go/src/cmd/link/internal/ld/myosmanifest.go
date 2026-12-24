@@ -3,9 +3,12 @@ package ld
 import (
 	"bytes"
 	"cmd/internal/objabi"
+	"crypto/sha256"
 	"debug/elf"
 	"encoding/binary"
+	"fmt"
 	"io"
+	"sort"
 	"cmd/link/internal/loader"
 	"encoding/json"
 	"os"
@@ -21,9 +24,34 @@ type myosManifestEntry struct {
 }
 
 type myosManifest struct {
-	Version int                  `json:"version"`
-	BuildID string               `json:"build_id,omitempty"`
-	Entries []myosManifestEntry  `json:"entries"`
+	Version   int                 `json:"version"`
+	BuildID   string              `json:"build_id,omitempty"`
+	ABIDigest string              `json:"abi_digest,omitempty"`
+	Entries   []myosManifestEntry `json:"entries"`
+}
+
+func myosABIDigest(entries []myosManifestEntry) string {
+	sorted := append([]myosManifestEntry(nil), entries...)
+	sort.Slice(sorted, func(i, j int) bool {
+		if sorted[i].Name != sorted[j].Name {
+			return sorted[i].Name < sorted[j].Name
+		}
+		if sorted[i].Kind != sorted[j].Kind {
+			return sorted[i].Kind < sorted[j].Kind
+		}
+		return sorted[i].ABI < sorted[j].ABI
+	})
+	h := sha256.New()
+	var b [6]byte
+	for _, e := range sorted {
+		h.Write([]byte(e.Name))
+		h.Write([]byte{0})
+		b[0] = e.Kind
+		binary.LittleEndian.PutUint32(b[1:5], e.ABI)
+		b[5] = 0
+		h.Write(b[:])
+	}
+	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
 func myosAlign4(n int) int { return (n + 3) &^ 3 }
@@ -132,6 +160,7 @@ func myosWriteManifest(ctxt *Link) {
 			ABI:  uint32(version),
 		})
 	}
+	man.ABIDigest = myosABIDigest(man.Entries)
 	b, err := json.Marshal(man)
 	if err != nil {
 		Exitf("myos manifest marshal: %v", err)
