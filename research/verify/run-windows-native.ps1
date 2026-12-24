@@ -140,6 +140,21 @@ if ($hotrc -ne 0 -or $hottext -notmatch 'module-hot-update-ok' -or $hottext -not
   exit 1
 }
 Remove-Item Env:MYOS_IMAGES
+Write-Host "=== bad-manifest"
+$env:MYOS_TEST = '1'
+$badManifest = [System.IO.Path]::GetTempFileName()
+Set-Content -Path $badManifest -Value '{"version":99,"entries":[]}' -Encoding ASCII
+$env:MYOS_MANIFEST = $badManifest
+$badOut = & $loader (Join-Path $root 'research/proto/build/mod8-meta.myx') 2>&1
+$badRc = $LASTEXITCODE
+$badText = ($badOut | Out-String)
+Write-Host ($badText.Trim())
+Remove-Item Env:MYOS_MANIFEST
+Remove-Item -Force $badManifest
+if ($badRc -eq 0 -or $badText -notmatch 'unsupported MyOS manifest version 99') {
+  Write-Host 'FAIL bad-manifest'
+  exit 1
+}
 Write-Host "=== abi-mismatch"
 $env:MYOS_TEST = '1'
 $abiOut = & $loader (Join-Path $root 'research/proto/build/mod14-abi-bad.myx') 2>&1
