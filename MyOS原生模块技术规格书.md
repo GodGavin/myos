@@ -585,6 +585,8 @@ UnloadModule(handle) -> status
 
 130. **mod87 pipe 阻塞读 + Close**：阻塞读 pipe，5ms 后 Close 读端，读必须返回错误；Linux/Windows `module-pipe-close-ok`；CI Linux [51528567765](https://github.com/GodGavin/myos/actions/runs/51528567765)、Windows [51529304828](https://github.com/GodGavin/myos/actions/runs/51529304828) 通过（53 镜像）。覆盖 netpoll/IOCP 关闭解除语义，不等同于 io_uring 取消确定性验证。
 
+131. **GenerationManager 命名路由表**：增加 SetRoute/SwitchRoute/RollbackRoute/AcquireRoute；旧代仅在无路由/default 引用时 Draining；Retire 拒绝仍被路由引用的代；回滚到 Retired 代被拒绝。myosgencheck 多路由测试通过；CI Linux [51531475755](https://github.com/GodGavin/myos/actions/runs/51531475755)、Windows [51532067693](https://github.com/GodGavin/myos/actions/runs/51532067693) 通过。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
