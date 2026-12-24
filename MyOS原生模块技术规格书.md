@@ -638,6 +638,8 @@ UnloadModule(handle) -> status
 
 157. **调用符号 ABIInternal 校验**：manifest 保留真实 ABI；loader 对 R_CALL 导入要求 host ABI=1（morestack/type 例外）；非调用导入兼容 ABI0/1；60 镜像回归通过；CI Linux [51611514796](https://github.com/GodGavin/myos/actions/runs/51611514796)、Windows [51612134804](https://github.com/GodGavin/myos/actions/runs/51612134804) 通过。完整 Go 类型签名 hash 未实现。
 
+158. **manifest per-symbol ABI 元数据摘要**：linker 对 `{name,kind,ABI}` 排序计算 SHA-256 写入 `abi_digest`；loader 校验；旧 manifest 无摘要兼容；`bad-abidigest` CI 测试拒绝 fake manifest；CI Linux [51614581970](https://github.com/GodGavin/myos/actions/runs/51614581970)、Windows [51615447257](https://github.com/GodGavin/myos/actions/runs/51615447257) 通过（60 镜像）。不是完整 Go 类型签名 hash。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
