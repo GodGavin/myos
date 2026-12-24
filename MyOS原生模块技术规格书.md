@@ -628,6 +628,8 @@ UnloadModule(handle) -> status
 
 152. **mod93 gzip 语料**：compress/gzip 压缩/解压 + bytes.Equal 往返校验；Windows host 增加 compress/gzip blank import；CI Linux [51587647438](https://github.com/GodGavin/myos/actions/runs/51587647438)、Windows [51588321955](https://github.com/GodGavin/myos/actions/runs/51588321955) 通过（59 镜像），输出 `module-gzip-ok`。
 
+153. **G7 计算/I/O 目标通过**：基准改为 native/module 交替采样、3 组中位数；mod86 计算目标 >=0.97，mod88 缓存文件读取 I/O 目标 >=0.90；CI 强制检查 `g7-compute-ok`/`g7-io-ok`。CI Linux [51593820698](https://github.com/GodGavin/myos/actions/runs/51593820698)：0.993/1.008；Windows [51594416967](https://github.com/GodGavin/myos/actions/runs/51594416967)：1.008/1.001。G7 计算/I/O 目标通过；小调用开销基准单独报告。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
