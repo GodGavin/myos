@@ -577,6 +577,8 @@ UnloadModule(handle) -> status
 
 126. **模块 Typelinks 与跨代类型 typemap 规范化（部分）**：loader 填充 `md.Typelinks`；`myosTypelinksInitModule` 对模块类型执行 `typesEqual` 并写 `md.typemap`。局部 mod85a/b 显示 `reflect.TypeOf(T{})` 直接描述符地址仍不同，静态类型符号引用未经过 typemap；跨代类型身份未完成。CI Linux [51513683930](https://github.com/GodGavin/myos/actions/runs/51513683930)、Windows [51514227225](https://github.com/GodGavin/myos/actions/runs/51514227225) 通过。
 
+127. **mod86 计算基准与结果校验**：无 host 调用确定性计算循环；`benchPair` 校验 native/module 结果一致。CI Linux [51515879885](https://github.com/GodGavin/myos/actions/runs/51515879885)、Windows [51516591627](https://github.com/GodGavin/myos/actions/runs/51516591627)：mod86 ratio 0.984/0.976（达到 0.97）；其他小工作量基准受调用开销影响，G7 未整体通过。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
