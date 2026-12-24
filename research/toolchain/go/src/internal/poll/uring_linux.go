@@ -395,6 +395,44 @@ func MyOSUringCancelSelfTest() (bool, error) {
 	return false, op.err
 }
 
+// MyOSUringReadCancelSelfTest submits a pending pipe read and cancels it.
+// It validates the read-op cancellation path, not just timeout cancellation.
+func MyOSUringReadCancelSelfTest() (bool, error) {
+	r := getUring()
+	if r == nil {
+		return false, nil
+	}
+	var pfd [2]int
+	if err := syscall.Pipe(pfd[:]); err != nil {
+		return false, err
+	}
+	defer syscall.Close(pfd[0])
+	defer syscall.Close(pfd[1])
+	buf, ptr, err := uringAlloc(1)
+	if err != nil {
+		return false, err
+	}
+	defer syscall.Munmap(buf)
+	id := atomic.AddUint64(&r.nextID, 1)
+	op := &uringOp{id: id, fd: pfd[0], done: make(chan struct{})}
+	r.opMu.Lock()
+	r.ops[id] = op
+	r.opMu.Unlock()
+	if err := r.enqueue(ioUringOpRead, pfd[0], uint64(uintptr(ptr)), 1, 0, 0, id); err != nil {
+		r.removeOp(id)
+		return false, err
+	}
+	r.submitCancel(id)
+	<-op.done
+	if op.err == syscall.ECANCELED {
+		return true, nil
+	}
+	if op.err == nil {
+		return false, errors.New("pipe read completed before cancel")
+	}
+	return false, op.err
+}
+
 func cancelUringOps(fd int) {
 	r := uringRingInst
 	if r == nil {
