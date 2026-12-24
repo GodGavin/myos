@@ -64,6 +64,12 @@ func MyOSModuleInUse(p unsafe.Pointer) bool {
 		if lo == 0 || hi <= lo || hi-lo > 1<<30 {
 			continue
 		}
+		// Only scan the live part of the stack when the goroutine has a
+		// saved stack pointer; unused stack slots below SP may retain stale
+		// module code addresses from an earlier call.
+		if sp := gp.sched.sp; sp >= lo && sp < hi {
+			lo = sp
+		}
 		for sp := lo; sp+ptrSize <= hi; sp += ptrSize {
 			v := *(*uintptr)(unsafe.Pointer(sp))
 			if v >= md.text && v < md.etext {
