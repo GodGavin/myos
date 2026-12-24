@@ -2440,6 +2440,10 @@ Linux 运行 Linux-targeted 镜像成功；Linux 加载 Windows-targeted 镜像�
 
 在基准试次前调用宿主递归 `benchGrowStack(10000)`：mod8/mod30/mod31/mod32 正常；mod14 在 `benchGrowStack` 中崩溃（PC=0x7），且独立 patched Go 递归 10000 层正常。说明 mod14 加载后的 host runtime 栈增长/findfunc 路径存在异常，问题不限于模块函数体内；根因待对比 mod14 与 mod8 的 moduledata/类型/符号布局。未修复。
 
+### 1.108 重复模块函数调用与栈增长交互
+
+跳过 `RunTests` 且替换模块调用为常量时，host `benchGrowStack` 正常；保留模块调用则 10M 次崩溃。mod8 调用 host makeslice 正常，mod14/helper 调用模块内函数崩溃。当前线索：重复模块函数调用（模块到模块）与栈增长/抢占交互问题，根因待对比 pclntab/栈映射与重定位；未修复。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
