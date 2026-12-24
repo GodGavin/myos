@@ -130,16 +130,19 @@ if ($failed.Count -gt 0) {
 Write-Host "=== hot-update"
 $env:MYOS_TEST = '1'
 $env:MYOS_ROUTE_TEST = '1'
+$env:MYOS_UNLOAD_TEST = '1'
 $env:MYOS_IMAGES = (Join-Path $root 'research/proto/build/mod79a-meta.myx') + ',' + (Join-Path $root 'research/proto/build/mod79b-meta.myx')
 $hot = & $loader 2>&1
 $hotrc = $LASTEXITCODE
 $hottext = ($hot | Out-String)
 Write-Host ($hottext.Trim())
-if ($hotrc -ne 0 -or $hottext -notmatch 'module-hot-update-ok' -or $hottext -notmatch 'hot-busy-ok' -or $hottext -notmatch 'hot-retire-ok' -or $hottext -notmatch 'module-route-table-ok') {
+if ($hotrc -ne 0 -or $hottext -notmatch 'module-hot-update-ok' -or $hottext -notmatch 'hot-busy-ok' -or $hottext -notmatch 'hot-retire-ok' -or $hottext -notmatch 'module-route-table-ok' -or $hottext -notmatch 'module-physical-unload-ok' -or $hottext -notmatch 'hot-gen2-after-unload=2') {
   Write-Host 'FAIL hot-update'
   exit 1
 }
 Remove-Item Env:MYOS_IMAGES
+Remove-Item Env:MYOS_ROUTE_TEST
+Remove-Item Env:MYOS_UNLOAD_TEST
 Write-Host "=== bad-manifest"
 $env:MYOS_TEST = '1'
 $badManifest = [System.IO.Path]::GetTempFileName()
