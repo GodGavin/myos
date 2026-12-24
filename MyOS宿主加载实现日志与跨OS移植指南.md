@@ -1592,6 +1592,26 @@ _ "net"
 
 CI：Linux [51572700923](https://github.com/GodGavin/myos/actions/runs/51572700923)、Windows [51573580000](https://github.com/GodGavin/myos/actions/runs/51573580000) 通过（57 镜像）。该测试验证 loopback TCP 与 host netpoll 路径；QEMU initramfs 未配置 loopback 时不作为本地验证环境。
 
+### 2.87 mod92：sort/regexp/atomic 语料
+
+新增 [mod92](<research/proto/prog92/mod92/mod.go>)：
+
+- `sort.Slice` 对结构体切片排序；
+- `regexp.MustCompile` + `MatchString`；
+- 100 个 goroutine 通过 `sync.WaitGroup` 和 `sync/atomic.Int64` 累加；
+- 校验排序结果、正则匹配和原子计数；
+- 成功返回 42。
+
+Windows host 增加 blank imports：
+
+```go
+_ "regexp"
+_ "sort"
+_ "sync/atomic"
+```
+
+QEMU/Windows 输出 `Run()=42`、`module-sort-regexp-ok`。CI Linux [51575163522](https://github.com/GodGavin/myos/actions/runs/51575163522)、Windows [51575735319](https://github.com/GodGavin/myos/actions/runs/51575735319) 通过（58 镜像）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
