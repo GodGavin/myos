@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"cmd/internal/goobj"
 	"cmd/internal/objabi"
+	"debug/buildinfo"
 	"debug/elf"
 	"debug/pe"
 	"encoding/binary"
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 )
 
@@ -403,6 +405,19 @@ func main() {
 	var tbuf bytes.Buffer
 	putString(&tbuf, target)
 	putRecord(&recs, 5, tbuf.Bytes())
+	if metadataExe != "" {
+		bi, err := buildinfo.ReadFile(metadataExe)
+		if err != nil {
+			panic("read metadata buildinfo: " + err.Error())
+		}
+		arch := runtime.GOARCH
+		if i := strings.LastIndex(target, "/"); i >= 0 {
+			arch = target[i+1:]
+		}
+		var abuf bytes.Buffer
+		putString(&abuf, bi.GoVersion+"/"+arch)
+		putRecord(&recs, 8, abuf.Bytes())
+	}
 	var pclnData []byte
 	goFuncOffset := 0
 	sectionCount := uint32(2)
