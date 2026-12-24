@@ -25,6 +25,8 @@ const (
 
 	ioUringOpRead  = 22
 	ioUringOpWrite = 23
+	ioUringOpAsyncCancel = 14
+	ioUringAsyncCancelUserdata = 1
 
 	ioUringRingEntries = 256
 )
@@ -91,6 +93,7 @@ type ioUringCQE struct {
 
 type uringOp struct {
 	id   uint64
+	fd   int
 	n    int
 	err  error
 	done chan struct{}
@@ -309,13 +312,7 @@ func (r *uringRing) enter(toSubmit uint32) error {
 	}
 }
 
-func (r *uringRing) submit(opcode uint8, fd int, buf unsafe.Pointer, length int, off int64) (*uringOp, error) {
-	id := atomic.AddUint64(&r.nextID, 1)
-	op := &uringOp{id: id, done: make(chan struct{})}
-	r.opMu.Lock()
-	r.ops[id] = op
-	r.opMu.Unlock()
-
+func (r *uringRing) enqueue(opcode uint8, fd int, addr uint64, length uint32, off uint64, opFlags uint32, userData uint64) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for {
@@ -325,8 +322,7 @@ func (r *uringRing) submit(opcode uint8, fd int, buf unsafe.Pointer, length int,
 			break
 		}
 		if err := r.enter(tail - head); err != nil {
-			r.removeOp(id)
-			return nil, err
+			return err
 		}
 		runtime.Gosched()
 	}
@@ -336,18 +332,50 @@ func (r *uringRing) submit(opcode uint8, fd int, buf unsafe.Pointer, length int,
 	*sqe = ioUringSQE{}
 	sqe.opcode = opcode
 	sqe.fd = int32(fd)
-	sqe.off = uint64(off)
-	sqe.addr = uint64(uintptr(buf))
-	sqe.length = uint32(length)
-	sqe.userData = id
+	sqe.off = off
+	sqe.addr = addr
+	sqe.length = length
+	sqe.opFlags = opFlags
+	sqe.userData = userData
 	r.sqArray[idx] = idx
 	atomic.StoreUint32(r.sqTail, tail+1)
-	if err := r.enter(1); err != nil {
+	return r.enter(1)
+}
+
+func (r *uringRing) submit(opcode uint8, fd int, buf unsafe.Pointer, length int, off int64) (*uringOp, error) {
+	id := atomic.AddUint64(&r.nextID, 1)
+	op := &uringOp{id: id, fd: fd, done: make(chan struct{})}
+	r.opMu.Lock()
+	r.ops[id] = op
+	r.opMu.Unlock()
+	if err := r.enqueue(opcode, fd, uint64(uintptr(buf)), uint32(length), uint64(off), 0, id); err != nil {
 		r.removeOp(id)
 		return nil, err
 	}
 	atomic.AddUint64(&uringSubmits, 1)
 	return op, nil
+}
+
+func (r *uringRing) submitCancel(id uint64) {
+	_ = r.enqueue(ioUringOpAsyncCancel, -1, id, 0, 0, ioUringAsyncCancelUserdata, 0)
+}
+
+func cancelUringOps(fd int) {
+	r := uringRingInst
+	if r == nil {
+		return
+	}
+	var ids []uint64
+	r.opMu.Lock()
+	for id, op := range r.ops {
+		if op.fd == fd {
+			ids = append(ids, id)
+		}
+	}
+	r.opMu.Unlock()
+	for _, id := range ids {
+		r.submitCancel(id)
+	}
 }
 
 func (r *uringRing) removeOp(id uint64) {
