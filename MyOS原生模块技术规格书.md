@@ -608,6 +608,8 @@ UnloadModule(handle) -> status
 
 142. **卸载前 goroutine 栈使用检查**：runtime `MyOSModuleInUse` 在 STW 下遍历 allgs，检查 sched.pc 并保守扫描栈字是否落在模块 text 范围；loader 卸载前调用，发现引用则拒绝。CI Linux [51560954166](https://github.com/GodGavin/myos/actions/runs/51560954166)、Windows [51561706925](https://github.com/GodGavin/myos/actions/runs/51561706925) 通过（54 镜像）。宿主堆隐藏引用仍未覆盖。
 
+143. **有类型模块卸载拒绝测试**：双端脚本对 mod8 调用 unloadModule，要求因 types or itabs 拒绝并输出 `module-unload-refused-ok`；CI Linux [51562963593](https://github.com/GodGavin/myos/actions/runs/51562963593)、Windows [51563516779](https://github.com/GodGavin/myos/actions/runs/51563516779) 通过（54 镜像）。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
