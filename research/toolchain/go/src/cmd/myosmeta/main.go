@@ -993,23 +993,32 @@ func unloadModule(lm *loadedModule) error {
 	if len(lm.md.Itablinks) != 0 || len(lm.md.Typelinks) != 0 {
 		return fmt.Errorf("module has types or itabs")
 	}
-	if runtime.MyOSModuleInUse(unsafe.Pointer(lm.md)) {
-		return fmt.Errorf("module still has code references on goroutine stacks")
-	}
-	runtime.MyOSUnregisterModule(unsafe.Pointer(lm.md))
+	md := lm.md
+	base := lm.base
+	size := lm.mapSize
+	// Drop loader-held references before scanning the host heap.
 	lm.md = nil
 	lm.entryAddr = 0
+	lm.base = 0
+	lm.mapSize = 0
 	lm.syms = nil
 	lm.offsets = nil
 	lm.pclnData = nil
 	lm.ftabData = nil
 	lm.findFuncData = nil
+	lm.mem = nil
 	for i, x := range loadedModules {
 		if x == lm {
 			loadedModules = append(loadedModules[:i], loadedModules[i+1:]...)
 			break
 		}
 	}
+	runtime.GC()
+	runtime.GC()
+	if runtime.MyOSModuleInUse(unsafe.Pointer(md), base, size) {
+		return fmt.Errorf("module still has references (goroutine, heap, or globals)")
+	}
+	runtime.MyOSUnregisterModule(unsafe.Pointer(md))
 	if lm.base != 0 {
 		r, _, err := unmapViewOfFileProc.Call(lm.base)
 		lm.base = 0
