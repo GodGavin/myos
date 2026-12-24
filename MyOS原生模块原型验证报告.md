@@ -2476,6 +2476,10 @@ mod84 在 8 goroutine 并发 ReadAt 时关闭文件，并验证关闭后读错�
 
 loader 填充模块 `md.Typelinks`，`myosTypelinksInitModule` 对模块类型执行 `typesEqual` 并写入 `md.typemap`。局部 mod85a/mod85b 实验显示 `reflect.TypeOf(T{})` 的直接类型描述符地址仍不同：静态类型符号引用仍指向本模块描述符，未经过 typemap。CI Linux [51513683930](https://github.com/GodGavin/myos/actions/runs/51513683930)、Windows [51514227225](https://github.com/GodGavin/myos/actions/runs/51514227225) 通过（51 镜像）。跨代类型身份未完成。
 
+### 1.117 mod86 计算基准与结果校验
+
+mod86 无 host 调用确定性计算循环；`benchPair` 增加 native/module 结果一致性检查。CI Linux [51515879885](https://github.com/GodGavin/myos/actions/runs/51515879885)、Windows [51516591627](https://github.com/GodGavin/myos/actions/runs/51516591627)：mod86 ratio 0.984/0.976（达到 0.97）；小工作量基准仍受调用开销影响，G7 未整体通过。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
