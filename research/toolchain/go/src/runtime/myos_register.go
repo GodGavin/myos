@@ -38,6 +38,28 @@ func MyOSRegisterModule(p unsafe.Pointer) {
 	startTheWorld(w)
 }
 
+// MyOSUnregisterModule removes a module from the runtime module chain. It is
+// only safe for a quiescent module with no types/itabs and no live callers;
+// the host loader must enforce those preconditions and unmap the image only
+// after this returns.
+func MyOSUnregisterModule(p unsafe.Pointer) {
+	w := stopTheWorld(stwUnknown)
+	md := (*moduledata)(p)
+	prev := &firstmoduledata
+	for prev.next != nil && prev.next != md {
+		prev = prev.next
+	}
+	if prev.next == md {
+		prev.next = md.next
+		if lastmoduledatap == md {
+			lastmoduledatap = prev
+		}
+		md.next = nil
+		modulesinit()
+	}
+	startTheWorld(w)
+}
+
 // MyOSRunInitTask is a prototype fork hook for running a module init task.
 func MyOSRunInitTask(p unsafe.Pointer) {
 	doInit([]*initTask{(*initTask)(p)})
