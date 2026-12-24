@@ -1334,6 +1334,21 @@ CI：Linux [51526336511](https://github.com/GodGavin/myos/actions/runs/515263365
 
 Linux QEMU/Windows 本地输出 `Run()=42`、`module-pipe-close-ok`；CI Linux [51528567765](https://github.com/GodGavin/myos/actions/runs/51528567765)、Windows [51529304828](https://github.com/GodGavin/myos/actions/runs/51529304828) 通过（53 镜像）。该测试覆盖管道阻塞 I/O 的关闭解除语义（Linux netpoll/Windows IOCP 路径），不等同于 io_uring 常规文件取消语义的确定性验证。
 
+### 2.70 GenerationManager 命名路由表
+
+在原有单 current/previous 生命周期上增加命名路由：
+
+- `SetRoute/SwitchRoute(route, id)`；
+- `RollbackRoute(route)`；
+- `AcquireRoute(route)`；
+- 路由目标切换时，只有不再被任何路由/default current 引用的旧代才进入 Draining；
+- `Retire` 拒绝仍被任何路由引用的代；
+- 回滚到 Retired 代被拒绝。
+
+[myosgencheck](<research/toolchain/go/src/cmd/myosgencheck/main.go>) 新增多路由测试：a/b 两路由共享 r2、独立切换、回滚、r1 Busy、r2 最终 Drain/Retire、回滚到 Retired r2 被拒绝。本地 `go run cmd/myosgencheck` 输出 `myosgen-ok`，`go test cmd/myoscore` 通过。
+
+CI：Linux [51531475755](https://github.com/GodGavin/myos/actions/runs/51531475755)、Windows [51532067693](https://github.com/GodGavin/myos/actions/runs/51532067693) 通过（53 镜像 + 路由测试 + ABI tag/基准/动态加载/热更新）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
