@@ -1612,6 +1612,20 @@ _ "sync/atomic"
 
 QEMU/Windows 输出 `Run()=42`、`module-sort-regexp-ok`。CI Linux [51575163522](https://github.com/GodGavin/myos/actions/runs/51575163522)、Windows [51575735319](https://github.com/GodGavin/myos/actions/runs/51575735319) 通过（58 镜像）。
 
+### 2.88 栈使用检查限制到 live SP..hi
+
+`MyOSModuleInUse` 原先扫描 goroutine 整个栈区间 `stack.lo..stack.hi`；即使调用已返回，栈低地址未使用槽位仍可能保留模块 text 地址，造成保守误判。
+
+本轮改为：
+
+- 若 `gp.sched.sp` 落在 `[stack.lo, stack.hi)`，只扫描 `[sched.sp, stack.hi)`；
+- 否则退回扫描整个栈；
+- 仍检查 `sched.pc` 和栈字。
+
+本地 Windows/QEMU 的 mod79a/b 受限卸载测试通过；CI Linux [51577892318](https://github.com/GodGavin/myos/actions/runs/51577892318)、Windows [51578682987](https://github.com/GodGavin/myos/actions/runs/51578682987) 通过（58 镜像）。
+
+实验性尝试放宽为允许“有 types 但无 itabs”的模块卸载时，仍因 goroutine 栈上存在模块 text 地址（host 栈局部变量持有 entryAddr）被拒绝；该实验未启用，带类型模块卸载继续拒绝。隐藏引用追踪仍是未完成项。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
