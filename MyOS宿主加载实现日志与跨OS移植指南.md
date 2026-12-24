@@ -1271,13 +1271,13 @@ Linux QEMU/Windows 本地输出 `Run()=42`、`module-close-race-ok`；CI Linux [
 
 - loader 从镜像中收集 section 1、kind 3、非 `type:.` 元数据前缀的 `type:` 描述符，按 `typesBase` 计算 `TypeOff` 填充 `Typelinks`；
 - `ModuleDataInput`/`BuildModuleData` 传递并写入 `md.Typelinks`；
-- `myosTypelinksInitModule` 对模块私有类型也执行 `typesEqual` 匹配，写入 `md.typemap`，使运行时 `resolveTypeOff` 可以复用先前模块的同名同结构类型。
+- 初版曾让 `myosTypelinksInitModule` 对模块私有类型也执行 `typesEqual` 匹配并写入 `md.typemap`；但局部 mod85 实验显示静态类型引用仍指向本模块描述符，导致 typemap 与静态引用不一致，因此已回退为：`myos/` 命名空间类型各代保持独立，只对 host 类型 canonicalize。`md.Typelinks` 填充保留。
 
 局部实验（mod85a/mod85b 两代同名 `myos/mod85.T`）：
 
 - 两代模块中 `reflect.TypeOf(T{})` 返回的**直接类型描述符地址仍然不同**；
 - 原因是模块代码中的静态类型符号引用仍由 loader 重定位到本模块的 type 描述符，而不是经过 `md.typemap`；
-- 因此当前只完成“运行时 TypeOff 解析层的 typemap 规范化”，还没有完成“静态类型引用/itab/方法集”的跨代类型身份统一。
+- 因此当前只完成模块 Typelinks 填充与 host 类型 canonicalize；跨代静态类型符号/itab/方法集的身份统一仍未完成。
 
 CI：Linux [51513683930](https://github.com/GodGavin/myos/actions/runs/51513683930)、Windows [51514227225](https://github.com/GodGavin/myos/actions/runs/51514227225) 通过（51 镜像 + 动态加载/热更新）。注意：跨代类型规范化尚未完整，不能宣称单类型系统已完成。
 
@@ -1306,6 +1306,21 @@ CI：Linux [51513683930](https://github.com/GodGavin/myos/actions/runs/515136839
 验证：QEMU mod84（并发 ReadAt + Close + 关闭后读错误）通过；双端 CI Linux [51518302917](https://github.com/GodGavin/myos/actions/runs/51518302917)、Windows [51518803780](https://github.com/GodGavin/myos/actions/runs/51518803780) 通过（52 镜像 + 基准/动态加载/热更新）。
 
 边界：未增加独立 cancel 计数器/确定性取消测试；mod84 的 close 竞态主要验证无崩溃/无死锁/关闭后错误路径，尚不能证明所有 in-flight 操作都被内核取消。
+
+### 2.68 ABI 标签与 Go 版本/架构校验
+
+本轮为 `.myx` 增加 ABI 标签（TLV tag 8）：
+
+- [myosimage2](<research/toolchain/go/src/cmd/myosimage2/main.go>) 用 `debug/buildinfo.ReadFile(metadataExe)` 读取 metadata exe 的 Go 版本，结合 target 的 GOARCH 写入 `go1.26.0/amd64`；
+- [imageparse.go](<research/toolchain/go/src/cmd/myoscore/imageparse.go>) 解析 ABI tag；
+- 双端 loader 在加载时检查 `image.abi == runtime.Version()+"/"+runtime.GOARCH`，不匹配立即拒绝；
+- 全部 52 个可移植镜像和目标镜像重建为带 ABI 标签版本；
+- 新增故意构造的 `mod14-abi-bad.myx`（`go1.25.0/amd64`），双端 CI 验证拒绝信息：
+  `ABI mismatch: image go1.25.0/amd64 host go1.26.0/amd64`。
+
+CI：Linux [51526336511](https://github.com/GodGavin/myos/actions/runs/51526336511)、Windows [51526846502](https://github.com/GodGavin/myos/actions/runs/51526846502) 通过（52 镜像 + ABI mismatch 拒绝 + target 正负测试 + benchmark + 动态加载/热更新）。
+
+当前 ABI 校验覆盖 Go 版本与 GOARCH；尚未加入 per-symbol ABI 签名 hash、宿主 build ID/库 ABI hash。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 
