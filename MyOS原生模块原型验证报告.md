@@ -2596,6 +2596,10 @@ MyOSModuleInUse 增加 other modules globals/bss 扫描与 Go 堆已标记对象
 
 实现 itab 表移除/恢复 token（persistentalloc）与 typemap 恢复；mod53（有静态 itab）卸载成功（module-itab-unload-ok），mod8 类型模块卸载成功，mod53 在 host 全局持有 entry 时拒绝卸载并恢复 itab/typemap，再次调用返回 42（module-unload-refused-ok）。CI Linux [51608245581](https://github.com/GodGavin/myos/actions/runs/51608245581)、Windows [51609026207](https://github.com/GodGavin/myos/actions/runs/51609026207) 通过（60 镜像）。
 
+### 1.147 调用符号 ABIInternal 校验
+
+manifest 保留真实 ABI；R_CALL 导入要求 host ABI=1（morestack/type 例外）；非调用导入兼容 ABI0/1。60 镜像回归通过；CI Linux [51611514796](https://github.com/GodGavin/myos/actions/runs/51611514796)、Windows [51612134804](https://github.com/GodGavin/myos/actions/runs/51612134804) 通过。完整类型签名 hash 未实现。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
