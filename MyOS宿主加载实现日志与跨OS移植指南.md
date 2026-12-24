@@ -1423,6 +1423,22 @@ internal/poll.(*FD).Close
 
 双端 workflow 的 “Prepare patched Go source” 改为调用该脚本。CI Linux [51548075004](https://github.com/GodGavin/myos/actions/runs/51548075004)、Windows [51548683724](https://github.com/GodGavin/myos/actions/runs/51548683724) 通过，证明脚本在干净 Go 源码树上可用。
 
+### 2.77 manifest 格式版本严格校验
+
+[manifest.go](<research/toolchain/go/src/cmd/myoscore/manifest.go>) 增加 `LoadManifestChecked`：
+
+- manifest 文件缺失/不可读仍按原策略回退到自动符号/typelink 发现；
+- JSON 解析失败或 `Version != 1` 返回错误；
+- 双端 loader 使用 `LoadManifestChecked`，错误直接 panic，不再静默忽略损坏 manifest。
+
+本地构造 `{"version":99,"entries":[]}`，loader 输出：
+
+```text
+panic: unsupported MyOS manifest version 99
+```
+
+CI：Linux [51550118124](https://github.com/GodGavin/myos/actions/runs/51550118124)、Windows [51550590353](https://github.com/GodGavin/myos/actions/runs/51550590353) 通过（53 镜像）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
