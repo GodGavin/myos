@@ -2488,6 +2488,10 @@ io_uring 增加 `ASYNC_CANCEL`/`CANCEL_USERDATA`，记录 op.fd，FD.Close 调�
 
 `.myx` 增加 ABI tag 8（`go1.26.0/amd64`）；myosimage2 从 metadata buildinfo 生成，双端 loader 校验 `runtime.Version()+"/"+runtime.GOARCH`。新增 `mod14-abi-bad.myx`（go1.25.0/amd64）并验证拒绝。CI Linux [51526336511](https://github.com/GodGavin/myos/actions/runs/51526336511)、Windows [51526846502](https://github.com/GodGavin/myos/actions/runs/51526846502) 通过（52 镜像）。尚未加入 per-symbol ABI hash/build ID。
 
+### 1.120 mod87 pipe 阻塞读 + Close
+
+mod87 阻塞读 pipe，主 goroutine 5ms 后 Close 读端，读 goroutine 必须返回错误；Linux QEMU/Windows 通过 `module-pipe-close-ok`。CI Linux [51528567765](https://github.com/GodGavin/myos/actions/runs/51528567765)、Windows [51529304828](https://github.com/GodGavin/myos/actions/runs/51529304828) 通过（53 镜像）。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
