@@ -563,6 +563,8 @@ UnloadModule(handle) -> status
 
 119. **mod83 对照**：模块 `Run()` 内部 10M 次调用模块内 helper、host 只调用一次，运行通过；mod14/helper 在 host 重复调用时崩溃。问题集中在重复 host→module 调用边界与栈增长/抢占交互；未修复。
 
+120. **无模块调用时 host 栈增长正常**：`MYOS_SKIP_RUN=1 + MYOS_BENCH_NOMOD=1` 下 `benchGrowStack(10000)` 与 10M 基准正常；保留模块调用则崩溃。排除模块注册本身破坏 host 栈增长；问题需要重复模块调用触发。仍未修复。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
