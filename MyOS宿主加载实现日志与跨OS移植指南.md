@@ -1349,6 +1349,22 @@ Linux QEMU/Windows 本地输出 `Run()=42`、`module-pipe-close-ok`；CI Linux [
 
 CI：Linux [51531475755](https://github.com/GodGavin/myos/actions/runs/51531475755)、Windows [51532067693](https://github.com/GodGavin/myos/actions/runs/51532067693) 通过（53 镜像 + 路由测试 + ABI tag/基准/动态加载/热更新）。
 
+### 2.71 命名路由与真实模块代际集成测试
+
+双端 loader 热更新流程新增 `MYOS_ROUTE_TEST=1` 集成测试：
+
+- 用真实加载的 mod79a（返回 1）和 mod79b（返回 2）建立命名路由 a/b；
+- 路由 a 初始指向 gen1，b 指向 gen2；
+- 切换 a 到 gen2，验证 a/b 都返回 2；
+- 回滚 a 到 gen1，验证返回 1；
+- 切换 b 到 gen1，验证 a/b 都返回 1；
+- 此时 gen2 无路由引用，Drain/Retire 成功；
+- 输出 `module-route-table-ok`。
+
+同时修复 `SetRoute` 中“先检查 routeUses 再更新 routes”的顺序错误：必须先更新路由表，再判断旧代是否仍被其他路由引用，否则共享旧代会错误地保持 Active。
+
+Linux QEMU/Windows 本地及 CI Linux [51536148670](https://github.com/GodGavin/myos/actions/runs/51536148670)、Windows [51536763735](https://github.com/GodGavin/myos/actions/runs/51536763735) 通过（53 镜像 + 路由集成测试）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
