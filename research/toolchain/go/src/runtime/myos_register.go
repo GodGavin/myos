@@ -17,7 +17,7 @@ func MyOSSetDebugItab(v bool) { MyOSDebugItab = v }
 // The production version must run under the appropriate world stop and
 // validate the module before publication.
 func MyOSRegisterModule(p unsafe.Pointer) {
-	w := stopTheWorld(stwMyOSModule)
+	w := stopTheWorld(stwUnknown)
 	md := (*moduledata)(p)
 	md.next = nil
 	lastmoduledatap.next = md
