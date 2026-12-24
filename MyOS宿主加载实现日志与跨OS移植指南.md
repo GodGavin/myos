@@ -1550,6 +1550,27 @@ unresolved host export: context.Background
 
 QEMU/Windows 输出 `Run()=42`、`module-context-sync-ok`。CI Linux [51567883335](https://github.com/GodGavin/myos/actions/runs/51567883335)、Windows [51568519314](https://github.com/GodGavin/myos/actions/runs/51568519314) 通过（55 镜像）。
 
+### 2.85 mod90：json/sha256/hex 语料与 Windows host 标准库导出
+
+新增 [mod90](<research/proto/prog90/mod90/mod.go>)：
+
+- `encoding/json` 序列化/反序列化带 struct tag 的结构体；
+- `crypto/sha256` 计算 `"myos"` 哈希；
+- `encoding/hex` 校验哈希前缀 `58dbccb7`；
+- 返回 42。
+
+Windows host 增加 blank imports：
+
+```go
+_ "crypto/sha256"
+_ "encoding/hex"
+_ "encoding/json"
+```
+
+确保本地直接构建的 Windows host 也保留这些标准库符号；Linux host 已有全 stdlib 导入。
+
+QEMU/Windows 输出 `Run()=42`、`module-json-sha-ok`。CI Linux [51570365671](https://github.com/GodGavin/myos/actions/runs/51570365671)、Windows [51571019088](https://github.com/GodGavin/myos/actions/runs/51571019088) 通过（56 镜像）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
