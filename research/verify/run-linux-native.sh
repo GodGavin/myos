@@ -189,6 +189,17 @@ if [ $rc -ne 0 ] || ! echo "$out" | grep -q 'dynamic-gen1=1' || ! echo "$out" | 
   exit 1
 fi
 
+echo "=== unload-refuse"
+set +e
+out="$(MYOS_TEST=1 MYOS_UNLOAD_REFUSE_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/mod8-meta.myx" "$LOADER" 2>&1)"
+rc=$?
+set -e
+echo "$out" | tail -5
+if [ $rc -ne 0 ] || ! echo "$out" | grep -q 'module-unload-refused-ok'; then
+  echo "FAIL unload-refuse" >&2
+  exit 1
+fi
+
 echo "=== uring-cancel-selftest"
 set +e
 out="$(MYOS_TEST=1 MYOS_URING_CANCEL_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/mod8-meta.myx" "$LOADER" 2>&1)"
