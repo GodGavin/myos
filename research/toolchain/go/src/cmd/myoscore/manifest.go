@@ -2,9 +2,12 @@ package myoscore
 
 import (
 	"cmd/internal/buildid"
+	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 )
 
@@ -21,9 +24,36 @@ type ManifestEntry struct {
 // linker (-myosmanifest). It is optional: if absent the loader falls back to
 // runtime symbol/typelink introspection.
 type Manifest struct {
-	Version int             `json:"version"`
-	BuildID string          `json:"build_id,omitempty"`
-	Entries []ManifestEntry `json:"entries"`
+	Version   int             `json:"version"`
+	BuildID   string          `json:"build_id,omitempty"`
+	ABIDigest string          `json:"abi_digest,omitempty"`
+	Entries   []ManifestEntry `json:"entries"`
+}
+
+// ManifestABIDigest computes a deterministic digest over per-symbol ABI
+// metadata (name, kind, ABI version). It is not a full Go type signature hash.
+func ManifestABIDigest(entries []ManifestEntry) string {
+	sorted := append([]ManifestEntry(nil), entries...)
+	sort.Slice(sorted, func(i, j int) bool {
+		if sorted[i].Name != sorted[j].Name {
+			return sorted[i].Name < sorted[j].Name
+		}
+		if sorted[i].Kind != sorted[j].Kind {
+			return sorted[i].Kind < sorted[j].Kind
+		}
+		return sorted[i].ABI < sorted[j].ABI
+	})
+	h := sha256.New()
+	var b [6]byte
+	for _, e := range sorted {
+		h.Write([]byte(e.Name))
+		h.Write([]byte{0})
+		b[0] = e.Kind
+		binary.LittleEndian.PutUint32(b[1:5], e.ABI)
+		b[5] = 0
+		h.Write(b[:])
+	}
+	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
 // LoadManifest reads a manifest file. A missing/unreadable file returns nil so
@@ -80,6 +110,9 @@ func LoadManifestChecked(path string) (*Manifest, error) {
 	}
 	if m.Version != 1 {
 		return nil, fmt.Errorf("unsupported MyOS manifest version %d", m.Version)
+	}
+	if m.ABIDigest != "" && m.ABIDigest != ManifestABIDigest(m.Entries) {
+		return nil, fmt.Errorf("manifest ABI digest mismatch")
 	}
 	return &m, nil
 }
