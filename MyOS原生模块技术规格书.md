@@ -583,6 +583,8 @@ UnloadModule(handle) -> status
 
 129. **ABI 标签与 Go 版本/架构校验**：`.myx` 新增 ABI tag 8（`go1.26.0/amd64`）；`myosimage2` 从 metadata buildinfo 生成，双端 loader 校验 `runtime.Version()+"/"+runtime.GOARCH`；新增 `mod14-abi-bad.myx` 并验证 `ABI mismatch: image go1.25.0/amd64 host go1.26.0/amd64`。CI Linux [51526336511](https://github.com/GodGavin/myos/actions/runs/51526336511)、Windows [51526846502](https://github.com/GodGavin/myos/actions/runs/51526846502) 通过（52 镜像）。per-symbol ABI hash/build ID 仍未加入。
 
+130. **mod87 pipe 阻塞读 + Close**：阻塞读 pipe，5ms 后 Close 读端，读必须返回错误；Linux/Windows `module-pipe-close-ok`；CI Linux [51528567765](https://github.com/GodGavin/myos/actions/runs/51528567765)、Windows [51529304828](https://github.com/GodGavin/myos/actions/runs/51529304828) 通过（53 镜像）。覆盖 netpoll/IOCP 关闭解除语义，不等同于 io_uring 取消确定性验证。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
