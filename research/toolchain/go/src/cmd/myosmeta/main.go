@@ -3,6 +3,7 @@
 package main
 
 import (
+	_ "compress/gzip"
 	_ "context"
 	_ "crypto/sha256"
 	_ "encoding/hex"
