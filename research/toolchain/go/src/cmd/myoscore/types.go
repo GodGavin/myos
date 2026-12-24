@@ -162,6 +162,33 @@ func HostTypeKey(t reflect.Type) string {
 // short type string are provided when they differ.
 func HostTypeExports() map[string]HostExport {
 	out := map[string]HostExport{}
+	// Predeclared types and the two predeclared interfaces are not guaranteed
+	// to appear in runtime typelinks, so seed them explicitly.
+	builtin := []reflect.Type{
+		reflect.TypeOf(false),
+		reflect.TypeOf(int(0)),
+		reflect.TypeOf(int8(0)),
+		reflect.TypeOf(int16(0)),
+		reflect.TypeOf(int32(0)),
+		reflect.TypeOf(int64(0)),
+		reflect.TypeOf(uint(0)),
+		reflect.TypeOf(uint8(0)),
+		reflect.TypeOf(uint16(0)),
+		reflect.TypeOf(uint32(0)),
+		reflect.TypeOf(uint64(0)),
+		reflect.TypeOf(uintptr(0)),
+		reflect.TypeOf(float32(0)),
+		reflect.TypeOf(float64(0)),
+		reflect.TypeOf(complex64(0)),
+		reflect.TypeOf(complex128(0)),
+		reflect.TypeOf(""),
+		reflect.TypeOf(unsafe.Pointer(nil)),
+		reflect.TypeOf((*any)(nil)).Elem(),
+		reflect.TypeOf((*error)(nil)).Elem(),
+	}
+	for _, t := range builtin {
+		out["type:"+HostTypeKey(t)] = HostExport{ABI: 0, Addr: HostTypePtr(t)}
+	}
 	for _, p := range runtime.MyOSHostTypes() {
 		t := reflect.MyOSTypeFromABI((*abi.Type)(p))
 		if t == nil {
@@ -189,4 +216,31 @@ func AutoSymbolExports(syms map[string]uintptr) map[string]HostExport {
 		out[name] = HostExport{ABI: 0, Addr: addr}
 	}
 	return out
+}
+
+// BuildHostExports merges automatic symbol exports, canonical host type
+// exports, the linker manifest, and OS-specific manual entries. It rejects
+// zero-address exports so a missing host symbol fails at load time.
+func BuildHostExports(syms map[string]uintptr, hostBase uintptr, manifest *Manifest, manual map[string]HostExport) map[string]HostExport {
+	exports := make(map[string]HostExport)
+	for name, exp := range AutoSymbolExports(syms) {
+		exports[name] = exp
+	}
+	for name, exp := range HostTypeExports() {
+		exports[name] = exp
+	}
+	if manifest != nil {
+		for name, exp := range manifest.Exports(hostBase) {
+			exports[name] = exp
+		}
+	}
+	for name, exp := range manual {
+		exports[name] = exp
+	}
+	for name, exp := range exports {
+		if exp.Addr == 0 {
+			panic("host export has zero address: " + name)
+		}
+	}
+	return exports
 }
