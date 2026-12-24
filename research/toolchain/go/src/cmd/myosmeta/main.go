@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"time"
 	"syscall"
 	"unsafe"
 )
@@ -489,7 +490,61 @@ type loadedModule struct {
 	mapHandle    uintptr
 }
 
+var (
+	createNamedPipeProc      = syscall.NewLazyDLL("kernel32.dll").NewProc("CreateNamedPipeW")
+	getOverlappedResultProc  = syscall.NewLazyDLL("kernel32.dll").NewProc("GetOverlappedResult")
+)
+
+// windowsIOCPCancelSelfTest creates a connected named pipe, starts a pending
+// overlapped read on the server end, cancels it with CancelIoEx, and checks
+// that GetOverlappedResult reports ERROR_OPERATION_ABORTED.
+func windowsIOCPCancelSelfTest() error {
+	name := fmt.Sprintf(`\\.\\pipe\myos-cancel-%d-%d`, os.Getpid(), time.Now().UnixNano())
+	namep, err := syscall.UTF16PtrFromString(name)
+	if err != nil {
+		return err
+	}
+	r, _, callErr := createNamedPipeProc.Call(uintptr(unsafe.Pointer(namep)), 0x1|0x40000000, 0, 1, 4096, 4096, 0, 0)
+	if r == 0 || r == ^uintptr(0) {
+		return callErr
+	}
+	server := syscall.Handle(r)
+	defer syscall.CloseHandle(server)
+	client, err := syscall.CreateFile(namep, syscall.GENERIC_WRITE, 0, nil, syscall.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		return err
+	}
+	defer syscall.CloseHandle(client)
+	var ov syscall.Overlapped
+	var n uint32
+	buf := make([]byte, 16)
+	err = syscall.ReadFile(server, buf, &n, &ov)
+	if err == nil {
+		return fmt.Errorf("named pipe read completed immediately")
+	}
+	if err != syscall.ERROR_IO_PENDING {
+		return err
+	}
+	if err := syscall.CancelIoEx(server, &ov); err != nil {
+		return err
+	}
+	r, _, resultErr := getOverlappedResultProc.Call(uintptr(server), uintptr(unsafe.Pointer(&ov)), uintptr(unsafe.Pointer(&n)), 1)
+	if r != 0 {
+		return fmt.Errorf("overlapped read completed after cancel")
+	}
+	if resultErr != syscall.ERROR_OPERATION_ABORTED {
+		return resultErr
+	}
+	return nil
+}
+
 func main() {
+	if os.Getenv("MYOS_WINDOWS_CANCEL_TEST") != "" {
+		if err := windowsIOCPCancelSelfTest(); err != nil {
+			panic(err)
+		}
+		fmt.Println("myos-windows-cancel-ok")
+	}
 	forceInterface()
 	hostForceTypeAssert()
 	hostForceInterfaceSwitch(hostI)
