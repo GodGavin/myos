@@ -1365,6 +1365,17 @@ CI：Linux [51531475755](https://github.com/GodGavin/myos/actions/runs/515314757
 
 Linux QEMU/Windows 本地及 CI Linux [51536148670](https://github.com/GodGavin/myos/actions/runs/51536148670)、Windows [51536763735](https://github.com/GodGavin/myos/actions/runs/51536763735) 通过（53 镜像 + 路由集成测试）。
 
+### 2.72 io_uring 取消自测
+
+在 [uring_linux.go](<research/toolchain/go/src/internal/poll/uring_linux.go>) 增加 `MyOSUringCancelSelfTest`：
+
+- 提交 5 秒 `IORING_OP_TIMEOUT`（`len=1`，addr 指向 `__kernel_timespec`）；
+- 立即提交 `IORING_OP_ASYNC_CANCEL`（`IORING_ASYNC_CANCEL_USERDATA`，addr=user_data）；
+- 等待 timeout 操作完成，期望错误为 `ECANCELED`；
+- io_uring 不可用时返回 `false,nil`。
+
+Linux loader 在 `MYOS_URING_CANCEL_TEST=1` 时调用该自测，输出 `myos-uring-cancel-ok`；脚本强制检查。QEMU 通过，CI Linux [51538701445](https://github.com/GodGavin/myos/actions/runs/51538701445)、Windows [51539412592](https://github.com/GodGavin/myos/actions/runs/51539412592) 通过（53 镜像 + 自测）。该测试验证 ring 取消机制和完成路径，不等于对普通文件 ReadAt 的确定性取消测试；Windows 仍通过标准库 `CancelIoEx` 路径验证关闭语义。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
