@@ -2452,6 +2452,10 @@ mod83 `Run()` 内部 10M 次调用模块内 helper，host 仅调用 `Run()` 一�
 
 `MYOS_SKIP_RUN=1 + MYOS_BENCH_NOMOD=1` 时，host `benchGrowStack(10000)` 与 10M 次基准正常；保留模块调用则崩溃。排除“模块注册本身破坏 host 栈增长”，问题需要实际重复模块调用触发。仍未修复。
 
+### 1.111 问题收敛：重复 host→module 调用边界
+
+无模块调用时 host 递归正常；mod83 模块内部长循环调用 helper 正常；mod8 host 重复调用（模块调用 host makeslice）正常；mod14/helper host 重复调用（模块调用模块内 helper）崩溃。ABI0 morestack 与 rodata 修复均不解决。排查重点为 host callAdd→模块入口→模块内调用的返回/栈映射路径。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
