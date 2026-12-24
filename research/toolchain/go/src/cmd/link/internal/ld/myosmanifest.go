@@ -1,6 +1,7 @@
 package ld
 
 import (
+	"cmd/internal/buildid"
 	"cmd/internal/objabi"
 	"cmd/link/internal/loader"
 	"encoding/json"
@@ -18,6 +19,7 @@ type myosManifestEntry struct {
 
 type myosManifest struct {
 	Version int                  `json:"version"`
+	BuildID string               `json:"build_id,omitempty"`
 	Entries []myosManifestEntry  `json:"entries"`
 }
 
@@ -30,6 +32,9 @@ func myosWriteManifest(ctxt *Link) {
 		return
 	}
 	man := myosManifest{Version: 1}
+	if id, err := buildid.ReadFile(*flagOutfile); err == nil {
+		man.BuildID = id
+	}
 	hasABI1 := map[string]bool{}
 	for i := 1; i < ctxt.loader.NDef(); i++ {
 		s := loader.Sym(i)
