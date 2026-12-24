@@ -2580,6 +2580,10 @@ MyOSModuleInUse 改为 STW 下用 unwinder/tracebackPCs 检查 allgs 活跃帧�
 
 mod93 覆盖 compress/gzip 压缩/解压与 bytes.Equal 往返校验；Windows host 增加 compress/gzip blank import。CI Linux [51587647438](https://github.com/GodGavin/myos/actions/runs/51587647438)、Windows [51588321955](https://github.com/GodGavin/myos/actions/runs/51588321955) 通过（59 镜像）。
 
+### 1.143 G7 计算/I/O 目标通过
+
+基准改为 native/module 交替采样、3 组中位数；mod86 计算 >=0.97，mod88 缓存文件读取 I/O >=0.90。CI Linux [51593820698](https://github.com/GodGavin/myos/actions/runs/51593820698)：0.993/1.008；Windows [51594416967](https://github.com/GodGavin/myos/actions/runs/51594416967)：1.008/1.001；CI 强制检查 g7-compute-ok/g7-io-ok。G7 计算/I/O 目标通过，小调用开销单独报告。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
