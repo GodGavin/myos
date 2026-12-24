@@ -2460,6 +2460,10 @@ mod83 `Run()` 内部 10M 次调用模块内 helper，host 仅调用 `Run()` 一�
 
 根因：`callAdd` 为 `NOSPLIT $0-32`，无栈帧/栈映射；重复 host→module 调用触发栈增长/扫描时出现 `frame main.callAdd untyped locals`/`missing stackmap` 或 PC=0x7。双端改为 `$32-32` 并加入 `NO_LOCAL_POINTERS` + `funcdata.h`。mod14 10M 基准通过（Linux ratio 2.000、Windows 3.000）；50 镜像 CI 通过。CI Linux [51483319759](https://github.com/GodGavin/myos/actions/runs/51483319759)、Windows [51483847446](https://github.com/GodGavin/myos/actions/runs/51483847446)。
 
+### 1.113 模块注册进入 stop-the-world
+
+`MyOSRegisterModule` 使用 `stopTheWorld(stwUnknown)`/`startTheWorld` 包裹 moduledata 发布、modulesinit、typelinks、verify 和 itab 注册，为后续运行期加载做准备。CI Linux [51486696266](https://github.com/GodGavin/myos/actions/runs/51486696266)、Windows [51487290031](https://github.com/GodGavin/myos/actions/runs/51487290031) 通过。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
