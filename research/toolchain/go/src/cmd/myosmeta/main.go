@@ -576,6 +576,9 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
+	if err := manifest.ValidateHostBuildID(); err != nil {
+		panic(err)
+	}
 	exports := hostExports(syms, hostBase, manifest)
 	if strings.ToUpper("x") != "X" {
 		panic("strings.ToUpper sanity check")
