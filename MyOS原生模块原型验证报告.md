@@ -2568,6 +2568,10 @@ mod92 覆盖 sort.Slice、regexp、sync/atomic.Int64、WaitGroup；Windows host 
 
 MyOSModuleInUse 仅在 sched.sp 有效时扫描 [sched.sp, stack.hi)，减少未使用栈槽中的陈旧模块地址误判；mod79a/b 卸载通过。带类型模块卸载仍被保守检查/类型检查拒绝。CI Linux [51577892318](https://github.com/GodGavin/myos/actions/runs/51577892318)、Windows [51578682987](https://github.com/GodGavin/myos/actions/runs/51578682987) 通过（58 镜像）。
 
+### 1.140 manifest host build ID 校验
+
+linker 写入 build_id（stdlib ELF/PE 读取，bootstrap-safe）；loader 校验 action ID；Linux initramfs 回退 `/init`；bad-buildid CI 测试拒绝 fake manifest。CI Linux [51582374696](https://github.com/GodGavin/myos/actions/runs/51582374696)、Windows [51583116981](https://github.com/GodGavin/myos/actions/runs/51583116981) 通过（58 镜像）。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
