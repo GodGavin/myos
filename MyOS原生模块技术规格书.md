@@ -624,6 +624,8 @@ UnloadModule(handle) -> status
 
 150. **manifest host build ID 校验**：linker `-myosmanifest` 写入 build_id，使用 stdlib 读取 ELF PT_NOTE/PE raw build ID（避免 bootstrap 导入 `cmd/internal/buildid`）；loader 校验 action ID（content ID 可能被重写）；Linux initramfs 回退 `/init`；`bad-buildid` CI 测试拒绝 fake manifest；CI Linux [51582374696](https://github.com/GodGavin/myos/actions/runs/51582374696)、Windows [51583116981](https://github.com/GodGavin/myos/actions/runs/51583116981) 通过（58 镜像）。
 
+151. **精确 unwinder 帧检查**：`MyOSModuleInUse` 使用 runtime `unwinder`/`tracebackPCs` 检查 allgs 活跃帧与 syscallpc，避免扫描 host 栈局部变量造成的假阳性；mod79a/b 卸载通过；CI Linux [51585146965](https://github.com/GodGavin/myos/actions/runs/51585146965)、Windows [51585789933](https://github.com/GodGavin/myos/actions/runs/51585789933) 通过（58 镜像）。临时放宽类型检查时 mod8 卸载成功，但宿主堆隐藏引用未追踪，未启用。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
