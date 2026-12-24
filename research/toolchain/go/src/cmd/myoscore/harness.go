@@ -449,6 +449,13 @@ func RunTests(env HarnessEnv) {
 			panic("mod88 file I/O benchmark failed")
 		}
 		fmt.Println("module-io-bench-ok")
+	} else if entryName == "myos/mod89.Run" {
+		r := env.Call(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 42)\n", r)
+		if r != 42 {
+			panic("mod89 context/sync/timer failed")
+		}
+		fmt.Println("module-context-sync-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
