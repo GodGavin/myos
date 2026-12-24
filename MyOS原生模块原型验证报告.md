@@ -2444,6 +2444,10 @@ Linux 运行 Linux-targeted 镜像成功；Linux 加载 Windows-targeted 镜像�
 
 跳过 `RunTests` 且替换模块调用为常量时，host `benchGrowStack` 正常；保留模块调用则 10M 次崩溃。mod8 调用 host makeslice 正常，mod14/helper 调用模块内函数崩溃。当前线索：重复模块函数调用（模块到模块）与栈增长/抢占交互问题，根因待对比 pclntab/栈映射与重定位；未修复。
 
+### 1.109 mod83 对照：模块内部长循环调用正常
+
+mod83 `Run()` 内部 10M 次调用模块内 helper，host 仅调用 `Run()` 一次，运行通过。与 mod8（host 重复调用→host 函数）和 mod14/helper（host 重复调用→模块函数）对照，问题集中在重复 host→module 调用边界与栈增长/抢占交互，而不是模块内模块到模块调用本身。未修复。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
