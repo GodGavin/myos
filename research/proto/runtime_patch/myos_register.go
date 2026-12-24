@@ -61,7 +61,7 @@ func myosScanWords(lo, hi, targetLo, targetHi uintptr) bool {
 	return false
 }
 
-func myosHeapHasRef(targetLo, targetHi, skipLo, skipHi uintptr) bool {
+func myosHeapHasRef(targetLo, targetHi, skipLo, skipHi uintptr, skips []uintptr) bool {
 	ptrSize := unsafe.Sizeof(uintptr(0))
 	for _, s := range mheap_.allspans {
 		if s == nil || s.state.get() != mSpanInUse || s.allocBits == nil || s.elemsize == 0 || s.nelems == 0 {
@@ -72,9 +72,22 @@ func myosHeapHasRef(targetLo, targetHi, skipLo, skipHi uintptr) bool {
 			if s.isFree(i) {
 				continue
 			}
+			if !s.markBitsForIndex(i).isMarked() {
+				continue
+			}
 			obj := base + i*s.elemsize
 			objEnd := obj + s.elemsize
 			if obj < skipHi && objEnd > skipLo {
+				continue
+			}
+			skip := false
+			for k := 0; k+1 < len(skips); k += 2 {
+				if obj < skips[k+1] && objEnd > skips[k] {
+					skip = true
+					break
+				}
+			}
+			if skip {
 				continue
 			}
 			for addr := obj; addr+ptrSize <= objEnd; addr += ptrSize {
@@ -88,7 +101,7 @@ func myosHeapHasRef(targetLo, targetHi, skipLo, skipHi uintptr) bool {
 	return false
 }
 
-func MyOSModuleInUse(p unsafe.Pointer, base, size uintptr) bool {
+func MyOSModuleInUse(p unsafe.Pointer, base, size uintptr, skips []uintptr) bool {
 	md := (*moduledata)(p)
 	if size == 0 {
 		return true
@@ -148,7 +161,7 @@ func MyOSModuleInUse(p unsafe.Pointer, base, size uintptr) bool {
 	if !inUse {
 		mdLo := uintptr(unsafe.Pointer(md))
 		mdHi := mdLo + unsafe.Sizeof(moduledata{})
-		inUse = myosHeapHasRef(targetLo, targetHi, mdLo, mdHi)
+		inUse = myosHeapHasRef(targetLo, targetHi, mdLo, mdHi, skips)
 	}
 	startTheWorld(w)
 	return inUse
