@@ -1508,6 +1508,16 @@ module still has code references on goroutine stacks
 
 限制：这是保守栈检查，不能发现宿主堆中的函数值/接口/uintptr 等隐藏引用；也不能证明无 goroutine 已离开但堆中仍持有模块代码指针。
 
+### 2.82 有类型模块卸载拒绝测试
+
+双端脚本新增 `unload-refuse` 测试：对 mod8（包含类型描述符）设置 `MYOS_UNLOAD_REFUSE_TEST=1`，在运行测试后调用 `unloadModule`，要求因 `types or itabs` 拒绝，并输出：
+
+```text
+module-unload-refused-ok
+```
+
+验证当前受限卸载策略会拒绝带类型/itab 的模块，而不是错误解除映射。CI Linux [51562963593](https://github.com/GodGavin/myos/actions/runs/51562963593)、Windows [51563516779](https://github.com/GodGavin/myos/actions/runs/51563516779) 通过（54 镜像）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
