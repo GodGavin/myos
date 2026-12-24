@@ -39,5 +39,52 @@ func main() {
 	must(m.Activate(g3.ID) == nil, "activate gen3 failed")
 	must(m.Retire(g2.ID) == nil, "retire drained gen2 failed")
 	must(errors.Is(m.Rollback(), myoscore.ErrGenState), "rollback to retired gen2 must fail")
+	// Named route table: two routes can share a generation, switch
+	// independently, roll back, drain and retire without cross-route bugs.
+	m2 := myoscore.NewGenerationManager()
+	r1 := m2.Add("route-r1")
+	r2 := m2.Add("route-r2")
+	r3 := m2.Add("route-r3")
+	if err := m2.SetRoute("a", r1.ID); err != nil {
+		panic(err)
+	}
+	if err := m2.SetRoute("b", r2.ID); err != nil {
+		panic(err)
+	}
+	ra, err := m2.AcquireRoute("a")
+	must(err == nil && ra.ID == r1.ID, "acquire route a r1")
+	rb, err := m2.AcquireRoute("b")
+	must(err == nil && rb.ID == r2.ID, "acquire route b r2")
+	if err := m2.SwitchRoute("a", r2.ID); err != nil {
+		panic(err)
+	}
+	must(errors.Is(m2.Retire(r1.ID), myoscore.ErrGenBusy), "r1 must be busy while route a holds ref")
+	if st, _ := m2.State(r2.ID); st != myoscore.GenActive {
+		panic("r2 must stay active while shared by routes")
+	}
+	if err := m2.SwitchRoute("b", r3.ID); err != nil {
+		panic(err)
+	}
+	if st, _ := m2.State(r2.ID); st != myoscore.GenActive {
+		panic("r2 must stay active while route a references it")
+	}
+	if err := m2.RollbackRoute("a"); err != nil {
+		panic(err)
+	}
+	if st, _ := m2.State(r2.ID); st != myoscore.GenDraining {
+		panic("r2 must drain after route a rolls back")
+	}
+	m2.Release(ra)
+	m2.Release(rb)
+	if err := m2.Drain(r2.ID); err != nil {
+		panic(err)
+	}
+	if err := m2.Retire(r2.ID); err != nil {
+		panic(err)
+	}
+	if err := m2.RollbackRoute("b"); !errors.Is(err, myoscore.ErrGenState) {
+		panic("rollback to retired r2 must be rejected")
+	}
+	must(m2.Current() == 0, "default route should remain unset")
 	fmt.Println("myosgen-ok")
 }
