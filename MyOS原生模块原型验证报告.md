@@ -2552,6 +2552,10 @@ runtime `MyOSModuleInUse` 在 STW 下遍历 allgs，检查 sched.pc 并保守扫
 
 mod89 覆盖 goroutine、Mutex、WaitGroup、context.WithTimeout、timer、errors.Is；Windows host 增加 context blank import 解决本地 unresolved host export。CI Linux [51567883335](https://github.com/GodGavin/myos/actions/runs/51567883335)、Windows [51568519314](https://github.com/GodGavin/myos/actions/runs/51568519314) 通过（55 镜像）。
 
+### 1.136 mod90 json/sha256/hex
+
+mod90 覆盖 encoding/json（struct tag）、crypto/sha256、encoding/hex；Windows host 增加对应 blank imports。CI Linux [51570365671](https://github.com/GodGavin/myos/actions/runs/51570365671)、Windows [51571019088](https://github.com/GodGavin/myos/actions/runs/51571019088) 通过（56 镜像）。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
