@@ -598,6 +598,8 @@ UnloadModule(handle) -> status
 136. **Windows 常规文件 Close 取消修复**：mod84 CI 出现 `internal/poll.(*FD).Close` 死锁；根因是 overlapped 常规文件 pending I/O 未取消。`internal/poll/fd_windows.go` Close 对 kindFile 也调用 CancelIoEx；本地连续 5 次通过；CI Linux [51548075004](https://github.com/GodGavin/myos/actions/runs/51548075004)、Windows [51548683724](https://github.com/GodGavin/myos/actions/runs/51548683724) 通过（53 镜像）。
 137. **apply-fork 脚本**：新增 `research/toolchain/apply-fork.sh`，集中复制 fork 文件、支持 linux/windows 模式、Linux 模式应用 iface_debug patch；双端 workflow 改用脚本；CI Linux [51548075004](https://github.com/GodGavin/myos/actions/runs/51548075004)、Windows [51548683724](https://github.com/GodGavin/myos/actions/runs/51548683724) 通过。
 
+138. **manifest 格式版本严格校验**：新增 `LoadManifestChecked`；缺失 manifest 仍回退，损坏 JSON/不支持 Version 报错；双端 loader 使用并 panic；本地 bad manifest 输出 `unsupported MyOS manifest version 99`。CI Linux [51550118124](https://github.com/GodGavin/myos/actions/runs/51550118124)、Windows [51550590353](https://github.com/GodGavin/myos/actions/runs/51550590353) 通过。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
