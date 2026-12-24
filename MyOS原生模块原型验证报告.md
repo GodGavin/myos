@@ -2532,6 +2532,10 @@ mod84 在 Windows CI 出现 `internal/poll.(*FD).Close` 死锁：overlapped 常�
 
 新增 runtime `MyOSUnregisterModule`（STW 摘除 md + modulesinit）和双端 loader `unloadModule`（无 types/itabs 检查、清空字段、移出 keepalive、munmap/UnmapViewOfFile）。mod79a/b 热更新退役 gen1 后卸载并继续调用 gen2，输出 `module-physical-unload-ok`、`hot-gen2-after-unload=2`。CI Linux [51555888628](https://github.com/GodGavin/myos/actions/runs/51555888628)、Windows [51556527057](https://github.com/GodGavin/myos/actions/runs/51556527057) 通过。仅适用于无 types/itabs 且无隐藏引用的 quiescent 模块。
 
+### 1.131 mod88 4MB 文件 I/O 基准
+
+mod88 写 4MB 临时文件、Close、ReadFile 读回并校验长度；benchPair 校验结果一致。CI Linux [51558414745](https://github.com/GodGavin/myos/actions/runs/51558414745) ratio 1.112，Windows [51559342721](https://github.com/GodGavin/myos/actions/runs/51559342721) ratio 0.984；G7 未整体通过。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
