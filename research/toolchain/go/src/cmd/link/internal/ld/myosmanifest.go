@@ -1,8 +1,11 @@
 package ld
 
 import (
-	"cmd/internal/buildid"
+	"bytes"
 	"cmd/internal/objabi"
+	"debug/elf"
+	"encoding/binary"
+	"io"
 	"cmd/link/internal/loader"
 	"encoding/json"
 	"os"
@@ -23,6 +26,62 @@ type myosManifest struct {
 	Entries []myosManifestEntry  `json:"entries"`
 }
 
+func myosAlign4(n int) int { return (n + 3) &^ 3 }
+
+// myosReadBuildID extracts the Go build ID from the linked executable using
+// only standard-library packages, so it is safe during toolchain bootstrap.
+func myosReadBuildID(path string) string {
+	b, err := os.ReadFile(path)
+	if err != nil || len(b) < 4 {
+		return ""
+	}
+	if bytes.HasPrefix(b, []byte("\x7fELF")) {
+		f, err := elf.Open(path)
+		if err != nil {
+			return ""
+		}
+		defer f.Close()
+		for _, p := range f.Progs {
+			if p.Type != elf.PT_NOTE {
+				continue
+			}
+			data, err := io.ReadAll(p.Open())
+			if err != nil {
+				continue
+			}
+			for off := 0; off+12 <= len(data); {
+				namesz := int(binary.LittleEndian.Uint32(data[off:]))
+				descsz := int(binary.LittleEndian.Uint32(data[off+4:]))
+				typ := binary.LittleEndian.Uint32(data[off+8:])
+				off += 12
+				nameEnd := off + namesz
+				descStart := off + myosAlign4(namesz)
+				descEnd := descStart + descsz
+				if nameEnd > len(data) || descStart > len(data) || descEnd > len(data) {
+					break
+				}
+				if string(data[off:nameEnd]) == "Go\x00\x00" && typ == 4 {
+					return string(data[descStart:descEnd])
+				}
+				off = descStart + myosAlign4(descsz)
+			}
+		}
+		return ""
+	}
+	prefix := []byte("\xff Go build ID: \"")
+	end := []byte("\"\n \xff")
+	i := bytes.Index(b, prefix)
+	if i < 0 {
+		return ""
+	}
+	rest := b[i+len(prefix):]
+	j := bytes.Index(rest, end)
+	if j < 0 {
+		return ""
+	}
+	return string(rest[:j])
+}
+
 // myosWriteManifest writes the MyOS host export manifest after the linker has
 // laid out and relocated all symbols. It currently records type descriptors;
 // the loader uses it to resolve type:<name> exports without a hand-written
@@ -32,9 +91,7 @@ func myosWriteManifest(ctxt *Link) {
 		return
 	}
 	man := myosManifest{Version: 1}
-	if id, err := buildid.ReadFile(*flagOutfile); err == nil {
-		man.BuildID = id
-	}
+	man.BuildID = myosReadBuildID(*flagOutfile)
 	hasABI1 := map[string]bool{}
 	for i := 1; i < ctxt.loader.NDef(); i++ {
 		s := loader.Sym(i)
