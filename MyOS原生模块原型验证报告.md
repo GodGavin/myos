@@ -2474,7 +2474,7 @@ mod84 在 8 goroutine 并发 ReadAt 时关闭文件，并验证关闭后读错�
 
 ### 1.116 模块 Typelinks 与跨代类型 typemap 规范化（部分）
 
-loader 填充模块 `md.Typelinks`，`myosTypelinksInitModule` 对模块类型执行 `typesEqual` 并写入 `md.typemap`。局部 mod85a/mod85b 实验显示 `reflect.TypeOf(T{})` 的直接类型描述符地址仍不同：静态类型符号引用仍指向本模块描述符，未经过 typemap。CI Linux [51513683930](https://github.com/GodGavin/myos/actions/runs/51513683930)、Windows [51514227225](https://github.com/GodGavin/myos/actions/runs/51514227225) 通过（51 镜像）。跨代类型身份未完成。
+loader 填充模块 `md.Typelinks`。初版尝试对模块私有类型做 typemap canonicalize，但局部 mod85a/b 显示直接类型描述符地址仍不同且静态引用与 typemap 不一致，已回退为 `myos/` 类型各代独立，只对 host 类型 canonicalize。CI Linux [51513683930](https://github.com/GodGavin/myos/actions/runs/51513683930)、Windows [51514227225](https://github.com/GodGavin/myos/actions/runs/51514227225) 通过。跨代类型身份未完成。
 
 ### 1.117 mod86 计算基准与结果校验
 
@@ -2483,6 +2483,10 @@ mod86 无 host 调用确定性计算循环；`benchPair` 增加 native/module �
 ### 1.118 io_uring 取消与关闭钩子
 
 io_uring 增加 `ASYNC_CANCEL`/`CANCEL_USERDATA`，记录 op.fd，FD.Close 调用 `cancelUringOps`；非 Linux 提供 stub。mod84 close 竞态在 QEMU 通过；CI Linux [51518302917](https://github.com/GodGavin/myos/actions/runs/51518302917)、Windows [51518803780](https://github.com/GodGavin/myos/actions/runs/51518803780) 通过。尚无独立 cancel 计数/确定性取消测试。
+
+### 1.119 ABI 标签与 Go 版本/架构校验
+
+`.myx` 增加 ABI tag 8（`go1.26.0/amd64`）；myosimage2 从 metadata buildinfo 生成，双端 loader 校验 `runtime.Version()+"/"+runtime.GOARCH`。新增 `mod14-abi-bad.myx`（go1.25.0/amd64）并验证拒绝。CI Linux [51526336511](https://github.com/GodGavin/myos/actions/runs/51526336511)、Windows [51526846502](https://github.com/GodGavin/myos/actions/runs/51526846502) 通过（52 镜像）。尚未加入 per-symbol ABI hash/build ID。
 
 ## 2. 跨 OS 与宿主机制验证
 
