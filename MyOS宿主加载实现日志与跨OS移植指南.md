@@ -1182,6 +1182,48 @@ CI：Linux [51415260935](https://github.com/GodGavin/myos/actions/runs/514152609
 
 当前应将排查重点放在 **host `callAdd` → 模块入口 → 模块内调用** 的返回/栈映射路径，而不是继续修改模块函数内部逻辑或模块注册。
 
+### 2.61 修复 callAdd 栈帧：解决重复 host→module 调用崩溃
+
+根因定位：host loader 的 `callAdd` 汇编原来为：
+
+```asm
+TEXT ·callAdd(SB), NOSPLIT, $0-32
+```
+
+它没有栈帧、没有栈映射。当模块函数在重复 host 调用下触发栈增长/抢占/栈扫描时，运行时会把 `callAdd` 当作用户栈帧扫描，出现：
+
+```text
+runtime: frame main.callAdd untyped locals ... 
+fatal error: missing stackmap
+```
+
+或在其他路径表现为 `PC=0x7`。
+
+修复（Linux/Windows 双端）：
+
+```asm
+#include "funcdata.h"
+TEXT ·callAdd(SB), $32-32
+    NO_LOCAL_POINTERS
+    ...
+```
+
+- 给 `callAdd` 正常 32 字节栈帧；
+- 添加 `NO_LOCAL_POINTERS` 栈映射；
+- 保留 ABI0 参数读取与返回值写入。
+
+验证：
+
+- mod14 10M 次 benchmark 通过：
+  - Linux CI `bench-ratio name=MaxInt module/native=2.000`；
+  - Windows CI `bench-ratio name=MaxInt module/native=3.000`；
+- 全部 50 个镜像通过；
+- 之前 mod65 的间歇性 `runtime.scanblock` 崩溃也高度符合 callAdd 缺失 stackmap 的路径，本次修复后 CI 未再出现。
+
+CI：Linux [51483319759](https://github.com/GodGavin/myos/actions/runs/51483319759)、Windows [51483847446](https://github.com/GodGavin/myos/actions/runs/51483847446) 通过。
+
+注意：仍需继续运行更多抢占/GC/泛型语料验证，不能仅凭本次 CI 认为所有模块栈映射问题已完全解决。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
