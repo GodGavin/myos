@@ -492,6 +492,10 @@ type loadedModule struct {
 	pclnData     []byte
 	ftabData     []functab
 	findFuncData []byte
+	mem          []byte
+	base         uintptr
+	mapSize      uintptr
+	mapHandle    uintptr
 }
 
 func main() {
@@ -687,6 +691,19 @@ func main() {
 				panic(err)
 			}
 			fmt.Println("module-route-table-ok")
+		}
+		if os.Getenv("MYOS_UNLOAD_TEST") != "" {
+			lm1 := loaded[0]
+			delete(modsByGen, gens[0].ID)
+			loaded[0] = nil
+			if err := unloadModule(lm1); err != nil {
+				panic(err)
+			}
+			fmt.Println("module-physical-unload-ok")
+			if callCurrent() != 2 {
+				panic("post-unload generation call failed")
+			}
+			fmt.Println("hot-gen2-after-unload=2")
 		}
 		if os.Getenv("MYOS_TEST") != "" {
 			return
@@ -932,5 +949,39 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 		pclnData:     pclnData,
 		ftabData:     ftabData,
 		findFuncData: findFuncData,
+		mem:          mem,
+		base:         base,
+		mapSize:      uintptr(total),
 	}
+}
+
+func unloadModule(lm *loadedModule) error {
+	if lm == nil || lm.md == nil {
+		return fmt.Errorf("nil module")
+	}
+	if len(lm.md.Itablinks) != 0 || len(lm.md.Typelinks) != 0 {
+		return fmt.Errorf("module has types or itabs")
+	}
+	runtime.MyOSUnregisterModule(unsafe.Pointer(lm.md))
+	lm.md = nil
+	lm.entryAddr = 0
+	lm.syms = nil
+	lm.offsets = nil
+	lm.pclnData = nil
+	lm.ftabData = nil
+	lm.findFuncData = nil
+	for i, x := range loadedModules {
+		if x == lm {
+			loadedModules = append(loadedModules[:i], loadedModules[i+1:]...)
+			break
+		}
+	}
+	if lm.mem != nil {
+		_, _, errno := syscall.Syscall(syscall.SYS_MUNMAP, lm.base, uintptr(alignUp(len(lm.mem), 4096)), 0)
+		lm.mem = nil
+		if errno != 0 {
+			return errno
+		}
+	}
+	return nil
 }
