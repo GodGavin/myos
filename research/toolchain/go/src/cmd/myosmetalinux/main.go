@@ -338,6 +338,7 @@ type myImage struct {
 	imports     []imgImport
 	relocs      []imgReloc
 	target      string
+	abi         string
 	pclntab     []byte
 	gofuncOffset int
 	entry       int
@@ -374,6 +375,7 @@ func (b *imageBuilder) AddReloc(section uint32, offset uint64, typ uint32, symIn
 	b.img.relocs = append(b.img.relocs, imgReloc{section: section, offset: offset, typ: typ, symIndex: symIndex, importIdx: importIdx, addend: addend})
 }
 func (b *imageBuilder) SetTarget(target string) { b.img.target = target }
+func (b *imageBuilder) SetABI(abi string) { b.img.abi = abi }
 func (b *imageBuilder) SetPclntab(data []byte)  { b.img.pclntab = data }
 func (b *imageBuilder) SetGofuncOffset(off int) { b.img.gofuncOffset = off }
 func (b *imageBuilder) SetEntry(entry int)      { b.img.entry = entry }
@@ -386,6 +388,9 @@ func loadImage(path string) myImage {
 	var img myImage
 	if err := myoscore.ParseImage(b, runtime.GOOS+"/"+runtime.GOARCH, &imageBuilder{img: &img}); err != nil {
 		panic(err)
+	}
+	if img.abi != "" && img.abi != runtime.Version()+"/"+runtime.GOARCH {
+		panic("ABI mismatch: image " + img.abi + " host " + runtime.Version() + "/" + runtime.GOARCH)
 	}
 	return img
 }
