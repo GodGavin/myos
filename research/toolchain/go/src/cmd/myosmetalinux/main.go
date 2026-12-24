@@ -515,6 +515,16 @@ type loadedModule struct {
 }
 
 func main() {
+	if os.Getenv("MYOS_URING_CANCEL_TEST") != "" {
+		ok, err := poll.MyOSUringCancelSelfTest()
+		if err != nil {
+			panic(err)
+		}
+		if !ok {
+			panic("io_uring unavailable for cancel self-test")
+		}
+		fmt.Println("myos-uring-cancel-ok")
+	}
 	if p := os.Getenv("MYOS_IMAGE"); p != "" {
 		imagePath = p
 	}
