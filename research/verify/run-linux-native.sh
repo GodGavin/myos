@@ -196,6 +196,17 @@ if [ $rc -ne 0 ] || ! echo "$out" | grep -q 'myos-uring-cancel-ok'; then
   exit 1
 fi
 
+echo "=== uring-read-cancel-selftest"
+set +e
+out="$(MYOS_TEST=1 MYOS_URING_READ_CANCEL_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/mod8-meta.myx" "$LOADER" 2>&1)"
+rc=$?
+set -e
+echo "$out" | tail -5
+if [ $rc -ne 0 ] || ! echo "$out" | grep -q 'myos-uring-read-cancel-ok'; then
+  echo "FAIL uring-read-cancel-selftest" >&2
+  exit 1
+fi
+
 echo "=== target-linux"
 set +e
 out="$(MYOS_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/mod14-linux-target-meta.myx" "$LOADER" 2>&1)"
