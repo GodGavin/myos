@@ -2540,6 +2540,10 @@ mod88 写 4MB 临时文件、Close、ReadFile 读回并校验长度；benchPair 
 
 runtime `MyOSModuleInUse` 在 STW 下遍历 allgs，检查 sched.pc 并保守扫描栈字是否落在模块 text 范围；loader 卸载前调用，发现引用则拒绝。CI Linux [51560954166](https://github.com/GodGavin/myos/actions/runs/51560954166)、Windows [51561706925](https://github.com/GodGavin/myos/actions/runs/51561706925) 通过（54 镜像）。宿主堆隐藏引用仍未覆盖。
 
+### 1.133 有类型模块卸载拒绝
+
+双端脚本对 mod8 调用 unloadModule，要求因 types or itabs 拒绝并输出 module-unload-refused-ok。CI Linux [51562963593](https://github.com/GodGavin/myos/actions/runs/51562963593)、Windows [51563516779](https://github.com/GodGavin/myos/actions/runs/51563516779) 通过（54 镜像）。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
