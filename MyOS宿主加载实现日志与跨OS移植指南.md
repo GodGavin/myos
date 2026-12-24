@@ -1376,6 +1376,20 @@ Linux QEMU/Windows 本地及 CI Linux [51536148670](https://github.com/GodGavin/
 
 Linux loader 在 `MYOS_URING_CANCEL_TEST=1` 时调用该自测，输出 `myos-uring-cancel-ok`；脚本强制检查。QEMU 通过，CI Linux [51538701445](https://github.com/GodGavin/myos/actions/runs/51538701445)、Windows [51539412592](https://github.com/GodGavin/myos/actions/runs/51539412592) 通过（53 镜像 + 自测）。该测试验证 ring 取消机制和完成路径，不等于对普通文件 ReadAt 的确定性取消测试；Windows 仍通过标准库 `CancelIoEx` 路径验证关闭语义。
 
+### 2.73 io_uring 读操作取消自测
+
+新增 `MyOSUringReadCancelSelfTest`：
+
+- 创建阻塞 pipe；
+- 对读端提交 1 字节 `IORING_OP_READ`（无数据，处于 pending）；
+- 立即提交 `IORING_OP_ASYNC_CANCEL`；
+- 等待读操作完成，期望 `ECANCELED`；
+- 关闭 pipe，返回成功。
+
+Linux loader 在 `MYOS_URING_READ_CANCEL_TEST=1` 下调用，输出 `myos-uring-read-cancel-ok`；脚本强制检查。QEMU 通过，CI Linux [51540855745](https://github.com/GodGavin/myos/actions/runs/51540855745)、Windows [51541604074](https://github.com/GodGavin/myos/actions/runs/51541604074) 通过（53 镜像 + 自测）。
+
+边界：这是 pipe 读操作的确定性取消测试，验证 io_uring 读操作取消/完成路径；仍未覆盖普通文件 `ReadAt` 在磁盘 I/O pending 时的取消，以及 Windows IOCP 的同等自测。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
