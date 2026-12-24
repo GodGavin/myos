@@ -36,7 +36,11 @@ func (m *Manifest) ValidateHostBuildID() error {
 	}
 	exe, err := os.Executable()
 	if err != nil {
-		return err
+		if _, statErr := os.Stat("/init"); statErr == nil {
+			exe = "/init"
+		} else {
+			return err
+		}
 	}
 	id, err := buildid.ReadFile(exe)
 	if err != nil {
