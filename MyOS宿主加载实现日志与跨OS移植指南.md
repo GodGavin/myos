@@ -1390,6 +1390,20 @@ Linux loader 在 `MYOS_URING_READ_CANCEL_TEST=1` 下调用，输出 `myos-uring-
 
 边界：这是 pipe 读操作的确定性取消测试，验证 io_uring 读操作取消/完成路径；仍未覆盖普通文件 `ReadAt` 在磁盘 I/O pending 时的取消，以及 Windows IOCP 的同等自测。
 
+### 2.74 共享 BuildHostExports 抽取
+
+将双端 loader 重复的导出表合并逻辑抽到 [types.go](<research/toolchain/go/src/cmd/myoscore/types.go>) 的 `BuildHostExports`：
+
+- AutoSymbolExports；
+- HostTypeExports；
+- manifest.Exports(hostBase)；
+- OS 专属 manual 导出；
+- 统一零地址检查。
+
+Linux/Windows loader 的 `hostExports` 现在只提供 `runtime.memequal64·f`/`runtime.interequal·f` 两个 manual 条目，其余共享。减少 OS loader 重复逻辑，便于未来 OS 移植。
+
+CI：Linux [51543273662](https://github.com/GodGavin/myos/actions/runs/51543273662)、Windows [51543877129](https://github.com/GodGavin/myos/actions/runs/51543877129) 通过（53 镜像 + benchmark/动态加载/热更新）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
