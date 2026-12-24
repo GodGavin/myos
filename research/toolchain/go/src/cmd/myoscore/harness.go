@@ -442,6 +442,13 @@ func RunTests(env HarnessEnv) {
 			panic("mod87 pipe close/unblock failed")
 		}
 		fmt.Println("module-pipe-close-ok")
+	} else if entryName == "myos/mod88.Run" {
+		r := env.Call(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 4194304)\n", r)
+		if r != 4194304 {
+			panic("mod88 file I/O benchmark failed")
+		}
+		fmt.Println("module-io-bench-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
