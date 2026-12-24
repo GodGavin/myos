@@ -620,6 +620,8 @@ UnloadModule(handle) -> status
 
 148. **mod92 sort/regexp/atomic 语料**：sort.Slice、regexp、100 goroutine + sync/atomic.Int64 + WaitGroup；Windows host 增加 regexp/sort/sync.atomic blank imports；CI Linux [51575163522](https://github.com/GodGavin/myos/actions/runs/51575163522)、Windows [51575735319](https://github.com/GodGavin/myos/actions/runs/51575735319) 通过（58 镜像），输出 `module-sort-regexp-ok`。
 
+149. **live 栈扫描改进**：MyOSModuleInUse 仅在 sched.sp 有效时扫描 `[sched.sp, stack.hi)`，减少未使用栈槽中的陈旧模块地址误判；mod79a/b 卸载通过；CI Linux [51577892318](https://github.com/GodGavin/myos/actions/runs/51577892318)、Windows [51578682987](https://github.com/GodGavin/myos/actions/runs/51578682987) 通过（58 镜像）。带类型模块卸载仍拒绝。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
