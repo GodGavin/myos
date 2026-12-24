@@ -69,31 +69,11 @@ type hostExport = myoscore.HostExport
 
 
 func hostExports(syms map[string]uintptr, hostBase uintptr, manifest *myoscore.Manifest) map[string]hostExport {
-	exports := map[string]hostExport{}
-	for name, exp := range myoscore.AutoSymbolExports(syms) {
-		exports[name] = exp
-	}
-	for name, exp := range myoscore.HostTypeExports() {
-		exports[name] = exp
-	}
-	if manifest != nil {
-		for name, exp := range manifest.Exports(hostBase) {
-			exports[name] = exp
-		}
-	}
 	manual := map[string]hostExport{
 		"runtime.memequal64·f":       {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf(0))},
 		"runtime.interequal·f":       {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf((*any)(nil)).Elem())},
 	}
-	for name, e := range manual {
-		exports[name] = e
-	}
-	for name, e := range exports {
-		if e.Addr == 0 {
-			panic("host export has zero address: " + name)
-		}
-	}
-	return exports
+	return myoscore.BuildHostExports(syms, hostBase, manifest, manual)
 }
 
 //go:linkname hostMorestack runtime.morestack_noctxt
