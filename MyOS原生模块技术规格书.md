@@ -600,6 +600,8 @@ UnloadModule(handle) -> status
 
 138. **manifest 格式版本严格校验**：新增 `LoadManifestChecked`；缺失 manifest 仍回退，损坏 JSON/不支持 Version 报错；双端 loader 使用并 panic；本地 bad manifest 输出 `unsupported MyOS manifest version 99`。CI Linux [51550118124](https://github.com/GodGavin/myos/actions/runs/51550118124)、Windows [51550590353](https://github.com/GodGavin/myos/actions/runs/51550590353) 通过。
 
+139. **坏 manifest CI 测试**：双端脚本生成 version=99 manifest 并要求 loader 拒绝（`unsupported MyOS manifest version 99`）；CI Linux [51551921662](https://github.com/GodGavin/myos/actions/runs/51551921662)、Windows [51552693660](https://github.com/GodGavin/myos/actions/runs/51552693660) 通过。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
