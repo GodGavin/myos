@@ -45,18 +45,33 @@ func (g *Generation) Refs() int64 {
 // deliberately independent of any OS loader and of module code; the loader
 // supplies the code entry for each generation.
 type GenerationManager struct {
-	mu       sync.Mutex
-	cond     *sync.Cond
-	gens     map[uint64]*Generation
-	current  uint64
-	previous uint64
-	nextID   uint64
+	mu        sync.Mutex
+	cond      *sync.Cond
+	gens      map[uint64]*Generation
+	current   uint64
+	previous  uint64
+	routes    map[string]uint64
+	routePrev map[string]uint64
+	nextID    uint64
 }
 
 func NewGenerationManager() *GenerationManager {
-	m := &GenerationManager{gens: make(map[uint64]*Generation)}
+	m := &GenerationManager{
+		gens:      make(map[uint64]*Generation),
+		routes:    make(map[string]uint64),
+		routePrev: make(map[string]uint64),
+	}
 	m.cond = sync.NewCond(&m.mu)
 	return m
+}
+
+func (m *GenerationManager) routeUsesLocked(id uint64) bool {
+	for _, rid := range m.routes {
+		if rid == id {
+			return true
+		}
+	}
+	return false
 }
 
 // Add registers a new generation in Ready state.
@@ -82,7 +97,7 @@ func (m *GenerationManager) Activate(id uint64) error {
 		return ErrGenState
 	}
 	if m.current != 0 && m.current != id {
-		if old := m.gens[m.current]; old != nil && old.State() == GenActive {
+		if old := m.gens[m.current]; old != nil && old.State() == GenActive && !m.routeUsesLocked(old.ID) {
 			old.state.Store(uint32(GenDraining))
 		}
 		m.previous = m.current
@@ -110,7 +125,7 @@ func (m *GenerationManager) Rollback() error {
 		return ErrGenState
 	}
 	oldID := m.current
-	if old := m.gens[oldID]; old != nil && old.State() == GenActive {
+	if old := m.gens[oldID]; old != nil && old.State() == GenActive && !m.routeUsesLocked(old.ID) {
 		old.state.Store(uint32(GenDraining))
 	}
 	m.current = target.ID
@@ -118,6 +133,92 @@ func (m *GenerationManager) Rollback() error {
 	target.state.Store(uint32(GenActive))
 	m.cond.Broadcast()
 	return nil
+}
+
+// SetRoute binds a named route to a generation. The route's previous target
+// is remembered for RollbackRoute. An old target that is no longer referenced
+// by any route or the default route is marked Draining.
+func (m *GenerationManager) SetRoute(route string, id uint64) error {
+	if route == "" {
+		return m.Activate(id)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	g := m.gens[id]
+	if g == nil {
+		return ErrGenNotFound
+	}
+	if g.State() == GenRetired {
+		return ErrGenState
+	}
+	old := m.routes[route]
+	if old != 0 && old != id {
+		if oldg := m.gens[old]; oldg != nil && oldg.State() == GenActive && old != m.current && !m.routeUsesLocked(old) {
+			oldg.state.Store(uint32(GenDraining))
+		}
+	}
+	m.routePrev[route] = old
+	m.routes[route] = id
+	g.state.Store(uint32(GenActive))
+	m.cond.Broadcast()
+	return nil
+}
+
+// SwitchRoute is SetRoute, named for hot-update callers.
+func (m *GenerationManager) SwitchRoute(route string, id uint64) error {
+	return m.SetRoute(route, id)
+}
+
+// RollbackRoute restores the previous target of a named route.
+func (m *GenerationManager) RollbackRoute(route string) error {
+	if route == "" {
+		return m.Rollback()
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	prev := m.routePrev[route]
+	if prev == 0 {
+		return ErrGenNotFound
+	}
+	pg := m.gens[prev]
+	if pg == nil || pg.State() == GenRetired {
+		return ErrGenState
+	}
+	cur := m.routes[route]
+	m.routePrev[route] = cur
+	m.routes[route] = prev
+	if cur != 0 {
+		if cg := m.gens[cur]; cg != nil && cg.State() == GenActive && cur != m.current && !m.routeUsesLocked(cur) {
+			cg.state.Store(uint32(GenDraining))
+		}
+	}
+	pg.state.Store(uint32(GenActive))
+	m.cond.Broadcast()
+	return nil
+}
+
+// AcquireRoute resolves a named route and increments its generation's caller
+// count.
+func (m *GenerationManager) AcquireRoute(route string) (*Generation, error) {
+	if route == "" {
+		return m.Acquire()
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	id := m.routes[route]
+	if id == 0 {
+		return nil, ErrGenNotFound
+	}
+	g := m.gens[id]
+	if g == nil {
+		return nil, ErrGenNotFound
+	}
+	st := g.State()
+	if st != GenActive && st != GenDraining {
+		return nil, ErrGenBusy
+	}
+	g.refs.Add(1)
+	return g, nil
 }
 
 // Acquire resolves the current generation and increments its caller count.
@@ -183,7 +284,7 @@ func (m *GenerationManager) Retire(id uint64) error {
 	if g.State() != GenDraining {
 		return ErrGenState
 	}
-	if m.current == id {
+	if m.current == id || m.routeUsesLocked(id) {
 		return ErrGenState
 	}
 	g.state.Store(uint32(GenRetired))
