@@ -2,6 +2,9 @@ package runtime
 
 import "unsafe"
 
+// pinnedTypemapOwners tracks which module owns each map in pinnedTypemaps.
+var pinnedTypemapOwners []*moduledata
+
 // MyOSScase aliases the unexported select-case type so the MyOS host loader
 // can obtain its canonical type descriptor.
 type MyOSScase = scase
@@ -167,9 +170,87 @@ func MyOSModuleInUse(p unsafe.Pointer, base, size uintptr, skips []uintptr) bool
 	return inUse
 }
 
+func myosDropTypemap(md *moduledata) {
+	if md.typemap == nil {
+		return
+	}
+	oldMaps := pinnedTypemaps
+	oldOwners := pinnedTypemapOwners
+	maps := oldMaps[:0]
+	owners := oldOwners[:0]
+	for i, owner := range oldOwners {
+		if owner == md {
+			continue
+		}
+		maps = append(maps, oldMaps[i])
+		owners = append(owners, owner)
+	}
+	pinnedTypemaps = maps
+	pinnedTypemapOwners = owners
+	for i := len(maps); i < len(oldMaps); i++ {
+		oldMaps[i] = nil
+		oldOwners[i] = nil
+	}
+	md.typemap = nil
+}
+
+// MyOSPrepareModuleUnload drops a module's typemap from runtime globals before
+// the loader runs GC and reference scans. It returns true if a typemap was
+// removed; MyOSRestoreModuleTypemap can restore it if the scan finds references.
+func MyOSPrepareModuleUnload(p unsafe.Pointer) bool {
+	md := (*moduledata)(p)
+	w := stopTheWorld(stwUnknown)
+	had := md.typemap != nil
+	myosDropTypemap(md)
+	startTheWorld(w)
+	return had
+}
+
+// MyOSRestoreModuleTypemap rebuilds a dropped module typemap after a refused
+// unload.
+func MyOSRestoreModuleTypemap(p unsafe.Pointer) {
+	md := (*moduledata)(p)
+	w := stopTheWorld(stwUnknown)
+	if md.typemap == nil {
+		myosTypelinksInitModule(md)
+	}
+	startTheWorld(w)
+}
+
+// MyOSModuleHasItabs reports whether the runtime itab table contains an itab
+// whose concrete or interface type lies in the module's type range.
+func MyOSModuleHasItabs(p unsafe.Pointer) bool {
+	md := (*moduledata)(p)
+	if md.types == md.etypes {
+		return false
+	}
+	lock(&itabLock)
+	t := itabTable
+	found := false
+	if t != nil {
+		base := unsafe.Pointer(&t.entries)
+		ptrSize := unsafe.Sizeof(uintptr(0))
+		for i := uintptr(0); i < t.size; i++ {
+			it := *(**itab)(unsafe.Add(base, i*ptrSize))
+			if it == nil {
+				continue
+			}
+			ty := uintptr(unsafe.Pointer(it.Type))
+			in := uintptr(unsafe.Pointer(it.Inter))
+			if (ty >= md.types && ty < md.etypes) || (in >= md.types && in < md.etypes) {
+				found = true
+				break
+			}
+		}
+	}
+	unlock(&itabLock)
+	return found
+}
+
 func MyOSUnregisterModule(p unsafe.Pointer) {
 	w := stopTheWorld(stwUnknown)
 	md := (*moduledata)(p)
+	myosDropTypemap(md)
 	prev := &firstmoduledata
 	for prev.next != nil && prev.next != md {
 		prev = prev.next
@@ -238,6 +319,7 @@ func myosTypelinksInitModule(md *moduledata) {
 	if md.typemap == nil {
 		tm := make(map[typeOff]*_type, len(md.typelinks))
 		pinnedTypemaps = append(pinnedTypemaps, tm)
+		pinnedTypemapOwners = append(pinnedTypemapOwners, md)
 		md.typemap = tm
 	}
 	for _, tl := range md.typelinks {
