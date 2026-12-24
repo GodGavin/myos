@@ -91,7 +91,7 @@ jobs:
           $root = $PWD.Path
           $env:MYOS_TEST = '1'
           $env:MYOS_BENCH = '1'
-          foreach ($m in @('mod8','mod30','mod31','mod32','mod14','mod86')) {
+          foreach ($m in @('mod8','mod30','mod31','mod32','mod14','mod86','mod88')) {
             $img = Join-Path $root "research/proto/build/$m-meta.myx"
             Write-Host "=== bench $m"
             & (Join-Path $root 'research/verify/bin/myosmeta.exe') $img
