@@ -589,6 +589,8 @@ UnloadModule(handle) -> status
 
 132. **命名路由真实模块代际集成**：loader 热更新流程用 mod79a/mod79b 验证命名路由 a/b 初始绑定、切换、回滚、共享引用、Drain/Retire，输出 `module-route-table-ok`；修复 SetRoute 路由表更新顺序。CI Linux [51536148670](https://github.com/GodGavin/myos/actions/runs/51536148670)、Windows [51536763735](https://github.com/GodGavin/myos/actions/runs/51536763735) 通过。
 
+133. **io_uring 取消自测**：新增 `MyOSUringCancelSelfTest`，提交 5s timeout op 后立即 async cancel，期望 ECANCELED；Linux loader 在 `MYOS_URING_CANCEL_TEST=1` 输出 `myos-uring-cancel-ok`。QEMU 与 CI Linux [51538701445](https://github.com/GodGavin/myos/actions/runs/51538701445)、Windows [51539412592](https://github.com/GodGavin/myos/actions/runs/51539412592) 通过（53 镜像）。不等同于普通文件读取消的确定性测试。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
