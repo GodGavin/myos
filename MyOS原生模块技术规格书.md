@@ -606,6 +606,8 @@ UnloadModule(handle) -> status
 
 141. **mod88 4MB 文件 I/O 基准**：写 4MB 临时文件、Close、ReadFile 读回并校验长度；benchPair 校验结果一致。CI Linux [51558414745](https://github.com/GodGavin/myos/actions/runs/51558414745) ratio 1.112，Windows [51559342721](https://github.com/GodGavin/myos/actions/runs/51559342721) ratio 0.984；G7 未整体通过。
 
+142. **卸载前 goroutine 栈使用检查**：runtime `MyOSModuleInUse` 在 STW 下遍历 allgs，检查 sched.pc 并保守扫描栈字是否落在模块 text 范围；loader 卸载前调用，发现引用则拒绝。CI Linux [51560954166](https://github.com/GodGavin/myos/actions/runs/51560954166)、Windows [51561706925](https://github.com/GodGavin/myos/actions/runs/51561706925) 通过（54 镜像）。宿主堆隐藏引用仍未覆盖。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
