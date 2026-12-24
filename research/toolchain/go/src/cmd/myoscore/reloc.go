@@ -173,7 +173,11 @@ func Relocate(s *RelocState) {
 			if !ok {
 				panic("unresolved host export: " + name)
 			}
-			if exp.ABI != imp.ABI {
+			if typ == 7 && !strings.HasPrefix(name, "type:") && name != "runtime.morestack" && name != "runtime.morestack_noctxt" {
+				if exp.ABI != 1 {
+					panic(fmt.Sprintf("ABI mismatch for call %s: host %d (want ABIInternal 1)", name, exp.ABI))
+				}
+			} else if imp.ABI != 0 && exp.ABI != imp.ABI {
 				panic(fmt.Sprintf("ABI mismatch for %s: image %d host %d", name, imp.ABI, exp.ABI))
 			}
 			if strings.HasPrefix(name, "type:") && r.Section == 0 {
