@@ -2472,6 +2472,10 @@ mod83 `Run()` 内部 10M 次调用模块内 helper，host 仅调用 `Run()` 一�
 
 mod84 在 8 goroutine 并发 ReadAt 时关闭文件，并验证关闭后读错误；Linux/Windows 输出 `module-close-race-ok`。CI Linux [51490734135](https://github.com/GodGavin/myos/actions/runs/51490734135)、Windows [51491582569](https://github.com/GodGavin/myos/actions/runs/51491582569) 通过（51 镜像）。
 
+### 1.116 模块 Typelinks 与跨代类型 typemap 规范化（部分）
+
+loader 填充模块 `md.Typelinks`，`myosTypelinksInitModule` 对模块类型执行 `typesEqual` 并写入 `md.typemap`。局部 mod85a/mod85b 实验显示 `reflect.TypeOf(T{})` 的直接类型描述符地址仍不同：静态类型符号引用仍指向本模块描述符，未经过 typemap。CI Linux [51513683930](https://github.com/GodGavin/myos/actions/runs/51513683930)、Windows [51514227225](https://github.com/GodGavin/myos/actions/runs/51514227225) 通过（51 镜像）。跨代类型身份未完成。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
