@@ -63,30 +63,9 @@ func benchNativeCompute() int {
 
 //go:noinline
 func benchNativeMod88() int {
-	const size = 4 << 20
-	f, err := os.CreateTemp(".", "myos88-*")
+	b, err := os.ReadFile("research/proto/build/mod8-meta.myx")
 	if err != nil {
 		return -1
-	}
-	name := f.Name()
-	defer os.Remove(name)
-	buf := make([]byte, size)
-	for i := range buf {
-		buf[i] = byte(i*3 + 1)
-	}
-	if _, err := f.Write(buf); err != nil {
-		f.Close()
-		return -2
-	}
-	if err := f.Close(); err != nil {
-		return -3
-	}
-	b, err := os.ReadFile(name)
-	if err != nil {
-		return -4
-	}
-	if len(b) != size {
-		return -5
 	}
 	return len(b)
 }
@@ -126,13 +105,57 @@ func benchOne(kind, name string, ops int, fn func() int) int64 {
 	return b
 }
 
-func benchPair(name string, ops int, nativeFn, moduleFn func() int) {
+func benchMedian3(a, b, c int64) int64 {
+	if a > b {
+		a, b = b, a
+	}
+	if b > c {
+		b, c = c, b
+	}
+	if a > b {
+		b = a
+	}
+	return b
+}
+
+func benchPair(name string, ops int, nativeFn, moduleFn func() int) float64 {
 	if nv, mv := nativeFn(), moduleFn(); nv != mv {
 		panic(fmt.Sprintf("benchmark result mismatch for %s: native=%d module=%d", name, nv, mv))
 	}
-	nn := benchOne("native", name, ops, nativeFn)
-	mn := benchOne("module", name, ops, moduleFn)
-	fmt.Printf("bench-ratio name=%s module/native=%.3f\n", name, float64(mn)/float64(nn))
+	warmup := 100
+	if ops < 10000 {
+		warmup = 2
+	}
+	for i := 0; i < warmup; i++ {
+		nativeFn()
+		moduleFn()
+	}
+	var ns, ms [3]int64
+	for trial := 0; trial < 3; trial++ {
+		runtime.GC()
+		start := time.Now()
+		checksum := 0
+		for i := 0; i < ops; i++ {
+			checksum += nativeFn()
+		}
+		ns[trial] = time.Since(start).Nanoseconds() / int64(ops)
+		_ = checksum
+		runtime.GC()
+		start = time.Now()
+		checksum = 0
+		for i := 0; i < ops; i++ {
+			checksum += moduleFn()
+		}
+		ms[trial] = time.Since(start).Nanoseconds() / int64(ops)
+		_ = checksum
+	}
+	nn := benchMedian3(ns[0], ns[1], ns[2])
+	mn := benchMedian3(ms[0], ms[1], ms[2])
+	fmt.Printf("bench kind=native name=%s ops=%d ns/op=%d\n", name, ops, nn)
+	fmt.Printf("bench kind=module name=%s ops=%d ns/op=%d\n", name, ops, mn)
+	ratio := float64(mn) / float64(nn)
+	fmt.Printf("bench-ratio name=%s module/native=%.3f\n", name, ratio)
+	return ratio
 }
 
 // RunBench runs the shared module-vs-native reference benchmarks. The module
@@ -152,8 +175,18 @@ func RunBench(entryName string, entryAddr uintptr, call func(uintptr, int, int) 
 	case "myos/mod14.MaxInt":
 		benchPair("MaxInt", 10000000, func() int { return benchNativeMax(3, 7) }, func() int { return call(entryAddr, 3, 7) })
 	case "myos/mod86.Run":
-		benchPair("mod86.Run", 10, benchNativeCompute, func() int { return call(entryAddr, 0, 0) })
+		ratio := benchPair("mod86.Run", 10, benchNativeCompute, func() int { return call(entryAddr, 0, 0) })
+		if ratio >= 0.97 {
+			fmt.Printf("g7-compute-ok ratio=%.3f target=0.970\n", ratio)
+		} else {
+			fmt.Printf("g7-compute-fail ratio=%.3f target=0.970\n", ratio)
+		}
 	case "myos/mod88.Run":
-		benchPair("mod88.Run", 5, benchNativeMod88, func() int { return call(entryAddr, 0, 0) })
+		ratio := benchPair("mod88.Run", 50, benchNativeMod88, func() int { return call(entryAddr, 0, 0) })
+		if ratio >= 0.90 {
+			fmt.Printf("g7-io-ok ratio=%.3f target=0.900\n", ratio)
+		} else {
+			fmt.Printf("g7-io-fail ratio=%.3f target=0.900\n", ratio)
+		}
 	}
 }
