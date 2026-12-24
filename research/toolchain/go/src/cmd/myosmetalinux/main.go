@@ -785,6 +785,12 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 		typesBase = dataBase + uintptr(typeMin)
 	}
 	typesLimit := typesBase + uintptr(typeMax-typeMin)
+	var typelinks []int32
+	for _, s := range img.syms {
+		if s.section == 1 && s.kind == 3 && s.size > 0 && strings.HasPrefix(s.name, "type:") && !strings.HasPrefix(s.name, "type:.") {
+			typelinks = append(typelinks, int32(uint64(s.offset)-typeMin))
+		}
+	}
 	state := &myoscore.RelocState{
 		Base: base, DataBase: dataBase,
 		TextSize: uintptr(textSize), DataSize: uintptr(len(data)),
@@ -822,7 +828,7 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 		Rodata:       rodataBase,
 		Base: base, DataBase: dataBase, TextSize: uintptr(textSize), DataSize: uintptr(len(data)),
 		Minpc: base + uintptr(funcs[0].offset), Maxpc: base + uintptr(maxEnd),
-		TypesBase: typesBase, TypesEnd: typesLimit,
+		TypesBase: typesBase, TypesEnd: typesLimit, Typelinks: typelinks,
 		CanonicalOffs: canonicalOffs, GcDataMask: buildDataGCMask(img, len(data)),
 		ItabLinks: moduleItabLinks, PluginPath: pluginPath, ModuleName: modName,
 	})
