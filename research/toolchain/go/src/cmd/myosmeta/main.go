@@ -4,6 +4,9 @@ package main
 
 import (
 	_ "context"
+	_ "crypto/sha256"
+	_ "encoding/hex"
+	_ "encoding/json"
 	"bytes"
 	"cmd/myoscore"
 	"cmd/myosmeta/mod46"
