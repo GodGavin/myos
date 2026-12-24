@@ -2584,6 +2584,10 @@ mod93 覆盖 compress/gzip 压缩/解压与 bytes.Equal 往返校验；Windows h
 
 基准改为 native/module 交替采样、3 组中位数；mod86 计算 >=0.97，mod88 缓存文件读取 I/O >=0.90。CI Linux [51593820698](https://github.com/GodGavin/myos/actions/runs/51593820698)：0.993/1.008；Windows [51594416967](https://github.com/GodGavin/myos/actions/runs/51594416967)：1.008/1.001；CI 强制检查 g7-compute-ok/g7-io-ok。G7 计算/I/O 目标通过，小调用开销单独报告。
 
+### 1.144 卸载前宿主堆/全局引用扫描
+
+MyOSModuleInUse 增加 other modules globals/bss 扫描与 Go 堆已标记对象扫描，跳过 md/pcln/ftab/findfunc 元数据；loader 清除引用并双 GC；Linux 按 base/size munmap。CI Linux [51601026336](https://github.com/GodGavin/myos/actions/runs/51601026336)、Windows [51601673372](https://github.com/GodGavin/myos/actions/runs/51601673372) 通过（60 镜像）。带 types/itabs 模块仍拒绝；保守扫描可能返回 Busy。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
