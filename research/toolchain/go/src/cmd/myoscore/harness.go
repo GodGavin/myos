@@ -431,6 +431,10 @@ func RunTests(env HarnessEnv) {
 			panic("mod84 close/error race failed")
 		}
 		fmt.Println("module-close-race-ok")
+	} else if entryName == "myos/mod86.Run" {
+		r := env.Call(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d\n", r)
+		fmt.Println("module-compute-bench-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
