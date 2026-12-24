@@ -7,6 +7,8 @@ import (
 	_ "crypto/sha256"
 	_ "encoding/hex"
 	_ "encoding/json"
+	_ "io"
+	_ "net"
 	"bytes"
 	"cmd/myoscore"
 	"cmd/myosmeta/mod46"
