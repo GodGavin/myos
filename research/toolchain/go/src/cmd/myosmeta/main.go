@@ -483,6 +483,10 @@ type loadedModule struct {
 	pclnData     []byte
 	ftabData     []functab
 	findFuncData []byte
+	mem          []byte
+	base         uintptr
+	mapSize      uintptr
+	mapHandle    uintptr
 }
 
 func main() {
@@ -658,6 +662,19 @@ func main() {
 			}
 			fmt.Println("module-route-table-ok")
 		}
+		if os.Getenv("MYOS_UNLOAD_TEST") != "" {
+			lm1 := loaded[0]
+			delete(modsByGen, gens[0].ID)
+			loaded[0] = nil
+			if err := unloadModule(lm1); err != nil {
+				panic(err)
+			}
+			fmt.Println("module-physical-unload-ok")
+			if callCurrent() != 2 {
+				panic("post-unload generation call failed")
+			}
+			fmt.Println("hot-gen2-after-unload=2")
+		}
 		return
 	}
 	lm := loaded[0]
@@ -696,11 +713,11 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 	}
 	textSize := alignUp(uintptr(len(text)), 16)
 	dataSize := alignUp(uintptr(len(data)), 16)
-	base, h, err := mapMemory(textSize + dataSize + uintptr(len(rodata)) + 4096, hostTypePtr(reflect.TypeOf(func() int { return 0 })))
+	mapSize := textSize + dataSize + uintptr(len(rodata)) + 4096
+	base, h, err := mapMemory(mapSize, hostTypePtr(reflect.TypeOf(func() int { return 0 })))
 	if err != nil {
 		panic(err)
 	}
-	_ = h
 	dataBase := base + textSize
 	rodataBase := uintptr(0)
 	copy(unsafe.Slice((*byte)(unsafe.Pointer(base)), len(text)), text)
@@ -884,5 +901,45 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 		pclnData:     pclnData,
 		ftabData:     ftabData,
 		findFuncData: findFuncData,
+		base:         base,
+		mapSize:      mapSize,
+		mapHandle:    uintptr(h),
 	}
+}
+
+var unmapViewOfFileProc = syscall.NewLazyDLL("kernel32.dll").NewProc("UnmapViewOfFile")
+
+func unloadModule(lm *loadedModule) error {
+	if lm == nil || lm.md == nil {
+		return fmt.Errorf("nil module")
+	}
+	if len(lm.md.Itablinks) != 0 || len(lm.md.Typelinks) != 0 {
+		return fmt.Errorf("module has types or itabs")
+	}
+	runtime.MyOSUnregisterModule(unsafe.Pointer(lm.md))
+	lm.md = nil
+	lm.entryAddr = 0
+	lm.syms = nil
+	lm.offsets = nil
+	lm.pclnData = nil
+	lm.ftabData = nil
+	lm.findFuncData = nil
+	for i, x := range loadedModules {
+		if x == lm {
+			loadedModules = append(loadedModules[:i], loadedModules[i+1:]...)
+			break
+		}
+	}
+	if lm.base != 0 {
+		r, _, err := unmapViewOfFileProc.Call(lm.base)
+		lm.base = 0
+		if lm.mapHandle != 0 {
+			_ = syscall.CloseHandle(syscall.Handle(lm.mapHandle))
+			lm.mapHandle = 0
+		}
+		if r == 0 {
+			return err
+		}
+	}
+	return nil
 }
