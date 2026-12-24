@@ -1636,6 +1636,19 @@ QEMU/Windows 输出 `Run()=42`、`module-sort-regexp-ok`。CI Linux [51575163522
 
 CI：Linux [51582374696](https://github.com/GodGavin/myos/actions/runs/51582374696)、Windows [51583116981](https://github.com/GodGavin/myos/actions/runs/51583116981) 通过（58 镜像）。
 
+### 2.90 用 runtime unwinder 精确检查活跃帧
+
+`MyOSModuleInUse` 从“扫描栈字”改为使用 runtime 内部 `unwinder`/`tracebackPCs`：
+
+- STW 下遍历 `allgs`，跳过当前 goroutine；
+- 检查 `gp.syscallpc`；
+- 对每个 goroutine 初始化 unwinder，取活跃帧 PC，判断是否落在 `[md.text, md.etext)`；
+- 避免 host 栈局部变量持有 entryAddr 造成的假阳性。
+
+mod79a/b 受限卸载本地 Windows/QEMU 通过；CI Linux [51585146965](https://github.com/GodGavin/myos/actions/runs/51585146965)、Windows [51585789933](https://github.com/GodGavin/myos/actions/runs/51585789933) 通过（58 镜像）。
+
+局部实验在临时放宽类型检查时，mod8（有 types、无 itabs）在精确帧检查下卸载成功；但宿主堆仍可能持有模块类型/函数引用，因此未启用该放宽，带类型模块卸载继续拒绝。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
