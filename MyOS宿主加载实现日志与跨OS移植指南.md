@@ -1170,6 +1170,18 @@ CI：Linux [51415260935](https://github.com/GodGavin/myos/actions/runs/514152609
 
 因此可以进一步排除“模块注册本身破坏 host 栈增长”；崩溃需要**实际重复执行模块函数调用**。结合 mod83（模块内长循环调用 helper 正常）与 mod8（调用 host makeslice 正常），当前问题集中在：**重复的 host→module 调用与模块函数调用/栈增长/抢占交互**。仍未修复。
 
+### 2.60 当前问题收敛：重复 host→module 调用边界
+
+综合本轮所有对照：
+
+- 不加载/不调用模块函数时，host 自身递归栈增长正常；
+- 模块内部 10M 次模块到模块调用正常（mod83）；
+- host 重复调用 mod8（模块函数调用 host makeslice）正常；
+- host 重复调用 mod14/helper（模块函数调用模块内函数）崩溃；
+- `runtime.morestack` 已改为 ABI0，rodata 已全部补齐，仍复现。
+
+当前应将排查重点放在 **host `callAdd` → 模块入口 → 模块内调用** 的返回/栈映射路径，而不是继续修改模块函数内部逻辑或模块注册。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
