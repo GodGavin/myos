@@ -571,6 +571,8 @@ UnloadModule(handle) -> status
 
 123. **模块注册进入 stop-the-world**：`MyOSRegisterModule` 用 `stopTheWorld(stwUnknown)`/`startTheWorld` 包裹 moduledata 发布、modulesinit、typelinks、verify、itabAdd，为运行期加载做准备。CI Linux [51486696266](https://github.com/GodGavin/myos/actions/runs/51486696266)、Windows [51487290031](https://github.com/GodGavin/myos/actions/runs/51487290031) 通过。
 
+124. **启动后运行期动态加载**：`MYOS_DYNAMIC_LOAD=1` 启动只加载 gen1，运行期 `loadModule` 加载 gen2，STW 注册后切换/排空/回滚/退役；输出 `dynamic-gen1=1`、`module-hot-update-ok`。CI Linux [51488767364](https://github.com/GodGavin/myos/actions/runs/51488767364)、Windows [51489277476](https://github.com/GodGavin/myos/actions/runs/51489277476) 通过。仍无隐藏引用追踪/物理卸载。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
