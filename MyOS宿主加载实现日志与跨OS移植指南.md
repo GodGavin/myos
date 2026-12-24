@@ -1649,6 +1649,17 @@ mod79a/b 受限卸载本地 Windows/QEMU 通过；CI Linux [51585146965](https:/
 
 局部实验在临时放宽类型检查时，mod8（有 types、无 itabs）在精确帧检查下卸载成功；但宿主堆仍可能持有模块类型/函数引用，因此未启用该放宽，带类型模块卸载继续拒绝。
 
+### 2.91 mod93：gzip 压缩/解压语料
+
+新增 [mod93](<research/proto/prog93/mod93/mod.go>)：
+
+- `compress/gzip` 压缩 10KB 数据；
+- `gzip.NewReader` + `io.ReadAll` 解压；
+- `bytes.Equal` 校验往返一致；
+- 返回 42。
+
+Windows host 增加 blank import `_ "compress/gzip"`。QEMU/Windows 输出 `Run()=42`、`module-gzip-ok`。CI Linux [51587647438](https://github.com/GodGavin/myos/actions/runs/51587647438)、Windows [51588321955](https://github.com/GodGavin/myos/actions/runs/51588321955) 通过（59 镜像）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
