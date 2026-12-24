@@ -67,7 +67,14 @@ jobs:
           ROOT="$GITHUB_WORKSPACE"
           export GOROOT=/tmp/go GOTOOLCHAIN=local GO111MODULE=off GOPROXY=off CGO_ENABLED=0 GOOS=linux GOARCH=amd64
           for m in mod8 mod30 mod31 mod32 mod14 mod86 mod88; do
-            MYOS_TEST=1 MYOS_BENCH=1 MYOS_IMAGE="$ROOT/research/proto/build/${m}-meta.myx" "$ROOT/research/verify/bin/myosmetalinux"
+            out="$(MYOS_TEST=1 MYOS_BENCH=1 MYOS_IMAGE="$ROOT/research/proto/build/${m}-meta.myx" "$ROOT/research/verify/bin/myosmetalinux" 2>&1)"
+            echo "$out"
+            if [ "$m" = mod86 ] && ! echo "$out" | grep -q 'g7-compute-ok'; then
+              echo "FAIL g7-compute" >&2; exit 1
+            fi
+            if [ "$m" = mod88 ] && ! echo "$out" | grep -q 'g7-io-ok'; then
+              echo "FAIL g7-io" >&2; exit 1
+            fi
           done
 
       - name: Run .myx tests natively
