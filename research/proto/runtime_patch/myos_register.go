@@ -46,8 +46,55 @@ func MyOSRegisterModule(p unsafe.Pointer) {
 // contains a code address in the module's text range. It is used to refuse
 // physical unload while module code may still be running. Hidden references
 // in the host heap are not covered by this check.
-func MyOSModuleInUse(p unsafe.Pointer) bool {
+func myosWordInRange(v, lo, hi uintptr) bool {
+	return v >= lo && v < hi
+}
+
+func myosScanWords(lo, hi, targetLo, targetHi uintptr) bool {
+	ptrSize := unsafe.Sizeof(uintptr(0))
+	for addr := lo; addr+ptrSize <= hi; addr += ptrSize {
+		v := *(*uintptr)(unsafe.Pointer(addr))
+		if myosWordInRange(v, targetLo, targetHi) {
+			return true
+		}
+	}
+	return false
+}
+
+func myosHeapHasRef(targetLo, targetHi, skipLo, skipHi uintptr) bool {
+	ptrSize := unsafe.Sizeof(uintptr(0))
+	for _, s := range mheap_.allspans {
+		if s == nil || s.state.get() != mSpanInUse || s.allocBits == nil || s.elemsize == 0 || s.nelems == 0 {
+			continue
+		}
+		base := s.base()
+		for i := uintptr(0); i < uintptr(s.nelems); i++ {
+			if s.isFree(i) {
+				continue
+			}
+			obj := base + i*s.elemsize
+			objEnd := obj + s.elemsize
+			if obj < skipHi && objEnd > skipLo {
+				continue
+			}
+			for addr := obj; addr+ptrSize <= objEnd; addr += ptrSize {
+				v := *(*uintptr)(unsafe.Pointer(addr))
+				if myosWordInRange(v, targetLo, targetHi) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func MyOSModuleInUse(p unsafe.Pointer, base, size uintptr) bool {
 	md := (*moduledata)(p)
+	if size == 0 {
+		return true
+	}
+	targetLo := base
+	targetHi := base + size
 	w := stopTheWorld(stwUnknown)
 	inUse := false
 	self := getg()
@@ -76,6 +123,32 @@ func MyOSModuleInUse(p unsafe.Pointer) bool {
 		if inUse {
 			break
 		}
+	}
+	if !inUse {
+		for md2 := &firstmoduledata; md2 != nil; md2 = md2.next {
+			if md2 == md {
+				continue
+			}
+			for _, r := range [][2]uintptr{
+				{md2.data, md2.edata},
+				{md2.bss, md2.ebss},
+				{md2.noptrdata, md2.enoptrdata},
+				{md2.noptrbss, md2.enoptrbss},
+			} {
+				if r[0] < r[1] && myosScanWords(r[0], r[1], targetLo, targetHi) {
+					inUse = true
+					break
+				}
+			}
+			if inUse {
+				break
+			}
+		}
+	}
+	if !inUse {
+		mdLo := uintptr(unsafe.Pointer(md))
+		mdHi := mdLo + unsafe.Sizeof(moduledata{})
+		inUse = myosHeapHasRef(targetLo, targetHi, mdLo, mdHi)
 	}
 	startTheWorld(w)
 	return inUse
