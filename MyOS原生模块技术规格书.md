@@ -632,6 +632,8 @@ UnloadModule(handle) -> status
 
 154. **卸载前宿主堆/全局引用扫描**：`MyOSModuleInUse(p, base, size, skips)` 检查 goroutine 帧、其他模块 globals/bss、Go 堆已标记对象；跳过 md/pcln/ftab/findfunc；loader 清除引用并双 GC；Linux 按 base/size munmap；CI Linux [51601026336](https://github.com/GodGavin/myos/actions/runs/51601026336)、Windows [51601673372](https://github.com/GodGavin/myos/actions/runs/51601673372) 通过（60 镜像）。带 types/itabs 模块仍拒绝；保守扫描可能返回 Busy。
 
+155. **无 itab 的类型模块卸载**：新增 `MyOSModuleHasItabs`、`MyOSPrepareModuleUnload`、`MyOSRestoreModuleTypemap`；loader 双 GC + FreeOSMemory 后堆/全局扫描；mod8 有 types 无 itabs 卸载成功，mod46 有 itab 拒绝，mod79a/b 卸载通过；CI Linux [51604605462](https://github.com/GodGavin/myos/actions/runs/51604605462)、Windows [51605407539](https://github.com/GodGavin/myos/actions/runs/51605407539) 通过（60 镜像）。有 itab 模块仍返回 Busy，itab 表删除未实现。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
