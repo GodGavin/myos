@@ -7,6 +7,8 @@ package poll
 // implemented and the regular blocking path is used.
 func uringFileCandidate(fd int) bool { return false }
 
+func cancelUringOps(fd int) {}
+
 func (fd *FD) uringRead(p []byte, off int64) (int, error, bool) {
 	return 0, nil, false
 }
