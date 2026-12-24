@@ -1238,6 +1238,20 @@ CI：Linux [51483319759](https://github.com/GodGavin/myos/actions/runs/514833197
 
 验证：本地 Windows 50 镜像、mod14 10M benchmark 通过；CI Linux [51486696266](https://github.com/GodGavin/myos/actions/runs/51486696266)、Windows [51487290031](https://github.com/GodGavin/myos/actions/runs/51487290031) 通过（含 mod14 benchmark、50 镜像、hash 校验）。
 
+### 2.63 启动后运行期动态加载第二代模块
+
+在 `MyOSRegisterModule` 加入 STW 后，双端 loader 增加 `MYOS_DYNAMIC_LOAD=1` 模式：
+
+- 启动时只加载第一代；
+- 调用第一代一次（输出 `dynamic-gen1=1`）；
+- 运行期再调用 `loadModule` 加载第二代（mmap + moduledata 构造 + STW 注册）；
+- 通过 `GenerationManager` 切换、排空、回滚、退役；
+- 输出 `hot-gen1=1`、`hot-gen2=2`、`hot-busy-ok`、`hot-rollback=1`、`hot-retire-ok`、`module-hot-update-ok`。
+
+本地 Windows 与 QEMU Linux 均通过；CI：Linux [51488767364](https://github.com/GodGavin/myos/actions/runs/51488767364)、Windows [51489277476](https://github.com/GodGavin/myos/actions/runs/51489277476) 通过（50 镜像 + 动态加载 + 热更新流程）。
+
+这验证了启动后真正运行期加载 `.myx` 的路径；仍未实现隐藏引用追踪、物理卸载和完整代际 GC 根管理。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
