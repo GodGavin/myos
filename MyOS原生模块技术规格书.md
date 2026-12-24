@@ -636,6 +636,8 @@ UnloadModule(handle) -> status
 
 156. **有 itab 模块卸载与隐藏引用拒绝恢复**：`MyOSPrepareModuleUnload` 返回 persistent token，移除模块 itab/typemap；`MyOSRestoreModuleUnload` 在隐藏引用时恢复；mod53 卸载成功、mod8 类型模块卸载成功、mod53 在 host 全局持有 entry 时拒绝并恢复后可调用（42）；CI Linux [51608245581](https://github.com/GodGavin/myos/actions/runs/51608245581)、Windows [51609026207](https://github.com/GodGavin/myos/actions/runs/51609026207) 通过（60 镜像）。保守扫描与 loader 句柄丢失仍是边界。
 
+157. **调用符号 ABIInternal 校验**：manifest 保留真实 ABI；loader 对 R_CALL 导入要求 host ABI=1（morestack/type 例外）；非调用导入兼容 ABI0/1；60 镜像回归通过；CI Linux [51611514796](https://github.com/GodGavin/myos/actions/runs/51611514796)、Windows [51612134804](https://github.com/GodGavin/myos/actions/runs/51612134804) 通过。完整 Go 类型签名 hash 未实现。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
