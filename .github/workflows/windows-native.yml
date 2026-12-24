@@ -94,7 +94,11 @@ jobs:
           foreach ($m in @('mod8','mod30','mod31','mod32','mod14','mod86','mod88')) {
             $img = Join-Path $root "research/proto/build/$m-meta.myx"
             Write-Host "=== bench $m"
-            & (Join-Path $root 'research/verify/bin/myosmeta.exe') $img
+            $benchOut = & (Join-Path $root 'research/verify/bin/myosmeta.exe') $img 2>&1
+            $benchText = ($benchOut | Out-String)
+            Write-Host ($benchText.Trim())
+            if ($m -eq 'mod86' -and $benchText -notmatch 'g7-compute-ok') { Write-Host 'FAIL g7-compute'; exit 1 }
+            if ($m -eq 'mod88' -and $benchText -notmatch 'g7-io-ok') { Write-Host 'FAIL g7-io'; exit 1 }
           }
 
       - name: Run .myx tests natively
