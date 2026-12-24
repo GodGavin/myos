@@ -1322,6 +1322,18 @@ CI：Linux [51526336511](https://github.com/GodGavin/myos/actions/runs/515263365
 
 当前 ABI 校验覆盖 Go 版本与 GOARCH；尚未加入 per-symbol ABI 签名 hash、宿主 build ID/库 ABI hash。
 
+### 2.69 mod87：pipe 阻塞读 + Close 解除阻塞
+
+新增 [mod87](<research/proto/prog87/mod87/mod.go>)：
+
+- `os.Pipe()`；
+- goroutine 对读端执行阻塞 `Read`；
+- 主 goroutine 5ms 后 `Close` 读端；
+- 等待读 goroutine 返回，必须得到错误；
+- 成功返回 42。
+
+Linux QEMU/Windows 本地输出 `Run()=42`、`module-pipe-close-ok`；CI Linux [51528567765](https://github.com/GodGavin/myos/actions/runs/51528567765)、Windows [51529304828](https://github.com/GodGavin/myos/actions/runs/51529304828) 通过（53 镜像）。该测试覆盖管道阻塞 I/O 的关闭解除语义（Linux netpoll/Windows IOCP 路径），不等同于 io_uring 常规文件取消语义的确定性验证。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
