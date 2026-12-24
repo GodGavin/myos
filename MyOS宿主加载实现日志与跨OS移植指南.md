@@ -1265,6 +1265,22 @@ CI：Linux [51483319759](https://github.com/GodGavin/myos/actions/runs/514833197
 
 Linux QEMU/Windows 本地输出 `Run()=42`、`module-close-race-ok`；CI Linux [51490734135](https://github.com/GodGavin/myos/actions/runs/51490734135)、Windows [51491582569](https://github.com/GodGavin/myos/actions/runs/51491582569) 通过（51 个镜像）。验证了普通文件并发读 + 关闭 + 关闭后错误路径；仍未验证 io_uring/IOCP 取消语义与极端关闭竞态。
 
+### 2.65 模块 Typelinks 与跨代类型 typemap 规范化（部分）
+
+本轮补上模块 `md.Typelinks`：
+
+- loader 从镜像中收集 section 1、kind 3、非 `type:.` 元数据前缀的 `type:` 描述符，按 `typesBase` 计算 `TypeOff` 填充 `Typelinks`；
+- `ModuleDataInput`/`BuildModuleData` 传递并写入 `md.Typelinks`；
+- `myosTypelinksInitModule` 对模块私有类型也执行 `typesEqual` 匹配，写入 `md.typemap`，使运行时 `resolveTypeOff` 可以复用先前模块的同名同结构类型。
+
+局部实验（mod85a/mod85b 两代同名 `myos/mod85.T`）：
+
+- 两代模块中 `reflect.TypeOf(T{})` 返回的**直接类型描述符地址仍然不同**；
+- 原因是模块代码中的静态类型符号引用仍由 loader 重定位到本模块的 type 描述符，而不是经过 `md.typemap`；
+- 因此当前只完成“运行时 TypeOff 解析层的 typemap 规范化”，还没有完成“静态类型引用/itab/方法集”的跨代类型身份统一。
+
+CI：Linux [51513683930](https://github.com/GodGavin/myos/actions/runs/51513683930)、Windows [51514227225](https://github.com/GodGavin/myos/actions/runs/51514227225) 通过（51 镜像 + 动态加载/热更新）。注意：跨代类型规范化尚未完整，不能宣称单类型系统已完成。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
