@@ -52,6 +52,15 @@ func benchNativeMax(a, b int) int {
 	return b
 }
 
+//go:noinline
+func benchNativeCompute() int {
+	x := 1
+	for i := 0; i < 1<<22; i++ {
+		x = (x*3 + i) ^ (i >> 2)
+	}
+	return x
+}
+
 func benchOne(kind, name string, ops int, fn func() int) int64 {
 	warmup := 100
 	if ops < 10000 {
@@ -88,6 +97,9 @@ func benchOne(kind, name string, ops int, fn func() int) int64 {
 }
 
 func benchPair(name string, ops int, nativeFn, moduleFn func() int) {
+	if nv, mv := nativeFn(), moduleFn(); nv != mv {
+		panic(fmt.Sprintf("benchmark result mismatch for %s: native=%d module=%d", name, nv, mv))
+	}
 	nn := benchOne("native", name, ops, nativeFn)
 	mn := benchOne("module", name, ops, moduleFn)
 	fmt.Printf("bench-ratio name=%s module/native=%.3f\n", name, float64(mn)/float64(nn))
@@ -109,5 +121,7 @@ func RunBench(entryName string, entryAddr uintptr, call func(uintptr, int, int) 
 		benchPair("mod32.Run", 1000000, benchNativeMod32, func() int { return call(entryAddr, 0, 0) })
 	case "myos/mod14.MaxInt":
 		benchPair("MaxInt", 10000000, func() int { return benchNativeMax(3, 7) }, func() int { return call(entryAddr, 3, 7) })
+	case "myos/mod86.Run":
+		benchPair("mod86.Run", 10, benchNativeCompute, func() int { return call(entryAddr, 0, 0) })
 	}
 }
