@@ -525,6 +525,16 @@ func main() {
 		}
 		fmt.Println("myos-uring-cancel-ok")
 	}
+	if os.Getenv("MYOS_URING_READ_CANCEL_TEST") != "" {
+		ok, err := poll.MyOSUringReadCancelSelfTest()
+		if err != nil {
+			panic(err)
+		}
+		if !ok {
+			panic("io_uring unavailable for read cancel self-test")
+		}
+		fmt.Println("myos-uring-read-cancel-ok")
+	}
 	if p := os.Getenv("MYOS_IMAGE"); p != "" {
 		imagePath = p
 	}
