@@ -533,7 +533,10 @@ func main() {
 	forceRecover()
 	debug.SetGCPercent(1)
 	syms, hostBase := hostSymbols()
-	manifest := myoscore.LoadManifest(hostManifestPath())
+	manifest, err := myoscore.LoadManifestChecked(hostManifestPath())
+	if err != nil {
+		panic(err)
+	}
 	exports := hostExports(syms, hostBase, manifest)
 	if strings.ToUpper("x") != "X" {
 		panic("strings.ToUpper sanity check")
