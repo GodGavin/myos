@@ -118,7 +118,7 @@ func (m *Manifest) Exports(base uintptr) map[string]HostExport {
 			}
 		}
 		versions[e.Name] = e.ABI
-		out[e.Name] = HostExport{ABI: 0, Addr: base + uintptr(uint64(e.Addr))}
+		out[e.Name] = HostExport{ABI: e.ABI, Addr: base + uintptr(uint64(e.Addr))}
 	}
 	return out
 }
