@@ -2576,6 +2576,10 @@ linker 写入 build_id（stdlib ELF/PE 读取，bootstrap-safe）；loader 校�
 
 MyOSModuleInUse 改为 STW 下用 unwinder/tracebackPCs 检查 allgs 活跃帧与 syscallpc；mod79a/b 卸载通过。临时放宽类型检查时 mod8 卸载成功，但因宿主堆隐藏引用未追踪未启用。CI Linux [51585146965](https://github.com/GodGavin/myos/actions/runs/51585146965)、Windows [51585789933](https://github.com/GodGavin/myos/actions/runs/51585789933) 通过（58 镜像）。
 
+### 1.142 mod93 gzip
+
+mod93 覆盖 compress/gzip 压缩/解压与 bytes.Equal 往返校验；Windows host 增加 compress/gzip blank import。CI Linux [51587647438](https://github.com/GodGavin/myos/actions/runs/51587647438)、Windows [51588321955](https://github.com/GodGavin/myos/actions/runs/51588321955) 通过（59 镜像）。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
