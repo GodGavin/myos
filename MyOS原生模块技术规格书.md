@@ -569,6 +569,8 @@ UnloadModule(handle) -> status
 
 122. **修复 callAdd 栈帧与栈映射**：原 `callAdd` 为 `NOSPLIT $0-32`，重复 host→module 调用触发栈增长/扫描时出现 `frame main.callAdd untyped locals`/`missing stackmap` 或 PC=0x7；双端改为 `$32-32` 并加 `NO_LOCAL_POINTERS` + `funcdata.h`。mod14 10M benchmark 通过（Linux ratio 2.000、Windows 3.000）；50 镜像 CI 通过；CI Linux [51483319759](https://github.com/GodGavin/myos/actions/runs/51483319759)、Windows [51483847446](https://github.com/GodGavin/myos/actions/runs/51483847446) 通过。
 
+123. **模块注册进入 stop-the-world**：`MyOSRegisterModule` 用 `stopTheWorld(stwUnknown)`/`startTheWorld` 包裹 moduledata 发布、modulesinit、typelinks、verify、itabAdd，为运行期加载做准备。CI Linux [51486696266](https://github.com/GodGavin/myos/actions/runs/51486696266)、Windows [51487290031](https://github.com/GodGavin/myos/actions/runs/51487290031) 通过。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
