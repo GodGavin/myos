@@ -626,6 +626,8 @@ UnloadModule(handle) -> status
 
 151. **精确 unwinder 帧检查**：`MyOSModuleInUse` 使用 runtime `unwinder`/`tracebackPCs` 检查 allgs 活跃帧与 syscallpc，避免扫描 host 栈局部变量造成的假阳性；mod79a/b 卸载通过；CI Linux [51585146965](https://github.com/GodGavin/myos/actions/runs/51585146965)、Windows [51585789933](https://github.com/GodGavin/myos/actions/runs/51585789933) 通过（58 镜像）。临时放宽类型检查时 mod8 卸载成功，但宿主堆隐藏引用未追踪，未启用。
 
+152. **mod93 gzip 语料**：compress/gzip 压缩/解压 + bytes.Equal 往返校验；Windows host 增加 compress/gzip blank import；CI Linux [51587647438](https://github.com/GodGavin/myos/actions/runs/51587647438)、Windows [51588321955](https://github.com/GodGavin/myos/actions/runs/51588321955) 通过（59 镜像），输出 `module-gzip-ok`。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
