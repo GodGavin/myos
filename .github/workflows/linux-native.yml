@@ -24,25 +24,7 @@ jobs:
           cd /tmp
           curl -fsSLO https://go.dev/dl/go1.26.0.src.tar.gz
           tar -xzf go1.26.0.src.tar.gz
-          SRC="$GITHUB_WORKSPACE/research/toolchain/go/src"
-          cp -r "$SRC/cmd/myosmeta" /tmp/go/src/cmd/
-          cp -r "$SRC/cmd/myosmetalinux" /tmp/go/src/cmd/
-          cp -r "$SRC/cmd/myosimage2" /tmp/go/src/cmd/
-          cp -r "$SRC/cmd/myoscore" /tmp/go/src/cmd/
-          cp -r "$SRC/cmd/myosgencheck" /tmp/go/src/cmd/
-          cp "$SRC/runtime/myos_register.go" /tmp/go/src/runtime/
-          cp "$SRC/os/file_windows.go" /tmp/go/src/os/
-          cp "$SRC/os/myos_alias.go" /tmp/go/src/os/
-          cp "$SRC/reflect/myos_alias.go" /tmp/go/src/reflect/
-          cp "$SRC/sync/atomic/myos_alias.go" /tmp/go/src/sync/atomic/
-          cp "$SRC/internal/poll/fd_unix.go" /tmp/go/src/internal/poll/
-          cp "$SRC/internal/poll/uring_linux.go" /tmp/go/src/internal/poll/
-          cp "$SRC/internal/poll/uring_stub.go" /tmp/go/src/internal/poll/
-          cp "$SRC/cmd/link/internal/ld/deadcode.go" /tmp/go/src/cmd/link/internal/ld/
-          cp "$SRC/cmd/link/internal/ld/main.go" /tmp/go/src/cmd/link/internal/ld/
-          cp "$SRC/cmd/link/internal/ld/myosmanifest.go" /tmp/go/src/cmd/link/internal/ld/
-          cd /tmp/go
-          patch -p1 < "$GITHUB_WORKSPACE/research/proto/runtime_patch/iface_debug.patch"
+          bash "$GITHUB_WORKSPACE/research/toolchain/apply-fork.sh" /tmp/go linux
 
       - name: Build patched Go toolchain
         run: |
