@@ -484,6 +484,13 @@ func RunTests(env HarnessEnv) {
 			panic("mod93 gzip failed")
 		}
 		fmt.Println("module-gzip-ok")
+	} else if entryName == "myos/mod94.Run" {
+		r := env.Call(entryAddr, 0, 0)
+		fmt.Printf("Run()=%d (want 42)\n", r)
+		if r != 42 {
+			panic("mod94 crypto/rand/base64 failed")
+		}
+		fmt.Println("module-rand-base64-ok")
 	} else {
 		want := 5
 		if entryName == "myos/mod32.Run" {
