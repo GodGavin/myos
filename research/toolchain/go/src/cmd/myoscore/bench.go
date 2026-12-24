@@ -44,6 +44,14 @@ func benchNativeMod32() int {
 	return -1
 }
 
+//go:noinline
+func benchNativeMax(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
 func benchOne(kind, name string, ops int, fn func() int) int64 {
 	warmup := 100
 	if ops < 10000 {
@@ -99,5 +107,7 @@ func RunBench(entryName string, entryAddr uintptr, call func(uintptr, int, int) 
 		benchPair("mod31.Run", 200, benchNativeMod31, func() int { return call(entryAddr, 0, 0) })
 	case "myos/mod32.Run":
 		benchPair("mod32.Run", 1000000, benchNativeMod32, func() int { return call(entryAddr, 0, 0) })
+	case "myos/mod14.MaxInt":
+		benchPair("MaxInt", 10000000, func() int { return benchNativeMax(3, 7) }, func() int { return call(entryAddr, 3, 7) })
 	}
 }
