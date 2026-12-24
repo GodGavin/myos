@@ -1757,6 +1757,19 @@ CI：Linux [51608245581](https://github.com/GodGavin/myos/actions/runs/516082455
 
 边界：隐藏引用检查仍是保守扫描；itab 表重建会移除模块全部相关 itab，不保留动态缓存；扫描失败会恢复运行时 itab/typemap，但 loader 句柄引用已清除。
 
+### 2.96 调用符号 ABIInternal 版本校验
+
+本轮加强 per-symbol ABI 校验：
+
+- manifest `Exports` 保留 host 符号真实 ABI（text 通常为 ABIInternal=1，data/type 为 ABI0）；
+- loader 对 `R_CALL`（typ 7）导入要求 host 导出 ABI=1；
+- `runtime.morestack`/`runtime.morestack_noctxt` 和 `type:` 导入保持例外；
+- 非调用导入允许 image ABI=0 解析到 host ABI0/ABI1（函数值/数据引用兼容）。
+
+回归 60 个可移植镜像通过；CI Linux [51611514796](https://github.com/GodGavin/myos/actions/runs/51611514796)、Windows [51612134804](https://github.com/GodGavin/myos/actions/runs/51612134804) 通过。
+
+这实现了按符号的 ABI 版本（ABI0/ABIInternal）校验；完整的 Go 类型签名 hash 仍未实现。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
