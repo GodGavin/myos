@@ -1518,6 +1518,19 @@ module-unload-refused-ok
 
 验证当前受限卸载策略会拒绝带类型/itab 的模块，而不是错误解除映射。CI Linux [51562963593](https://github.com/GodGavin/myos/actions/runs/51562963593)、Windows [51563516779](https://github.com/GodGavin/myos/actions/runs/51563516779) 通过（54 镜像）。
 
+### 2.83 Windows IOCP 命名管道取消自测
+
+Windows loader 新增 `MYOS_WINDOWS_CANCEL_TEST=1` 自测：
+
+- `CreateNamedPipeW` 创建 `PIPE_ACCESS_INBOUND|FILE_FLAG_OVERLAPPED` 命名管道；
+- `CreateFile` 连接客户端；
+- 对服务端发起 overlapped `ReadFile`，无数据时返回 `ERROR_IO_PENDING`；
+- 调用 `CancelIoEx(server, &ov)`；
+- 用 `GetOverlappedResult` 等待，要求返回 `ERROR_OPERATION_ABORTED`；
+- 输出 `myos-windows-cancel-ok`。
+
+CI：Linux [51565070674](https://github.com/GodGavin/myos/actions/runs/51565070674)、Windows [51565590191](https://github.com/GodGavin/myos/actions/runs/51565590191) 通过（54 镜像 + Windows 取消自测）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
