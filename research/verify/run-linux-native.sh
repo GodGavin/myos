@@ -266,11 +266,11 @@ fi
 
 echo "=== hot-update"
 set +e
-out="$(MYOS_TEST=1 MYOS_ROUTE_TEST=1 MYOS_IMAGES="$ROOT/research/proto/build/mod79a-meta.myx,$ROOT/research/proto/build/mod79b-meta.myx" "$LOADER" 2>&1)"
+out="$(MYOS_TEST=1 MYOS_ROUTE_TEST=1 MYOS_UNLOAD_TEST=1 MYOS_IMAGES="$ROOT/research/proto/build/mod79a-meta.myx,$ROOT/research/proto/build/mod79b-meta.myx" "$LOADER" 2>&1)"
 rc=$?
 set -e
 echo "$out"
-if [ $rc -ne 0 ] || ! echo "$out" | grep -q 'module-hot-update-ok' || ! echo "$out" | grep -q 'hot-busy-ok' || ! echo "$out" | grep -q 'hot-retire-ok' || ! echo "$out" | grep -q 'module-route-table-ok'; then
+if [ $rc -ne 0 ] || ! echo "$out" | grep -q 'module-hot-update-ok' || ! echo "$out" | grep -q 'hot-busy-ok' || ! echo "$out" | grep -q 'hot-retire-ok' || ! echo "$out" | grep -q 'module-route-table-ok' || ! echo "$out" | grep -q 'module-physical-unload-ok' || ! echo "$out" | grep -q 'hot-gen2-after-unload=2'; then
   echo "FAIL hot-update" >&2
   exit 1
 fi
