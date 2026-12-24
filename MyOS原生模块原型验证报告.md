@@ -2456,6 +2456,10 @@ mod83 `Run()` 内部 10M 次调用模块内 helper，host 仅调用 `Run()` 一�
 
 无模块调用时 host 递归正常；mod83 模块内部长循环调用 helper 正常；mod8 host 重复调用（模块调用 host makeslice）正常；mod14/helper host 重复调用（模块调用模块内 helper）崩溃。ABI0 morestack 与 rodata 修复均不解决。排查重点为 host callAdd→模块入口→模块内调用的返回/栈映射路径。
 
+### 1.112 修复 callAdd 栈帧与 NO_LOCAL_POINTERS
+
+根因：`callAdd` 为 `NOSPLIT $0-32`，无栈帧/栈映射；重复 host→module 调用触发栈增长/扫描时出现 `frame main.callAdd untyped locals`/`missing stackmap` 或 PC=0x7。双端改为 `$32-32` 并加入 `NO_LOCAL_POINTERS` + `funcdata.h`。mod14 10M 基准通过（Linux ratio 2.000、Windows 3.000）；50 镜像 CI 通过。CI Linux [51483319759](https://github.com/GodGavin/myos/actions/runs/51483319759)、Windows [51483847446](https://github.com/GodGavin/myos/actions/runs/51483847446)。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
