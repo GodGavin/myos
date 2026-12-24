@@ -595,6 +595,9 @@ UnloadModule(handle) -> status
 
 135. **共享 BuildHostExports 抽取**：双端 hostExports 合并逻辑移入 `myoscore.BuildHostExports`（AutoSymbolExports + HostTypeExports + manifest + manual + 零地址检查）；loader 仅保留 OS manual 条目。CI Linux [51543273662](https://github.com/GodGavin/myos/actions/runs/51543273662)、Windows [51543877129](https://github.com/GodGavin/myos/actions/runs/51543877129) 通过（53 镜像）。
 
+136. **Windows 常规文件 Close 取消修复**：mod84 CI 出现 `internal/poll.(*FD).Close` 死锁；根因是 overlapped 常规文件 pending I/O 未取消。`internal/poll/fd_windows.go` Close 对 kindFile 也调用 CancelIoEx；本地连续 5 次通过；CI Linux [51548075004](https://github.com/GodGavin/myos/actions/runs/51548075004)、Windows [51548683724](https://github.com/GodGavin/myos/actions/runs/51548683724) 通过（53 镜像）。
+137. **apply-fork 脚本**：新增 `research/toolchain/apply-fork.sh`，集中复制 fork 文件、支持 linux/windows 模式、Linux 模式应用 iface_debug patch；双端 workflow 改用脚本；CI Linux [51548075004](https://github.com/GodGavin/myos/actions/runs/51548075004)、Windows [51548683724](https://github.com/GodGavin/myos/actions/runs/51548683724) 通过。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
