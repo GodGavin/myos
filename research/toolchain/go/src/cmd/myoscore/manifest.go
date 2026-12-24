@@ -2,6 +2,7 @@ package myoscore
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 )
 
@@ -25,18 +26,29 @@ type Manifest struct {
 // LoadManifest reads a manifest file. A missing/unreadable file returns nil so
 // the loader can fall back to automatic runtime export discovery.
 func LoadManifest(path string) *Manifest {
+	m, _ := LoadManifestChecked(path)
+	return m
+}
+
+// LoadManifestChecked is LoadManifest with format validation. A missing or
+// unreadable manifest still falls back to automatic host discovery; malformed
+// JSON or an unsupported format version is reported as an error.
+func LoadManifestChecked(path string) (*Manifest, error) {
 	if path == "" {
-		return nil
+		return nil, nil
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	var m Manifest
 	if err := json.Unmarshal(b, &m); err != nil {
-		return nil
+		return nil, err
 	}
-	return &m
+	if m.Version != 1 {
+		return nil, fmt.Errorf("unsupported MyOS manifest version %d", m.Version)
+	}
+	return &m, nil
 }
 
 // Exports converts type entries in the manifest into loader exports. Addr in
