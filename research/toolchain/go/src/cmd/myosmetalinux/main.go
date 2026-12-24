@@ -962,6 +962,9 @@ func unloadModule(lm *loadedModule) error {
 	if len(lm.md.Itablinks) != 0 || len(lm.md.Typelinks) != 0 {
 		return fmt.Errorf("module has types or itabs")
 	}
+	if runtime.MyOSModuleInUse(unsafe.Pointer(lm.md)) {
+		return fmt.Errorf("module still has code references on goroutine stacks")
+	}
 	runtime.MyOSUnregisterModule(unsafe.Pointer(lm.md))
 	lm.md = nil
 	lm.entryAddr = 0
