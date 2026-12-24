@@ -626,6 +626,55 @@ func main() {
 		fmt.Println("hot-retire-ok")
 		fmt.Printf("hot-gen2-after-retire=%d\n", callCurrent())
 		fmt.Println("module-hot-update-ok")
+		if os.Getenv("MYOS_ROUTE_TEST") != "" && len(loaded) >= 2 {
+			rm := myoscore.NewGenerationManager()
+			rg1 := rm.Add(loaded[0].entryName)
+			rg2 := rm.Add(loaded[1].entryName)
+			routeMods := map[uint64]*loadedModule{rg1.ID: loaded[0], rg2.ID: loaded[1]}
+			if err := rm.SetRoute("a", rg1.ID); err != nil {
+				panic(err)
+			}
+			if err := rm.SetRoute("b", rg2.ID); err != nil {
+				panic(err)
+			}
+			callRoute := func(route string) int {
+				g, err := rm.AcquireRoute(route)
+				if err != nil {
+					panic(err)
+				}
+				r := callAdd(routeMods[g.ID].entryAddr, 0, 0)
+				rm.Release(g)
+				return r
+			}
+			if callRoute("a") != 1 || callRoute("b") != 2 {
+				panic("route initial target mismatch")
+			}
+			if err := rm.SwitchRoute("a", rg2.ID); err != nil {
+				panic(err)
+			}
+			if callRoute("a") != 2 || callRoute("b") != 2 {
+				panic("route switch target mismatch")
+			}
+			if err := rm.RollbackRoute("a"); err != nil {
+				panic(err)
+			}
+			if callRoute("a") != 1 {
+				panic("route rollback target mismatch")
+			}
+			if err := rm.SwitchRoute("b", rg1.ID); err != nil {
+				panic(err)
+			}
+			if callRoute("a") != 1 || callRoute("b") != 1 {
+				panic("route b switch target mismatch")
+			}
+			if err := rm.Drain(rg2.ID); err != nil {
+				panic(err)
+			}
+			if err := rm.Retire(rg2.ID); err != nil {
+				panic(err)
+			}
+			fmt.Println("module-route-table-ok")
+		}
 		return
 	}
 	lm := loaded[0]
