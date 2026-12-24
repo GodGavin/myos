@@ -602,6 +602,8 @@ UnloadModule(handle) -> status
 
 139. **坏 manifest CI 测试**：双端脚本生成 version=99 manifest 并要求 loader 拒绝（`unsupported MyOS manifest version 99`）；CI Linux [51551921662](https://github.com/GodGavin/myos/actions/runs/51551921662)、Windows [51552693660](https://github.com/GodGavin/myos/actions/runs/51552693660) 通过。
 
+140. **受限物理卸载**：runtime `MyOSUnregisterModule` 在 STW 下摘除 moduledata 链并 modulesinit；双端 loader `unloadModule` 检查无 types/itabs、清空字段、移出 keepalive、munmap/UnmapViewOfFile。mod79a/b 热更新后卸载 gen1 并继续调用 gen2，输出 `module-physical-unload-ok`、`hot-gen2-after-unload=2`；CI Linux [51555888628](https://github.com/GodGavin/myos/actions/runs/51555888628)、Windows [51556527057](https://github.com/GodGavin/myos/actions/runs/51556527057) 通过。仅适用于无 types/itabs 且无隐藏引用的 quiescent 模块，通用安全卸载未完成。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
