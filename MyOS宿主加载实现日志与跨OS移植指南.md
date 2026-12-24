@@ -1688,6 +1688,28 @@ CI 强制检查：
 
 结论：G7 的计算类和 I/O 类目标在当前基准方法下通过；小调用开销仍单独报告。
 
+### 2.93 卸载前宿主堆/全局引用扫描
+
+`MyOSModuleInUse(p, base, size, skips)` 现在在 STW 下检查：
+
+- 所有 goroutine 活跃帧与 syscallpc；
+- 其他模块/host 的 data/bss/noptrdata/noptrbss 全局区；
+- Go 堆中已标记对象（`mspan.gcmarkBits`），跳过 free 对象；
+- 跳过 `moduledata` 对象以及 loader 传入的 pcln/ftab/findfunc 元数据对象范围。
+
+loader 在扫描前：
+
+- 清除 `loadedModule` 中的 `md/entryAddr/base/mapSize/syms/offsets/pclnData/ftabData/findFuncData/mem`；
+- 从 `loadedModules` keepalive 移除；
+- 连续两次 `runtime.GC()`，确保不可达旧对象/元数据被回收；
+- 扫描命中则返回 Busy（当前实现会丢失该 loader 句柄引用，不重试该句柄）。
+
+Linux 解除映射改用保存的 base/size 计算页对齐长度；Windows 继续使用 `UnmapViewOfFile(base)`。
+
+验证：Windows 连续 5 次、QEMU Linux 均通过 mod79a/b 卸载；CI Linux [51601026336](https://github.com/GodGavin/myos/actions/runs/51601026336)、Windows [51601673372](https://github.com/GodGavin/myos/actions/runs/51601673372) 通过（60 镜像）。
+
+边界：带 types/itabs 的模块仍在扫描前拒绝；堆扫描是保守检查，可能因 host 堆中的模块地址值返回 Busy；未证明安全的模块不会解除映射。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
