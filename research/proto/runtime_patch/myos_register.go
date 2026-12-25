@@ -73,6 +73,18 @@ func myosIsRuntimeObject(obj, objEnd uintptr) bool {
 	for mp := allm; mp != nil; mp = mp.alllink {
 		lo := uintptr(unsafe.Pointer(mp))
 		if obj < lo+unsafe.Sizeof(m{}) && objEnd > lo { return true }
+		if n := cap(mp.profStack); n > 0 && len(mp.profStack) > 0 {
+			lo = uintptr(unsafe.Pointer(&mp.profStack[0]))
+			if obj < lo+uintptr(n)*unsafe.Sizeof(uintptr(0)) && objEnd > lo { return true }
+		}
+	}
+	for mp := sched.freem; mp != nil; mp = mp.freelink {
+		lo := uintptr(unsafe.Pointer(mp))
+		if obj < lo+unsafe.Sizeof(m{}) && objEnd > lo { return true }
+		if n := cap(mp.profStack); n > 0 && len(mp.profStack) > 0 {
+			lo = uintptr(unsafe.Pointer(&mp.profStack[0]))
+			if obj < lo+uintptr(n)*unsafe.Sizeof(uintptr(0)) && objEnd > lo { return true }
+		}
 	}
 	for _, pp := range allp {
 		if pp == nil { continue }
