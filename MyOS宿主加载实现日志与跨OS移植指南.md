@@ -2026,6 +2026,24 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 4. **macOS 宿主暂缓**：删除远程 `research/verify/bin/myosmetadarwin*`、`darwin-native.yml`、`run-darwin-native.sh`、`cmd/myosmetadarwin/*`；`apply-fork.sh` 回退为 `linux|windows` 两种模式；文档不再宣称 macOS 已验证。本地保留原型于 `research/verify/tmp/darwin-hold/`，待 Linux/Windows 稳定后再做。
 5. **验证**：Windows 本机完整套件（hot-update、cross-gen-type-itab、windows-cancel-selftest、unload-refuse、typed-unload mod8/53/60/84/90、bad-manifest/bad-abidigest/bad-buildid/bad-abi-sig/abi-mismatch、dynamic-load、target-windows、os-specific-windows、target-mismatch-linux、module-ctl-demo、live-demo）全部通过；`module-ctl-demo` 连续 40 次运行 40/40 通过（无崩溃、无误拒、`unload gen 2: ok` 稳定）；62 个可移植镜像在 Windows 宿主全部 `meta-image-ok`。
 
+### 2.113 `typed-unload mod84` 死锁修复：`internal/poll.(*FD).readWriteLock` 引用泄漏
+
+1. **现象**：`MYOS_UNLOAD_TYPED_TEST=1 mod84`（8 个 goroutine 并发 `ReadAt` + 主 goroutine `f.Close()`）偶发 `fatal error: all goroutines are asleep - deadlock!`，栈停在 `internal/poll.(*FD).Close` 的 `runtime_Semacquire(&fd.csema)`；原生 Go 对照程序（同代码、默认/GOGC=1/GOGC=off）100 次均未复现。
+2. **根因**：Windows 文件 `Pread`/`Read`/`Write` 走 `readWriteLock()`：先 `rwlock(true)` 取读锁+引用，再 `rwlock(false)` 取写锁+引用；若在等待写锁期间 `Close` 置 `Closed`，第二次 `rwlock(false)` 返回 false，`readWriteLock` 直接返回错误，**第一次取得的读锁/引用未释放**。`Close` 的 `decref` 因此看不到引用归零，`destroy()` 不执行，`csema` 永不释放；等待的 Pread goroutine 已返回 `errClosing` 并退出，最终只剩 goroutine 1 在 `Semacquire` → 死锁检测报错。
+3. **修复**（`research/toolchain/go/src/internal/poll/fd_mutex.go`，并加入 `apply-fork.sh` 复制列表）：
+   ```go
+   func (fd *FD) readWriteLock() error {
+       if !fd.fdmu.rwlock(true) { return errClosing(fd.isFile) }
+       if !fd.fdmu.rwlock(false) {
+           if fd.fdmu.rwunlock(true) { fd.destroy() } // 释放读锁；若已是最后一个引用则 destroy
+           return errClosing(fd.isFile)
+       }
+       return nil
+   }
+   ```
+4. **验证**：修复后 Windows 本机 `mod84` typed-unload 循环 **150/150** 通过（修复前 100 次中 1 次失败）；原生对照 100/100 通过；`run-windows-native.ps1`/`run-linux-native.sh` 的 `module-ctl-demo` 改为重复 5 次（防止物理卸载误拒回归）；`go vet` 式编译通过、CI 复跑。
+5. **说明**：该问题属于 fork 标准库 `internal/poll` 的竞态，不是模块加载/卸载特有；修复对原生 Go 与模块路径同时生效。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
