@@ -236,9 +236,41 @@ func myosDropTypemap(md *moduledata) {
 
 type myosPreparedUnload struct {
 	md         *moduledata
+	prev       *moduledata
+	next       *moduledata
 	itabPtr    unsafe.Pointer
 	itabCount  int
 	hadTypemap bool
+}
+
+func myosUnlinkModuleLocked(md *moduledata) (*moduledata, *moduledata) {
+	prev := &firstmoduledata
+	for prev.next != nil && prev.next != md {
+		prev = prev.next
+	}
+	if prev.next != md {
+		return nil, nil
+	}
+	next := md.next
+	prev.next = next
+	if lastmoduledatap == md {
+		lastmoduledatap = prev
+	}
+	md.next = nil
+	modulesinit()
+	return prev, next
+}
+
+func myosRelinkModuleLocked(md *moduledata, prev, next *moduledata) {
+	if prev == nil {
+		return
+	}
+	md.next = next
+	prev.next = md
+	if lastmoduledatap == prev {
+		lastmoduledatap = md
+	}
+	modulesinit()
 }
 
 func myosRemoveModuleItabs(md *moduledata) []*itab {
@@ -290,6 +322,7 @@ func MyOSPrepareModuleUnload(p unsafe.Pointer) unsafe.Pointer {
 	myosDropTypemap(md)
 	tok := (*myosPreparedUnload)(persistentalloc(unsafe.Sizeof(myosPreparedUnload{}), unsafe.Sizeof(uintptr(0)), &memstats.other_sys))
 	tok.md = md
+	tok.prev, tok.next = myosUnlinkModuleLocked(md)
 	tok.hadTypemap = had
 	tok.itabCount = len(removed)
 	if len(removed) > 0 {
@@ -311,6 +344,7 @@ func MyOSRestoreModuleUnload(tokp unsafe.Pointer) {
 	}
 	tok := (*myosPreparedUnload)(tokp)
 	w := stopTheWorld(stwUnknown)
+	myosRelinkModuleLocked(tok.md, tok.prev, tok.next)
 	if tok.hadTypemap && tok.md.typemap == nil {
 		myosTypelinksInitModule(tok.md)
 	}
@@ -333,6 +367,8 @@ func MyOSDiscardModuleUnload(tokp unsafe.Pointer) {
 	}
 	tok := (*myosPreparedUnload)(tokp)
 	tok.md = nil
+	tok.prev = nil
+	tok.next = nil
 	tok.itabPtr = nil
 	tok.itabCount = 0
 }
@@ -382,18 +418,7 @@ func MyOSUnregisterModule(p unsafe.Pointer) {
 	w := stopTheWorld(stwUnknown)
 	md := (*moduledata)(p)
 	myosDropTypemap(md)
-	prev := &firstmoduledata
-	for prev.next != nil && prev.next != md {
-		prev = prev.next
-	}
-	if prev.next == md {
-		prev.next = md.next
-		if lastmoduledatap == md {
-			lastmoduledatap = prev
-		}
-		md.next = nil
-		modulesinit()
-	}
+	myosUnlinkModuleLocked(md)
 	startTheWorld(w)
 }
 
