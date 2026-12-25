@@ -58,6 +58,12 @@ func PatchCanonicalTypeRefs(state *RelocState, md unsafe.Pointer, typeMin uint64
 		if s.Section != 1 || s.Kind != 3 || s.Size == 0 || !strings.HasPrefix(s.Name, "type:") || strings.HasPrefix(s.Name, "type:.") {
 			continue
 		}
+		// Host types are already rewritten by Relocate (Exports/rewriteType);
+		// touching them again would corrupt a rewritten LEA->MOV type-slot
+		// reference. Only module-local types (not in Exports) are patched here.
+		if _, isHost := state.Exports[s.Name]; isHost {
+			continue
+		}
 		off := int32(s.Offset - typeMin)
 		if p := runtime.MyOSLookupTypeMap(md, off); p != nil {
 			canon[i] = uintptr(p)
