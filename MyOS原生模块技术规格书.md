@@ -644,6 +644,8 @@ UnloadModule(handle) -> status
 
 160. **链接器直出的 host 数据导出补充实验**：临时扩展 manifest 至全部数据符号并做 asmb2 前名称捕获；发现 PE data symbol 按 `SymValue-PEBASE` 归一化会出现大量负地址，gclocals/arginfo/gcbits 被去重到 host 包，object 边界无法从最终符号可靠恢复；实验已回退，稳定 manifest/CI 不变。
 
+161. **保守堆引用扫描**：`myosHeapHasRef` 扫描所有已分配堆对象并跳过 loader/runtime 元数据；隐藏引用测试改为 mod79a 的真实 `[]uintptr` 堆切片，卸载拒绝；正常 mod79a/b 卸载通过；带 types/itab 模块可能因不可证明的堆引用返回 Busy，2.94/2.95 结果被取代；CI Linux [51706170524](https://github.com/GodGavin/myos/actions/runs/51706170524)、Windows [51706771215](https://github.com/GodGavin/myos/actions/runs/51706771215) 通过（60 镜像）。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
