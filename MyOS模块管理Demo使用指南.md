@@ -27,6 +27,7 @@ Demo 覆盖：
 | 命名路由 | `route set/switch/rollback/run/acquire/release/list` |
 | 跨代类型/itab 身份 | `call <id> myos/mod85.Type`、`call <id> myos/mod85.Itab` 两代地址相等 |
 | 状态观察 | `list`、`status` |
+| **持续运行服务 demo** | `live`：同一进程持续服务两个命名路由，周期性热更新/回滚/排空/退役/物理卸载，直到 Ctrl+C |
 
 > 物理卸载是**受限能力**：只有运行时能证明没有 goroutine、堆对象、全局变量引用时才允许解除映射；否则返回 `Busy`/拒绝，保留映射（安全退役）。
 
@@ -43,9 +44,10 @@ Demo 覆盖：
 - 仓库自带、可直接使用（已提交到 `research/verify/bin/`）：
   - 宿主：Windows `research/verify/bin/myosmeta.exe` + `myosmeta.exe.myosmanifest`；Linux `research/verify/bin/myosmetalinux` + `myosmetalinux.myosmanifest`；
   - 镜像：`research/proto/build/mod79a-meta.myx`、`mod79b-meta.myx`、`mod85a-meta.myx`、`mod85b-meta.myx`（以及 60+ 其他可移植镜像）；
-  - demo 脚本与参考输出：`research/verify/module-ctl-demo.txt`、`research/verify/module-ctl-demo.out`。
+  - demo 脚本与参考输出：`research/verify/module-ctl-demo.txt`、`research/verify/module-ctl-demo.out`；
+  - 持续运行 demo 脚本：`research/verify/module-ctl-live.txt`。
 
-> **只想先跑 demo？** 直接跳到[第 4 节](#4-运行-demo)。第 3 节是从源码构建的完整流程。
+> **只想先跑 demo？** 直接跳到[第 4 节](#4-运行-demo)；想让 demo **持续运行不退出**，看[第 4.1 节 `live`](#41-持续运行-demolive不退出)。第 3 节是从源码构建的完整流程。
 
 ---
 
@@ -215,6 +217,106 @@ rem 2) 链接 metadata exe 的同一次链接中直接写出 .myx（-myosout）
   rem 期望末尾输出 meta-image-ok
   ```
 
+### 3.3.1 模块例子源码（全部在 `research/proto/prog*/`）
+
+每个示例模块都是一个独立的 Go module（`go.mod`：`module myos`），目录结构统一：
+
+```text
+research/proto/prog79a/
+├── go.mod              # module myos
+├── main/main.go        # 普通 package main，仅用于生成 metadata exe（pclntab/rodata）
+└── mod79/mod.go        # 业务模块包：普通 Go 包，无任何 MyOS 特殊约定
+```
+
+仓库包含 90+ 个示例模块源码（`research/proto/prog*`，约 290 个 `.go`/`go.mod` 文件），对应 [MyOS模块语料清单.md](<MyOS模块语料清单.md>) 中的全部镜像。Demo 直接用到的 4 个模块完整源码如下：
+
+**mod79a（gen1，`Run()=1`）— `research/proto/prog79a/`**
+
+```go
+// research/proto/prog79a/mod79/mod.go
+package mod79
+
+func Run() int { return 1 }
+```
+
+```go
+// research/proto/prog79a/main/main.go
+package main
+
+import (
+	"fmt"
+	"myos/mod79"
+)
+
+func main() { fmt.Println(mod79.Run()) }
+```
+
+**mod79b（gen2，`Run()=2`）— `research/proto/prog79b/`**：与 prog79a 相同，仅 `mod79/mod.go` 返回 `2`。
+
+```go
+// research/proto/prog79b/mod79/mod.go
+package mod79
+
+func Run() int { return 2 }
+```
+
+**mod85a / mod85b（跨代类型与 itab 身份）— `research/proto/prog85a/`、`research/proto/prog85b/`**（两者源码相同）：
+
+```go
+// research/proto/prog85a/mod85/mod.go（prog85b 同）
+package mod85
+
+import (
+	"reflect"
+	"unsafe"
+)
+
+type I interface{ M() int }
+
+type T struct{ V int }
+
+func (t T) M() int { return t.V }
+
+// Run/Type 返回 reflect.TypeOf(T{}) 的描述符地址。
+func Run() int {
+	t := reflect.TypeOf(T{})
+	return int((*[2]uintptr)(unsafe.Pointer(&t))[1])
+}
+
+func Type() int { return Run() }
+
+// Itab 返回 var i I = T{} 的 itab 地址。
+func Itab() int {
+	var i I = T{V: 7}
+	return int((*[2]uintptr)(unsafe.Pointer(&i))[0])
+}
+```
+
+对应的 `main/main.go` 都是：
+
+```go
+package main
+
+import (
+	"fmt"
+	"myos/mod85"
+)
+
+func main() { fmt.Println(mod85.Run()) }
+```
+
+**一键从源码重建这 4 个 demo 镜像**（在仓库根目录执行，需要 fork 工具链；可跨平台运行）：
+
+```bash
+bash research/verify/build-demo-modules.sh
+```
+
+脚本内容见 [research/verify/build-demo-modules.sh](<research/verify/build-demo-modules.sh>)：对每个模块先用 `go build -trimpath` 编译 `modXX` 包得到 `modXX-linux.o`，再用 `-ldflags='-myosout=... -myosmoduleobjs=... -myosentry=... -myostarget=portable'` 链接 metadata exe 并同时写出 `.myx`（即 3.3 节的两步）。重建后镜像位于 `research/proto/build/`；可运行 `MYOS_TEST=1 <宿主> research/proto/build/mod79a-meta.myx` 验证 `meta-image-ok`。
+
+> **重建模块镜像不需要重建宿主。** 宿主（`myosmeta.exe` / `myosmetalinux` / `myosmetadarwin`）是每个 OS 各一份的 loader 程序，包含 Go Runtime、标准库、加载器与 `ctl` 命令解释器；只有**宿主侧代码**（`cmd/myosmeta*`、`cmd/myoscore`、`runtime/myos_register.go`、fork 的 stdlib/编译器/链接器）变化时才需要重新构建宿主。业务模块的新增/修改只编译模块本身得到 `.myx`，同一个宿主直接加载。
+>
+> 所有 90+ 示例模块的源码与构建方式相同（`progN` → `modN`；多包示例见 `prog67`：`mod67` 与 `mod67/sub`，构建时对象列表为 `mod67-linux.o,mod67sub-linux.o`）。全量重建脚本见 [research/verify/rebuild-portable-images.py](<research/verify/rebuild-portable-images.py>)。
+
 ### 3.4 准备 demo 脚本
 
 - 直接使用仓库自带 [research/verify/module-ctl-demo.txt](<research/verify/module-ctl-demo.txt>)，或复制为 `my-demo.txt` 修改；
@@ -263,6 +365,94 @@ research/verify/bin/myosmetalinux ctl research/verify/module-ctl-demo.txt
 - Linux：[research/verify/run-linux-native.sh](<research/verify/run-linux-native.sh>) 的 `module-ctl-demo` 步骤同理；
 - CI 的 “Run .myx tests natively” 步骤包含该检查。
 
+### 4.1 持续运行 Demo（`live`，不退出）
+
+脚本 demo 跑完即退出；如果希望**持续观察**模块管理，用 `live`：
+
+**方式一：直接运行 `live`（默认每 1000ms 一个 tick，持续运行直到 Ctrl+C）**
+
+```bat
+rem Windows
+research\verify\bin\myosmeta.exe live
+```
+
+```bash
+# Linux
+research/verify/bin/myosmetalinux live
+```
+
+**方式二：运行持续 demo 脚本（仓库自带）**
+
+```bat
+research\verify\bin\myosmeta.exe ctl research\verify\module-ctl-live.txt
+```
+
+```bash
+research/verify/bin/myosmetalinux ctl research/verify/module-ctl-live.txt
+```
+
+脚本内容：[research/verify/module-ctl-live.txt](<research/verify/module-ctl-live.txt>)，核心只有一行 `live 1000 0`（1000ms 间隔、0 = 无限循环）。
+
+`live` 的持续行为：
+
+- 启动时加载两代：`mod79a`（gen1，`Run()=1`）作为默认 current + 命名路由 `admin`；`mod79b`（gen2，`Run()=2`）作为命名路由 `api`；
+- 每个 tick 输出一行带时间戳的“请求”结果：`[live 22:32:03.811 tick 1] default=1 api=2 admin=1`；
+- 每 4 个 tick 执行一次完整热更新：
+  1. 加载新代（`mod79a`/`mod79b` 交替）；
+  2. `route switch api` 切到新代并调用（`new=...`）；
+  3. `route rollback api` 回滚并调用（`rollback=...`，证明旧代仍可服务）；
+  4. 再切回新代并调用（`new-again=...`）；
+  5. 对上一代 api 执行 `drain` → `retire` → `unload`，输出 `unload gen N: ok (mapping released)`；
+- 每 7 个 tick 演示“持有引用时退役被拒”：`retire gen 1 while refs=1 -> generation busy`；
+- `cycles=0` 时无限循环，按 **Ctrl+C** 结束（原生 Go 进程语义，直接终止）；也可用 `live <ms> <cycles>` 跑固定 tick 数后退出（CI 用 `live 100 8`，结束时输出 `live-demo-ok ticks=8`）。
+
+示例输出（`live 1000 0`，运行约 4 秒后被终止）：
+
+```text
+live-demo-started interval=1000ms cycles=0 (Ctrl+C to stop)
+live: gen 1 (myos/mod79.Run) = current default + route admin; gen 2 (myos/mod79.Run) = route api
+[live 22:32:03.811 tick 1] default=1 api=2 admin=1
+[live 22:32:04.862 tick 2] default=1 api=2 admin=1
+[live 22:32:05.862 tick 3] default=1 api=2 admin=1
+...
+[live 22:32:08.862 tick 4] hot-update: gen 3 -> route api: new=1 rollback=2 new-again=1
+[live 22:32:08.862 tick 4] unload gen 2: ok (mapping released)
+...
+```
+
+参数：`live [interval-ms] [cycles] [pathA] [pathB]`
+
+- `interval-ms`：tick 间隔，默认 1000；
+- `cycles`：运行 tick 数，`0`（默认）表示持续运行；`N>0` 时跑完 N 个 tick 输出 `live-demo-ok ticks=N` 后退出；
+- `pathA` / `pathB`：两代镜像路径，默认 `research/proto/build/mod79a-meta.myx` / `mod79b-meta.myx`（在 QEMU/initramfs 等环境可传 `/mod79a-meta.myx` 等绝对路径）。
+
+自动化验证：三端脚本（[run-linux-native.sh](<research/verify/run-linux-native.sh>)、[run-windows-native.ps1](<research/verify/run-windows-native.ps1>)、[run-darwin-native.sh](<research/verify/run-darwin-native.sh>)）都有 `live-demo` 步骤，运行 `live 100 8` 并检查 `hot-update`、`unload gen 2: ok`、`retire gen 1 while refs=1 -> generation busy`、`live-demo-ok ticks=8`，输出 `live-demo-ok`。
+
+### 4.2 交互式 `ctl`（不退出，手工操作）
+
+不带脚本参数（或传 `-`）时，`ctl` 从 stdin 读取命令；**stdin 是终端**时显示 `myos> ` 提示符并持续等待输入，直到输入 `quit`/`exit` 或按 Ctrl+D：
+
+```bat
+rem Windows
+research\verify\bin\myosmeta.exe ctl
+```
+
+```text
+myos> load research/proto/build/mod79a-meta.myx
+gen 1 loaded: myos/mod79.Run
+myos> activate 1
+default route -> gen 1
+myos> run
+run gen 1: myos/mod79.Run() = 1
+myos> live 1000 0
+live-demo-started interval=1000ms cycles=0 (Ctrl+C to stop)
+...
+```
+
+- 交互模式下命令**不回显**（终端自身回显），脚本/管道模式仍回显 `myos> <命令>` 便于阅读；
+- 可先用交互命令 `load`/`activate`/`run`/`list`/`route ...` 手工探索，再输入 `live` 进入持续演示，Ctrl+C 结束；
+- `quit` / `exit` 结束交互会话；管道输入（`printf 'list\nquit\n' | loader ctl -`）在 `quit` 或 EOF 时结束。
+
 ---
 
 ## 5. CLI 命令参考
@@ -270,14 +460,16 @@ research/verify/bin/myosmetalinux ctl research/verify/module-ctl-demo.txt
 ### 5.1 调用方式
 
 ```text
-<loader> ctl <script>     # 从脚本文件读取命令
-<loader> ctl -            # 从 stdin 读取命令
-<loader> ctl              # 从 stdin 读取命令
+<loader> ctl <script>     # 从脚本文件读取命令（跑完退出）
+<loader> ctl -            # 从 stdin 读取命令；终端交互时显示 myos> 提示符
+<loader> ctl              # 同上，交互模式
+<loader> live [ms] [n] [pathA] [pathB]   # 持续运行服务 demo（n=0 无限循环，Ctrl+C 退出）
 ```
 
-- 每条命令执行前回显 `myos> <命令>`；
+- 脚本模式下每条命令执行前回显 `myos> <命令>`；终端交互模式下显示 `myos> ` 提示符（命令由终端回显）；
 - 单条命令失败只打印 `error: ...`，脚本继续执行（适合演示失败路径，如 Busy 退役、卸载拒绝）；
-- 所有命令在**同一进程**内共享代际、引用、路由状态。
+- 所有命令在**同一进程**内共享代际、引用、路由状态；
+- `quit` / `exit` 结束交互/脚本会话；Ctrl+C 按原生 Go 语义终止进程。
 
 ### 5.2 命令全集
 
@@ -304,8 +496,10 @@ research/verify/bin/myosmetalinux ctl research/verify/module-ctl-demo.txt
 | `route release` | `<name>` | 释放路由引用 | `release route <name>: gen <id> refs=<n>` |
 | `route run` | `<name>` | 调用路由目标代入口 | `run route <name> -> gen <id>: <entry>() = <n>` |
 | `call` | `<id> <symbol> [a] [b]` | 调用模块任意符号（如 `myos/mod85.Type`） | `call gen <id> <symbol>(<a>,<b>) = <n>` |
+| `live` | `[interval-ms] [cycles] [pathA] [pathB]` | **持续运行服务 demo**：持续服务 `api`/`admin` 路由并周期性热更新/回滚/排空/退役/卸载；`cycles=0` 无限循环直到 Ctrl+C；`cycles=N` 跑 N 个 tick 后输出 `live-demo-ok ticks=N` 退出 | 每 tick `[live HH:MM:SS.mmm tick N] default=.. api=.. admin=..`；每 4 tick `hot-update: ...` 与 `unload gen N: ok`；每 7 tick `retire gen 1 while refs=1 -> generation busy` |
 | `echo` | `<text>` | 原样输出文本 | `<text>` |
 | `sleep` | `<ms>` | 休眠毫秒 | — |
+| `quit` / `exit` | — | 结束命令会话 | — |
 | `help` | — | 列出命令名 | 一行 |
 
 ### 5.3 代际状态机
@@ -409,6 +603,8 @@ research\verify\bin\myosmeta.exe ctl my-script.txt
 | `retire` 报 `invalid generation state` | 该代仍是 current 或被命名路由使用，或尚未进入 `Draining` |
 | 想定位卸载拒绝原因 | 设置 `MYOS_UNLOAD_DEBUG=1` 再运行；会打印堆扫描命中的对象、地址、目标范围或 moduledata 链 |
 | 在非仓库根目录运行 `ctl` | 脚本里的 `research/proto/build/...` 是相对路径；请 `cd` 到仓库根目录，或改用绝对路径 |
+| demo 一闪而过、程序马上退出 | `ctl <脚本>` 是按脚本跑完即退出的批处理模式。要持续运行请用 `live`（`myosmeta.exe live` 或 `ctl research/verify/module-ctl-live.txt`，默认每 1000ms 一个 tick，Ctrl+C 退出），或直接 `myosmeta.exe ctl` 进入交互提示符；详见第 4.1/4.2 节 |
+| `live` 想跑固定次数用于自动化 | `live 100 8` 表示 100ms 间隔、8 个 tick 后输出 `live-demo-ok ticks=8` 并退出；`cycles` 省略或为 0 时无限循环 |
 
 ---
 
