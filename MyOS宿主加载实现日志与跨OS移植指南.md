@@ -1799,6 +1799,19 @@ CI：Linux [51614581970](https://github.com/GodGavin/myos/actions/runs/516145819
 
 最新稳定 CI 仍是 Linux [51614581970](https://github.com/GodGavin/myos/actions/runs/51614581970)、Windows [51615447257](https://github.com/GodGavin/myos/actions/runs/51615447257)。
 
+### 2.99 链接器直接输出 `.myx` 的 host 数据导出实验
+
+为补足直出镜像缺少的编译器生成数据，本轮临时把 manifest 扩展到 SRODATA/SGCBITS/SGOFUNC 等全部数据符号，并尝试在 asmb2 前捕获模块符号及名称前缀。
+
+发现：
+
+- host PE 的 data symbol 地址并不能统一按 `SymValue - PEBASE` 归一化，manifest 中出现大量负地址（如 `main.callAdd.arginfo0`）；
+- `gclocals`、`arginfo`、`runtime.gcbits` 等符号在链接时被去重到 `main`/`fmt`/`runtime` 等 host 包；
+- 仅按包名/名称前缀无法可靠区分“模块对象的编译器生成数据”和 host 符号；
+- 该扩展会使 host manifest 从 5.28 万条增加到 6.79 万条并包含无效地址，不能保留。
+
+因此本轮已回退 manifest 扩展和直出原型；现有稳定 manifest 与 CI 不变。后续要完成 linker 直出，应处理 PE 数据 RVA 归一化、object 边界、去重符号借用及模块专用 pclntab。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
