@@ -38,7 +38,7 @@ research/verify/bin/myosmetalinux live
 - **持续运行 demo**：`live`（或 `ctl research/verify/module-ctl-live.txt`）在同一进程内持续服务 `api`/`admin` 路由，每 4 个 tick 执行一次完整热更新（加载新代 → 切换 → 回滚验证 → 再切换 → 排空/退役/物理卸载旧代），每 7 个 tick 演示“持有引用时退役返回 Busy”，默认无限运行直到 Ctrl+C；`live <ms> <cycles>` 可跑固定次数（如 `live 100 8` → `live-demo-ok ticks=8`）。
 - **交互式 `ctl`**：`myosmeta.exe ctl`（不带脚本参数）进入 `myos> ` 提示符，手工输入命令直到 `quit`/`exit` 或 Ctrl+D。
 - 从源码构建（fork 工具链 → 宿主 loader → 镜像）见[使用指南第 3 节](<MyOS模块管理Demo使用指南.md>)；CLI 命令全集与错误语义见第 5 节。
-- 自动化验证：`run-windows-native.ps1` / `run-linux-native.sh` / `run-darwin-native.sh` 的 `module-ctl-demo` 与 `live-demo` 步骤会运行并检查关键标记，输出 `module-ctl-demo-ok` / `live-demo-ok`。
+- 自动化验证：`run-windows-native.ps1` / `run-linux-native.sh` 的 `module-ctl-demo` 与 `live-demo` 步骤会运行并检查关键标记，输出 `module-ctl-demo-ok` / `live-demo-ok`。
 
 ### 模块管理 Demo
 
@@ -58,7 +58,7 @@ research/verify/bin/myosmetalinux live
 
 - 60+ 可移植 `.myx` 镜像在 Linux/Windows 上同 SHA256 加载；清单与逐项验证点见 [MyOS模块语料清单.md](<MyOS模块语料清单.md>)。
 - 已实现：完整 Go 类型签名 ABI 校验、链接器直出 `.myx`（`-myosout`）、普通文件 pending 取消（Linux io_uring 确定性自测；Windows 本地 NTFS 读不可由 `CancelIoEx` 取消，已记录平台边界）、跨代类型/itab 身份、`ctl` 模块管理命令、G7 吞吐比（`native ns/op ÷ module ns/op`，7 轮中位数；目标计算 0.97 / I/O 0.90）。
-- 未完成：**G8 新 OS 宿主（macOS 下一步）**、**G9 Go 版本升级（最后处理）**。
+- 未完成：**G8 新 OS 宿主（后续）**、**G9 Go 版本升级（最后处理）**。
 - 已知问题（收尾中）：受限物理卸载的引用扫描在少数场景偶发误判或异常——「先拒绝一次卸载、再卸载另一代」时约 1/8 概率 `unload` 误拒（保守堆扫描读到 `fmt` 缓冲复用尾部的旧地址，可用 `MYOS_UNLOAD_DEBUG=1` 诊断）；`typed-unload mod84`（文件并发读 + Close）偶发死锁。命令语义与成功路径已通过，健壮性修复仍在进行。
 - 最近一次全绿 CI（commit `02924616`）：Linux [51789210128](https://github.com/GodGavin/myos/actions/runs/51789210128)、Windows [51789233497](https://github.com/GodGavin/myos/actions/runs/51789233497)。
 
@@ -108,7 +108,7 @@ research/verify/bin/myosmetalinux live
 - **Long-running demo**: `live` (or `ctl research/verify/module-ctl-live.txt`) keeps serving the `api`/`admin` routes in one process, performs a full hot update every 4 ticks (load new generation → switch → rollback check → switch again → drain/retire/physical unload of the old generation), and demonstrates a Busy retire while a reference is held every 7 ticks. With default `cycles=0` it runs until Ctrl+C; `live <ms> <cycles>` runs a fixed number of ticks (e.g. `live 100 8` → `live-demo-ok ticks=8`).
 - **Interactive `ctl`**: `myosmeta.exe ctl` (no script argument) shows a `myos> ` prompt and keeps accepting commands until `quit`/`exit` or Ctrl+D.
 - Building from source (fork toolchain → host loader → images) is covered in section 3 of the guide; the complete command reference and error semantics are in section 5.
-- Automated check: the `module-ctl-demo` and `live-demo` steps in `run-windows-native.ps1` / `run-linux-native.sh` / `run-darwin-native.sh` run and validate the key markers and print `module-ctl-demo-ok` / `live-demo-ok`.
+- Automated check: the `module-ctl-demo` and `live-demo` steps in `run-windows-native.ps1` / `run-linux-native.sh` run and validate the key markers and print `module-ctl-demo-ok` / `live-demo-ok`.
 
 ### Module Management Demo
 
@@ -128,7 +128,7 @@ Command set: `load`, `update`, `activate`, `switch`, `rollback`, `run`, `acquire
 
 - 60+ portable `.myx` images load with identical SHA256 on Linux/Windows; see [MyOS模块语料清单.md](<MyOS模块语料清单.md>) for the list, hashes and per-module verification points.
 - Implemented: full Go type-signature ABI verification, linker-direct `.myx` output (`-myosout`), ordinary-file pending I/O cancellation (deterministic Linux io_uring self-test; Windows local NTFS reads are not cancellable via `CancelIoEx` — documented platform boundary), cross-generation type/itab identity, `ctl` module-management commands, G7 throughput ratios (`native ns/op ÷ module ns/op`, 7-trial median; targets 0.97 compute / 0.90 I/O).
-- Not yet complete: **G8 new-OS host (macOS next)**, **G9 Go-version upgrade (last)**.
+- Not yet complete: **G8 new-OS host (later)**, **G9 Go-version upgrade (last)**.
 - Known issues (being closed out): the conservative reference scan for restricted physical unload is occasionally wrong — after a refused unload, a later `unload` of another generation is falsely refused about 1/8 of the time (the heap scan sees stale bytes in a reused `fmt` buffer tail; diagnose with `MYOS_UNLOAD_DEBUG=1`); `typed-unload mod84` (concurrent file reads + Close) occasionally deadlocks. Command semantics and the success path pass; robustness fixes are in progress.
 - Latest green CI (commit `02924616`): Linux [51789210128](https://github.com/GodGavin/myos/actions/runs/51789210128), Windows [51789233497](https://github.com/GodGavin/myos/actions/runs/51789233497).
 
