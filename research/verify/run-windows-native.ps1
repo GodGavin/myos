@@ -364,5 +364,15 @@ if ($ctlRc -ne 0 -or $t5 -eq '' -or $t5 -ne $t6 -or $i5 -eq '' -or $i5 -ne $i6) 
   exit 1
 }
 Write-Host 'module-ctl-demo-ok'
+Write-Host "=== live-demo"
+$liveOut = & $loader live 100 8 2>&1
+$liveRc = $LASTEXITCODE
+$liveText = ($liveOut | Out-String)
+Write-Host ($liveText.Trim())
+foreach ($pat in @('live-demo-ok ticks=8', 'hot-update: gen 3 -> route api: new=1 rollback=2 new-again=1', 'unload gen 2: ok (mapping released)', 'retire gen 1 while refs=1 -> generation busy')) {
+  if ($liveText -notmatch [regex]::Escape($pat)) { Write-Host "FAIL live-demo missing: $pat"; exit 1 }
+}
+if ($liveRc -ne 0) { Write-Host "FAIL live-demo rc=$liveRc"; exit 1 }
+Write-Host 'live-demo-ok'
 Write-Host 'all windows-native tests passed'
 
