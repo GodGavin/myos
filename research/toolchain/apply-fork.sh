@@ -44,7 +44,8 @@ for d in \
   cmd/myosmetalinux \
   cmd/myosimage2 \
   cmd/myoscore \
-  cmd/myosgencheck
+  cmd/myosgencheck \
+  cmd/internal/myosimg
 do
   copydir "$d"
 done
@@ -58,6 +59,7 @@ for f in \
   sync/atomic/myos_alias.go \
   cmd/link/internal/ld/deadcode.go \
   cmd/link/internal/ld/myosmanifest.go \
+  cmd/link/internal/ld/myosimage.go \
   encoding/json/myos_cache.go \
   reflect/myos_cache.go
 do
@@ -69,6 +71,7 @@ if ! grep -q 'flagMyOSKeepAll' "$LINK_MAIN"; then
   sed -i '/flagPruneWeakMap  = flag.Bool/a\    flagMyOSKeepAll = flag.Bool("myoskeepall", false, "keep all defined symbols for MyOS host export")' "$LINK_MAIN"
   sed -i '/flagMyOSKeepAll/a\    flagMyOSManifest = flag.String("myosmanifest", "", "write MyOS host export manifest to `file`")' "$LINK_MAIN"
   sed -i '/ctxt.Out.Close()/a\    myosWriteManifest(ctxt)' "$LINK_MAIN"
+  sed -i '/myosWriteManifest(ctxt)/a\    myosWriteImage(ctxt)' "$LINK_MAIN"
 fi
 
 # Record each compiled function's Go signature type in the object file so the
