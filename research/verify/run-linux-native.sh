@@ -237,6 +237,17 @@ for m in mod8 mod53 mod60 mod84 mod90; do
   fi
 done
 
+echo "=== uring-file-cancel-selftest"
+set +e
+out="$(MYOS_TEST=1 MYOS_URING_FILE_CANCEL_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/mod8-meta.myx" "$LOADER" 2>&1)"
+rc=$?
+set -e
+echo "$out" | tail -5
+if [ $rc -ne 0 ] || ! echo "$out" | grep -q 'myos-uring-file-cancel-ok'; then
+  echo "FAIL uring-file-cancel-selftest" >&2
+  exit 1
+fi
+
 echo "=== uring-cancel-selftest"
 set +e
 out="$(MYOS_TEST=1 MYOS_URING_CANCEL_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/mod8-meta.myx" "$LOADER" 2>&1)"
