@@ -35,14 +35,14 @@ Demo 覆盖：
 
 ## 2. 前置条件
 
-- 平台：Windows 10/11 x64 或 Linux x64（amd64）；本文同时给出两端命令。
+- 平台：Windows 10/11 x64、Linux x64 或 macOS（Intel/amd64；Apple Silicon 可用 Rosetta 2 运行 darwin/amd64 宿主）；本文给出三端命令。
 - 仓库：`GodGavin/myos`（本地示例路径 `<repo-root>`，如 `C:\work\myos` 或 `/home/user/myos`）。
 - 工具：
-  - `bash`、`curl`、`tar`（Windows 可用 Git Bash 执行 `apply-fork.sh`）；
+  - `bash`、`curl`、`tar`（Windows 可用 Git Bash 执行 `apply-fork.sh`；macOS 自带 BSD sed/awk，`apply-fork.sh` 已做兼容）；
   - 一个 bootstrap Go（CI 用 `actions/setup-go` 的 `stable`，当前为 go1.27.5），用于从源码构建 Go 1.26.0 fork；
   - 已构建的 fork 工具链（仓库本地 `research/toolchain/go`），或按第 3.1 节从源码构建。
 - 仓库自带、可直接使用（已提交到 `research/verify/bin/`）：
-  - 宿主：Windows `research/verify/bin/myosmeta.exe` + `myosmeta.exe.myosmanifest`；Linux `research/verify/bin/myosmetalinux` + `myosmetalinux.myosmanifest`；
+  - 宿主：Windows `research/verify/bin/myosmeta.exe` + `myosmeta.exe.myosmanifest`；Linux `research/verify/bin/myosmetalinux` + `myosmetalinux.myosmanifest`；macOS `research/verify/bin/myosmetadarwin` + `myosmetadarwin.myosmanifest`；
   - 镜像：`research/proto/build/mod79a-meta.myx`、`mod79b-meta.myx`、`mod85a-meta.myx`、`mod85b-meta.myx`（以及 60+ 其他可移植镜像）；
   - demo 脚本与参考输出：`research/verify/module-ctl-demo.txt`、`research/verify/module-ctl-demo.out`；
   - 持续运行 demo 脚本：`research/verify/module-ctl-live.txt`。
@@ -164,12 +164,24 @@ export GOARCH=amd64
    "%GOROOT%\bin\go.exe" build -ldflags="%LDFLAGS%" -o research\verify\bin\myosmeta.exe cmd\myosmeta
    ```
 
+   **macOS（darwin/amd64；先按 3.1 用 `apply-fork.sh <go-root> darwin` 构建 fork）**
+
+   ```bash
+   export GOROOT=/tmp/go GOTOOLCHAIN=local GO111MODULE=off GOPROXY=off CGO_ENABLED=0 GOOS=darwin GOARCH=amd64
+   GO="$GOROOT/bin/go" bash research/verify/gen-stdlib-imports.sh darwin amd64 "$GOROOT/src/cmd/myosmetadarwin/stdlib_all.go" main
+   "$GOROOT/bin/go" build -trimpath \
+     -ldflags="-myoskeepall -myosmanifest=$PWD/research/verify/bin/myosmetadarwin.myosmanifest" \
+     -o research/verify/bin/myosmetadarwin cmd/myosmetadarwin
+   ```
+
+   说明：macOS 宿主解析自身 Mach-O 符号表（`main.hostAnchor` 等），用 hint-only `mmap`（不传 `MAP_FIXED`，避免覆盖 dyld/运行时映射）映射模块；无 io_uring，文件 I/O 走 darwin 原生系统调用；`MYOS_TEST=1` 成功标记为 `meta-image-darwin-ok`。
+
    说明：
 
    - `-myoskeepall` 保留全部符号，供宿主导出表使用；
    - `-myosmanifest=<path>` 由 fork 链接器在链接时写出 `<path>`，包含所有 text/data 符号、ABI、`sig`（Go 类型签名）和 `abi_digest`；loader 启动时读取 `<exe>.myosmanifest` 并校验 build ID / ABI digest；
    - **manifest 是链接副作用**：Go build cache 命中时链接器不会运行，旧 manifest 不会更新。构建时请使用**新的/绝对路径**的 `-myosmanifest`，或先删除旧文件；构建完成后确保 manifest 与 exe 同名（如 `myosmeta.exe` → `myosmeta.exe.myosmanifest`）；
-   - 产物：`research/verify/bin/myosmetalinux` + `.myosmanifest`，或 `research/verify/bin/myosmeta.exe` + `.myosmanifest`。
+   - 产物：`research/verify/bin/myosmetalinux` + `.myosmanifest`、`research/verify/bin/myosmeta.exe` + `.myosmanifest`，或 `research/verify/bin/myosmetadarwin` + `.myosmanifest`。
 
 3. 可选自检：`"$GOROOT/bin/go" run cmd/myosgencheck`（共享核心解析/重定位/manifest 校验自检）。
 
@@ -214,7 +226,7 @@ rem 2) 链接 metadata exe 的同一次链接中直接写出 .myx（-myosout）
   ```bat
   set MYOS_TEST=1
   research\verify\bin\myosmeta.exe research\proto\build\mod79a-meta.myx
-  rem 期望末尾输出 meta-image-ok
+  rem 期望末尾输出 meta-image-ok（Linux 为 meta-image-linux-ok，macOS 为 meta-image-darwin-ok）
   ```
 
 ### 3.3.1 模块例子源码（全部在 `research/proto/prog*/`）
@@ -341,6 +353,12 @@ research\verify\bin\myosmeta.exe ctl research\verify\module-ctl-demo.txt
 research/verify/bin/myosmetalinux ctl research/verify/module-ctl-demo.txt
 ```
 
+**macOS**
+
+```bash
+research/verify/bin/myosmetadarwin ctl research/verify/module-ctl-demo.txt
+```
+
 预期：
 
 - 输出约 164 行；每条命令先回显 `myos> <命令>`，随后是结果或 `error: ...`；
@@ -381,6 +399,11 @@ research\verify\bin\myosmeta.exe live
 research/verify/bin/myosmetalinux live
 ```
 
+```bash
+# macOS
+research/verify/bin/myosmetadarwin live
+```
+
 **方式二：运行持续 demo 脚本（仓库自带）**
 
 ```bat
@@ -389,6 +412,11 @@ research\verify\bin\myosmeta.exe ctl research\verify\module-ctl-live.txt
 
 ```bash
 research/verify/bin/myosmetalinux ctl research/verify/module-ctl-live.txt
+```
+
+```bash
+# macOS
+research/verify/bin/myosmetadarwin ctl research/verify/module-ctl-live.txt
 ```
 
 脚本内容：[research/verify/module-ctl-live.txt](<research/verify/module-ctl-live.txt>)，核心只有一行 `live 1000 0`（1000ms 间隔、0 = 无限循环）。
@@ -426,7 +454,7 @@ live: gen 1 (myos/mod79.Run) = current default + route admin; gen 2 (myos/mod79.
 - `cycles`：运行 tick 数，`0`（默认）表示持续运行；`N>0` 时跑完 N 个 tick 输出 `live-demo-ok ticks=N` 后退出；
 - `pathA` / `pathB`：两代镜像路径，默认 `research/proto/build/mod79a-meta.myx` / `mod79b-meta.myx`（在 QEMU/initramfs 等环境可传 `/mod79a-meta.myx` 等绝对路径）。
 
-自动化验证：双端脚本（[run-linux-native.sh](<research/verify/run-linux-native.sh>)、[run-windows-native.ps1](<research/verify/run-windows-native.ps1>)）都有 `live-demo` 步骤，运行 `live 100 8` 并检查 `hot-update`、`unload gen 2: ok`、`retire gen 1 while refs=1 -> generation busy`、`live-demo-ok ticks=8`，输出 `live-demo-ok`。
+自动化验证：三端脚本（[run-linux-native.sh](<research/verify/run-linux-native.sh>)、[run-windows-native.ps1](<research/verify/run-windows-native.ps1>)、[run-darwin-native.sh](<research/verify/run-darwin-native.sh>)）都有 `live-demo` 步骤，运行 `live 100 8` 并检查 `hot-update`、`unload gen 2: ok`、`retire gen 1 while refs=1 -> generation busy`、`live-demo-ok ticks=8`，输出 `live-demo-ok`。
 
 ### 4.2 交互式 `ctl`（不退出，手工操作）
 
@@ -435,6 +463,11 @@ live: gen 1 (myos/mod79.Run) = current default + route admin; gen 2 (myos/mod79.
 ```bat
 rem Windows
 research\verify\bin\myosmeta.exe ctl
+```
+
+```bash
+# macOS
+research/verify/bin/myosmetadarwin ctl
 ```
 
 ```text
@@ -469,7 +502,8 @@ live-demo-started interval=1000ms cycles=0 (Ctrl+C to stop)
 - 脚本模式下每条命令执行前回显 `myos> <命令>`；终端交互模式下显示 `myos> ` 提示符（命令由终端回显）；
 - 单条命令失败只打印 `error: ...`，脚本继续执行（适合演示失败路径，如 Busy 退役、卸载拒绝）；
 - 所有命令在**同一进程**内共享代际、引用、路由状态；
-- `quit` / `exit` 结束交互/脚本会话；Ctrl+C 按原生 Go 语义终止进程。
+- `quit` / `exit` 结束交互/脚本会话；Ctrl+C 按原生 Go 语义终止进程；
+- 三端调用方式相同，只需把 `<loader>` 换成 `research/verify/bin/myosmetalinux`、`research\verify\bin\myosmeta.exe` 或 `research/verify/bin/myosmetadarwin`。
 
 ### 5.2 命令全集
 
@@ -579,12 +613,13 @@ research\verify\bin\myosmeta.exe ctl my-script.txt
 
 ## 8. 结果解读与边界
 
-- **物理卸载是受限能力**：被拒绝时模块仍映射、运行时注册恢复、可继续 `run`/`call`（安全退役）；但 loader 句柄在准备阶段已被清理，**同一句柄不支持重复 unload**。成功卸载演示使用另一代干净模块。
-- **已知偶发问题（收尾中）**：在“先拒绝一次卸载，再卸载另一代”的场景，Windows 上约 1/8 概率出现 `unload 2` 误拒（保守堆扫描读到 `fmt` 缓冲复用尾部残留的旧地址），可用 `MYOS_UNLOAD_DEBUG=1` 输出诊断；这是当前正在收尾的健壮性问题，如遇误拒可重跑，不影响命令语义与成功路径。
+- **物理卸载是受限能力**：被拒绝时模块仍映射、运行时注册恢复、可继续 `run`/`call`（安全退役）；loader 句柄在拒绝后**已恢复**（`lm` 字段恢复、`syms`/`offsets` 从镜像重建），因此同一句柄可**重试 `unload`**（`drop` 后再次 `unload 1` 会成功）。
+- **已修复的健壮性问题**：`unload gen 2` 误拒（旧实现保守堆扫描读到复用槽 padding 旧地址；现指针对象按 GC 位图精确扫描、noscan 对象保守扫描去尾字、`hold` 用指针槽；`module-ctl-demo` 连续 40 次 40/40 通过，CI 对 demo 重复 5 次）；`typed-unload mod84` 死锁（`internal/poll.(*FD).readWriteLock` 在等待写锁期间 fd 被关闭时泄漏读锁/引用；已修复，循环 150/150 通过）；`MyOSModuleInUse` 访问已回收 `moduledata` 崩溃（pin + 扫描期间保留 loader 引用 + 拒绝后恢复）。
 - **跨代类型/itab**：类型身份按 `typesEqual`（包路径、类型名、结构）判定，与原生 Go/plugin `typelinksinit` 一致；首个加载代的描述符与 itab 为规范对象，后代同名同结构类型共享；方法表指向首代。修改类型名或结构得到不同类型。
 - **Windows 本地普通文件 pending 取消**：`CancelIoEx` 无法在 pending 期取消本地 NTFS 读（文档已记录）；确定性取消由命名管道 IOCP 测试覆盖，普通文件 close/error/短读由 mod84/mod87 覆盖。
 - **G7 比例**：`native ns/op ÷ module ns/op`（module/native 吞吐比），7 轮交替、每轮比值取中位数；计算类目标 0.97、I/O 类 0.90。
-- **未完成**：G8 新 OS 宿主（后续）、G9 Go 版本升级（最后处理）。
+- **macOS 宿主（G8）**：`research/verify/bin/myosmetadarwin`（darwin/amd64）已在真实 macOS CI（`macos-15-intel`）验证：60 个可移植镜像 `meta-image-darwin-ok`、dynamic-load、unload-refuse、typed-unload ×5、target mismatch、负向 manifest/ABI、hot-update + route table、cross-gen-type-itab、`module-ctl-demo`（5 次）、`live-demo`；无 io_uring，文件 I/O 走 darwin 原生系统调用；`windows/amd64`/`linux/amd64` targeted 镜像在 macOS 上按设计 `target mismatch`。
+- **未完成**：G9 Go 版本升级（最后处理）。
 
 ---
 
@@ -596,7 +631,7 @@ research\verify\bin\myosmeta.exe ctl my-script.txt
 | `-myosout` 没有生成 `.myx` | 同上，build cache 命中导致链接器未运行；使用新的 `-myosout`/`-o` 路径，或 `go clean -cache` 后重试 |
 | `function size too small: myos/modXX...` | metadata exe 与模块对象 GOOS 不一致；可移植镜像请用 `GOOS=linux` 构建 metadata exe（与 `modXX-linux.o` 一致） |
 | `ABI signature mismatch for ...` / `missing ABI signature` | 宿主 manifest 与镜像的 import 类型签名不一致；用同一套 fork 工具链重建宿主与镜像。负向测试可用 `MYOS_BAD_SIG=runtime.makeslice` 观察拒绝 |
-| `target mismatch: ...` | 镜像 target 与宿主 OS 不匹配；`portable` 可在 Linux/Windows amd64 加载，OS-targeted 镜像只能在对应 OS 加载 |
+| `target mismatch: ...` | 镜像 target 与宿主 OS 不匹配；`portable` 可在 Linux/Windows/macOS amd64 加载，OS-targeted 镜像只能在对应 OS 加载（macOS 上 `windows/amd64`、`linux/amd64` 均被拒绝） |
 | `run gen N` 报 `generation N is unmapped` | 该代已成功物理卸载，不能再次调用 |
 | `unload` 报 `generation N is not retired` | 先 `switch`/`drain`/`retire`，再 `unload` |
 | `retire` 报 `generation busy` | 还有 `acquire`/`route acquire` 引用未 `release` |
@@ -605,6 +640,9 @@ research\verify\bin\myosmeta.exe ctl my-script.txt
 | 在非仓库根目录运行 `ctl` | 脚本里的 `research/proto/build/...` 是相对路径；请 `cd` 到仓库根目录，或改用绝对路径 |
 | demo 一闪而过、程序马上退出 | `ctl <脚本>` 是按脚本跑完即退出的批处理模式。要持续运行请用 `live`（`myosmeta.exe live` 或 `ctl research/verify/module-ctl-live.txt`，默认每 1000ms 一个 tick，Ctrl+C 退出），或直接 `myosmeta.exe ctl` 进入交互提示符；详见第 4.1/4.2 节 |
 | `live` 想跑固定次数用于自动化 | `live 100 8` 表示 100ms 间隔、8 个 tick 后输出 `live-demo-ok ticks=8` 并退出；`cycles` 省略或为 0 时无限循环 |
+| macOS 上 `meta-image-ok` 没出现 | darwin 宿主的成功标记是 `meta-image-darwin-ok`；`MYOS_TEST=1` 下 Linux 为 `meta-image-linux-ok`、Windows 为 `meta-image-ok` |
+| macOS 上文件 I/O 没有 `io-uring submits=...` | macOS 无 io_uring；darwin 宿主 `MyOSUringStats` 返回 false，文件 I/O 走原生系统调用；`mod75`/`mod78`/`mod80` 在 macOS 只检查 `module-file-io-ok` 等功能标记 |
+| macOS 上 `check-image-hashes.sh` 报 `sha256sum: command not found` | macOS 无 `sha256sum`；脚本已回退到 `shasum -a 256 -c` |
 
 ---
 
