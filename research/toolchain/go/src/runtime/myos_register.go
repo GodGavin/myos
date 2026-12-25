@@ -5,6 +5,9 @@ import "unsafe"
 // pinnedTypemapOwners tracks which module owns each map in pinnedTypemaps.
 var pinnedTypemapOwners []*moduledata
 
+// MyOSUnloadDebug enables diagnostic output for physical-unload reference scans.
+var MyOSUnloadDebug bool
+
 // MyOSScase aliases the unexported select-case type so the MyOS host loader
 // can obtain its canonical type descriptor.
 type MyOSScase = scase
@@ -144,6 +147,12 @@ func myosHeapHasRef(targetLo, targetHi, skipLo, skipHi uintptr, skips []uintptr)
 			for addr := obj; addr+ptrSize <= objEnd; addr += ptrSize {
 				v := *(*uintptr)(unsafe.Pointer(addr))
 				if myosWordInRange(v, targetLo, targetHi) {
+					if MyOSUnloadDebug {
+						println("myosUnload: heap obj", obj, "size", s.elemsize, "off", addr-obj, "val", v, "targetLo", targetLo, "targetHi", targetHi)
+						for k := uintptr(0); k < s.elemsize && k < 128; k += ptrSize {
+							println("  word", k, *(*uintptr)(unsafe.Pointer(obj+k)))
+						}
+					}
 					return true
 				}
 			}
@@ -168,6 +177,9 @@ func MyOSModuleInUse(p unsafe.Pointer, base, size uintptr, skips []uintptr) bool
 			continue
 		}
 		if pc := gp.syscallpc; pc >= md.text && pc < md.etext {
+			if MyOSUnloadDebug {
+				println("myosUnload: goroutine syscallpc", pc, "text", md.text, "etext", md.etext)
+			}
 			inUse = true
 			break
 		}
@@ -180,6 +192,9 @@ func MyOSModuleInUse(p unsafe.Pointer, base, size uintptr, skips []uintptr) bool
 				pc--
 			}
 			if pc >= md.text && pc < md.etext {
+				if MyOSUnloadDebug {
+					println("myosUnload: goroutine pc", pc, "text", md.text, "etext", md.etext)
+				}
 				inUse = true
 				break
 			}
@@ -192,6 +207,9 @@ func MyOSModuleInUse(p unsafe.Pointer, base, size uintptr, skips []uintptr) bool
 		m0Lo := uintptr(unsafe.Pointer(&m0))
 		m0Hi := m0Lo + unsafe.Sizeof(m{})
 		for md2 := &firstmoduledata; md2 != nil; md2 = md2.next {
+			if MyOSUnloadDebug {
+				println("myosUnload: chain md2", uintptr(unsafe.Pointer(md2)))
+			}
 			if md2 == md {
 				continue
 			}
@@ -202,6 +220,9 @@ func MyOSModuleInUse(p unsafe.Pointer, base, size uintptr, skips []uintptr) bool
 				{md2.noptrbss, md2.enoptrbss},
 			} {
 				if r[0] < r[1] && myosScanWordsSkipping(r[0], r[1], m0Lo, m0Hi, targetLo, targetHi) {
+					if MyOSUnloadDebug {
+						println("myosUnload: global md2", uintptr(unsafe.Pointer(md2)), "rangeLo", r[0], "rangeHi", r[1])
+					}
 					inUse = true
 					break
 				}
