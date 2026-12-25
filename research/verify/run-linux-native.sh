@@ -393,4 +393,23 @@ if [ $rc -ne 0 ] || [ -z "$t1" ] || [ "$t1" != "$t2" ] || [ -z "$i1" ] || [ "$i1
 fi
 echo "cross-gen-type-itab-ok"
 
+echo "=== module-ctl-demo"
+set +e
+out="$("$LOADER" ctl "$ROOT/research/verify/module-ctl-demo.txt" 2>&1)"
+rc=$?
+set -e
+echo "$out" | grep -E 'run gen|error:|unload gen|route |acquire|release|call gen' | tail -30
+for pat in 'run gen 2: myos/mod79.Run() = 2' 'error: generation busy' 'error: unload refused: module still has references' 'run gen 1: myos/mod79.Run() = 1' 'unload gen 2: ok (mapping released)' 'run route api -> gen 3: myos/mod79.Run() = 2' 'run route admin -> gen 4: myos/mod79.Run() = 1' 'route api rolled back -> gen 3' 'acquire route api: gen 3 refs=1' 'release route api: gen 3 refs=0'; do
+  if ! echo "$out" | grep -qF "$pat"; then echo "FAIL module-ctl-demo missing: $pat" >&2; exit 1; fi
+done
+t5="$(echo "$out" | sed -n 's/^call gen 5 myos\/mod85\.Type(0,0) = //p' | head -1)"
+t6="$(echo "$out" | sed -n 's/^call gen 6 myos\/mod85\.Type(0,0) = //p' | head -1)"
+i5="$(echo "$out" | sed -n 's/^call gen 5 myos\/mod85\.Itab(0,0) = //p' | head -1)"
+i6="$(echo "$out" | sed -n 's/^call gen 6 myos\/mod85\.Itab(0,0) = //p' | head -1)"
+if [ $rc -ne 0 ] || [ -z "$t5" ] || [ "$t5" != "$t6" ] || [ -z "$i5" ] || [ "$i5" != "$i6" ]; then
+  echo "FAIL module-ctl-demo type/itab t5=$t5 t6=$t6 i5=$i5 i6=$i6" >&2
+  exit 1
+fi
+echo "module-ctl-demo-ok"
+
 echo "all linux-native tests passed"
