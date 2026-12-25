@@ -333,6 +333,17 @@ if [ $rc -eq 0 ] || ! echo "$out" | grep -q 'manifest build ID deadbeef/cafebabe
   exit 1
 fi
 
+echo "=== bad-abi-sig"
+set +e
+out="$(MYOS_TEST=1 MYOS_BAD_SIG=runtime.makeslice MYOS_IMAGE="$ROOT/research/proto/build/mod8-meta.myx" "$LOADER" 2>&1)"
+rc=$?
+set -e
+echo "$out" | tail -5
+if [ $rc -eq 0 ] || ! echo "$out" | grep -q 'ABI signature mismatch for runtime.makeslice'; then
+  echo "FAIL bad-abi-sig" >&2
+  exit 1
+fi
+
 echo "=== abi-mismatch"
 set +e
 out="$(MYOS_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/mod14-abi-bad.myx" "$LOADER" 2>&1)"
