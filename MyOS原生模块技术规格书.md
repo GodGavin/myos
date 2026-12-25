@@ -648,6 +648,8 @@ UnloadModule(handle) -> status
 
 162. **loader backing 跳过与 G7 噪声重跑**：补充 `scanSkips`、map 清理、runtime 对象跳过；mod79a/b 卸载和隐藏堆引用拒绝通过；Linux [51708926821](https://github.com/GodGavin/myos/actions/runs/51708926821) 通过；Windows [51709525380](https://github.com/GodGavin/myos/actions/runs/51709525380) 因 G7 I/O 0.899 噪声失败，重跑 [51710253495](https://github.com/GodGavin/myos/actions/runs/51710253495) 全部通过。
 
+163. **typed 卸载误报定位与修复**：跳过 allm/sched.freem 的 `m.profStack` backing array；卸载准备时临时摘除模块 moduledata root、拒绝时按原 prev/next 恢复；mod8/mod53/mod60/mod84 typed 卸载成功，mod90 因 encoding/json 全局字段缓存真实引用返回 Busy；mod79a/b 正常卸载与隐藏堆切片拒绝保持通过。CI Linux [51720996981](https://github.com/GodGavin/myos/actions/runs/51720996981)、Windows [51721372151](https://github.com/GodGavin/myos/actions/runs/51721372151) 通过。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
