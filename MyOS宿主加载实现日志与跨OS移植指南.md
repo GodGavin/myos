@@ -1953,6 +1953,18 @@ CI：Linux [51756912169](https://github.com/GodGavin/myos/actions/runs/517569121
 
 CI：Linux [51761316825](https://github.com/GodGavin/myos/actions/runs/51761316825)、Windows [51762049836](https://github.com/GodGavin/myos/actions/runs/51762049836)。
 
+### 2.108 跨代类型与 itab 身份
+
+此前 `myos/` 类型按模块私有处理：两代模块定义同名同结构类型时 `reflect.TypeOf(T{})` 描述符地址不同，静态类型引用/itab 也绕过 typemap。本轮实现跨代类型与 itab 规范化：
+
+1. **运行时**（[myos_register.go](<research/toolchain/go/src/runtime/myos_register.go>)）：`myosTypelinksInitModule` 不再跳过 `myos/` 类型；`typehash` 纳入前序模块的全部类型，按 `typesEqual`（包路径、类型名、结构）把相同类型映射到 `md.typemap` 的规范描述符。`MyOSHostTypes` 仍排除 `myos/` 类型，宿主导出表不暴露模块私有类型。
+2. **静态类型引用**（[typecanon.go](<research/toolchain/go/src/cmd/myoscore/typecanon.go>)）：`PatchCanonicalTypeRefs` 在 `BuildModuleData` 注册模块并建立 typemap 之后运行；只处理**不在 `state.Exports` 中**的模块本地类型符号（宿主类型已由 `Relocate` 的 `Exports`/`rewriteType` 改写，重复补丁会破坏已改写的 LEA→MOV 类型槽引用，曾导致 mod36 `make(map[int]int)` panic）；对每个此类 `type:` 符号用 `runtime.MyOSLookupTypeMap(md, typeOff)` 取规范地址，重写指向规范类型的 R_ADDR（8 字节指针）与 PC 相对类型引用（type 7/14）。规范描述符位于另一模块映射、距离超过 32 位 PC 相对范围时，把 LEA 改写为从模块附近类型槽取值的 MOV（与宿主类型槽机制相同）。
+3. **itab 身份**：运行时新增 `MyOSGetItab`（封装 `getitab`）。`PatchCanonicalItabRefs` 读取每个 `go:itab.*` 描述符已被规范化后的 `Inter`/`Type`，调用 `MyOSGetItab` 取得规范 itab（先加载代的 itab），并重写指向 `go:itab.*` 符号的 R_ADDR 与 PC 相对引用（超范围时同样走类型槽）。
+4. **语义**：类型身份按 `typesEqual` 判定，与原生 Go/plugin `typelinksinit` 一致：包路径、类型名、结构相同即同一类型；首个加载代的描述符与 itab 成为规范对象。若后代修改了同名同结构类型的方法实现，规范 itab 的方法表仍指向首个加载代的方法（与 Go plugin 共享类型行为一致）；修改类型名或结构则得到不同类型。该边界在文档中明确记录，不把“跨代类型身份”说成“跨代方法实现可互换”。
+5. **测试**：mod85a/b 定义 `I interface{ M() int }`、`T struct{ V int }`、`func (T) M() int`；`Run()`/`Type()` 返回 `reflect.TypeOf(T{})` 指针，`Itab()` 返回 `var i I = T{}` 的 itab 指针；两镜像用 linker `-myosout` 重建并加入 hash 清单。Windows 本地：`hot-gen1-type=hot-gen2-type`、`hot-gen1-itab=hot-gen2-itab`；QEMU Linux 同样一致；双端脚本新增 `cross-gen-type-itab` 步骤，要求两个地址分别相等。
+
+CI：Linux CI_LINUX、Windows CI_WINDOWS。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
