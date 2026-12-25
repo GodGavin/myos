@@ -769,6 +769,24 @@ func main() {
 		gcData:    lm.md.Gcdatamask.ByteData,
 	})
 	fmt.Println("meta-image-ok")
+	if os.Getenv("MYOS_UNLOAD_TYPED_TEST") != "" {
+		err := unloadModule(lm)
+		if os.Getenv("MYOS_UNLOAD_TYPED_BUSY") != "" {
+			if err == nil || !strings.Contains(err.Error(), "references") {
+				panic("typed unload with hidden host cache must be refused")
+			}
+			if callAdd(entryAddr, 0, 0) != 42 {
+				panic("module unusable after typed unload refusal")
+			}
+			fmt.Println("module-typed-unload-busy-ok")
+		} else {
+			if err != nil {
+				panic(err)
+			}
+			fmt.Println("module-typed-unload-ok")
+		}
+		return
+	}
 	if os.Getenv("MYOS_UNLOAD_REFUSE_TEST") != "" {
 		entry := lm.entryAddr
 		unloadTestSlice = []uintptr{entry}
