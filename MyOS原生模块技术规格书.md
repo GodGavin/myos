@@ -662,7 +662,7 @@ UnloadModule(handle) -> status
 
 169. **应用模块管理命令**：双端宿主新增 `ctl <script>` 单进程命令模式（`cmd/myoscore/ctl.go` + loader `CtlHost` 适配）；命令覆盖 load/update/activate/switch/rollback/run/acquire/release/drain/retire/hold/drop/unload/list/status/route list|set|switch|rollback|acquire|release|run/call/echo/sleep/help；[module-ctl-demo.txt](<research/verify/module-ctl-demo.txt>) 15 步完整 demo 覆盖热更新、回滚、Busy 退役、排空、物理卸载拒绝与成功、命名路由、引用计数、跨代 Type/Itab 相等；Windows 本地与 QEMU Linux 均通过；双端脚本新增 `module-ctl-demo` 检查（`module-ctl-demo-ok`）。CI Linux CI_LINUX、Windows CI_WINDOWS。
 
-170. **G7 比例口径修正**：G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例；原 `bench.go` 用 `module ns/op ÷ native ns/op` 并检查 `>=`，方向反了（模块更快时失败、更慢时通过）。现改为 `native ns/op ÷ module ns/op` 并保持 `>= 0.97/0.90`；基准改为 5 轮交替、每轮比值取中位数（mod88 ops=100）；本地连续 3 次 mod86 1.013/0.982/1.015、mod88 1.024/1.007/1.000 均通过。CI Linux CI_LINUX、Windows CI_WINDOWS。
+170. **G7 比例口径修正**：G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例；原 `bench.go` 用 `module ns/op ÷ native ns/op` 并检查 `>=`，方向反了（模块更快时失败、更慢时通过）。现改为 `native ns/op ÷ module ns/op` 并保持 `>= 0.97/0.90`；基准改为 7 轮交替、每轮比值取中位数（mod86 ops=50、mod88 ops=300）；本地连续 3 次 mod86 1.005/1.005/1.005、mod88 1.014/0.971/0.986 均通过。CI Linux CI_LINUX、Windows CI_WINDOWS。
 
 ### 7.2 尚未验证/下一步门禁
 
