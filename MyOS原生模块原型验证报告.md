@@ -2624,6 +2624,10 @@ manifest 增加 abi_digest（name/kind/ABI 排序 SHA-256）；loader 校验；b
 
 定位 1152 字节误报为 `m.profStack` PC 栈（allm/sched.freem），已在堆扫描跳过；同时识别 mod90 208 字节对象为 encoding/json 全局 `map[string]*field` 缓存，属真实隐藏引用。卸载准备阶段临时摘除当前模块的 moduledata root，拒绝时恢复原位置，使模块独占 TypeAssertCache 不再阻塞卸载。结果：mod8/mod53/mod60/mod84 typed 卸载成功，mod90 返回 Busy（正确），mod79a/b 正常卸载及隐藏堆引用拒绝保持通过。CI Linux [51720996981](https://github.com/GodGavin/myos/actions/runs/51720996981)、Windows [51721372151](https://github.com/GodGavin/myos/actions/runs/51721372151) 通过。
 
+### 1.154 宿主缓存清理、m0 全局跳过与 typed 卸载全部通过
+
+新增 encoding/json 与 reflect 模块缓存清理钩子；卸载前清理可重建的全局类型缓存；全局扫描跳过 runtime m0 静态对象，并继续跳过 m.profStack。结果：mod8/mod53/mod60/mod84/mod90 typed 卸载全部成功，隐藏堆引用拒绝和正常卸载保持。CI Linux [51729081415](https://github.com/GodGavin/myos/actions/runs/51729081415)、Windows [51729681552](https://github.com/GodGavin/myos/actions/runs/51729681552) 通过。G9 Go 1.27.5 升级在 linker `ctxt.typelink` 移除处编译失败，未完成。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
