@@ -2644,6 +2644,14 @@ Linux 新增 io_uring O_DIRECT + IOSQE_ASYNC 普通文件 pending 读取消自�
 
 运行时对 `myos/` 类型执行跨模块 `typesEqual` 规范化；loader 在注册后只对不在 `state.Exports` 中的模块本地类型重写静态类型引用（R_ADDR/PC 相对；超 2GB 时 LEA→类型槽 MOV；宿主类型已由 `Relocate` 处理，重复补丁会破坏类型槽引用并导致 mod36 panic），并重写 `go:itab.*` 静态引用（`MyOSGetItab` 取规范 itab）。mod85a/b（`I`/`T`/`M`，`Run`/`Type` 返回类型指针，`Itab` 返回接口 itab 指针）用 `-myosout` 重建并加入 hash 清单。Windows 本地与 QEMU Linux 均显示 `hot-gen1-type=hot-gen2-type`、`hot-gen1-itab=hot-gen2-itab`；双端脚本新增 `cross-gen-type-itab` 检查。语义与原生 Go/plugin 一致：首个加载代的描述符/itab 为规范对象，方法表指向该代；修改类型名/结构则不同类型。CI：Linux [51767699082](https://github.com/GodGavin/myos/actions/runs/51767699082)、Windows [51767717563](https://github.com/GodGavin/myos/actions/runs/51767717563)。
 
+### 1.159 应用模块管理命令与完整 demo
+
+双端宿主新增 `ctl <script>` 单进程命令模式；`cmd/myoscore/ctl.go` 提供 load/update/activate/switch/rollback/run/acquire/release/drain/retire/hold/drop/unload/list/status/route/call 等命令；[module-ctl-demo.txt](<research/verify/module-ctl-demo.txt>) 15 步覆盖热更新、回滚、Busy 退役、排空、物理卸载拒绝与成功、命名路由、引用计数、跨代 Type/Itab 相等。Windows 本地与 QEMU Linux 均输出全部预期标记；双端脚本新增 `module-ctl-demo` 检查（`module-ctl-demo-ok`）。CI：Linux CI_LINUX、Windows CI_WINDOWS。
+
+### 1.160 G7 比例口径修正
+
+G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go` 用 `module ns/op ÷ native ns/op` 并检查 `>=`，方向反了：模块更快时反而失败（Windows CI `g7-io-fail ratio=0.864`），模块更慢时反而通过。现改为 `native ns/op ÷ module ns/op` 并保持 `>= 0.97/0.90`；基准改为 5 轮交替、每轮比值取中位数（mod88 ops=100）；本地连续 3 次 mod86 1.013/0.982/1.015、mod88 1.024/1.007/1.000 均通过，消除了 Windows CI 单次 0.896 的 I/O 抖动。CI：Linux CI_LINUX、Windows CI_WINDOWS。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
