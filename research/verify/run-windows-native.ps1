@@ -253,6 +253,18 @@ if ($badBidRc -eq 0 -or $badBidText -notmatch 'manifest build ID deadbeef/cafeba
   Write-Host 'FAIL bad-buildid'
   exit 1
 }
+Write-Host "=== bad-abi-sig"
+$env:MYOS_TEST = '1'
+$env:MYOS_BAD_SIG = 'runtime.makeslice'
+$sigOut = & $loader (Join-Path $root 'research/proto/build/mod8-meta.myx') 2>&1
+$sigRc = $LASTEXITCODE
+$sigText = ($sigOut | Out-String)
+Write-Host ($sigText.Trim())
+Remove-Item Env:MYOS_BAD_SIG
+if ($sigRc -eq 0 -or $sigText -notmatch 'ABI signature mismatch for runtime\.makeslice') {
+  Write-Host 'FAIL bad-abi-sig'
+  exit 1
+}
 Write-Host "=== abi-mismatch"
 $env:MYOS_TEST = '1'
 $abiOut = & $loader (Join-Path $root 'research/proto/build/mod14-abi-bad.myx') 2>&1
