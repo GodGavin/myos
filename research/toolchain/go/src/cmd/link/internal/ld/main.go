@@ -480,6 +480,7 @@ func Main(arch *sys.Arch, theArch Arch) {
 	bench.Start("Munmap")
 	ctxt.Out.Close() // Close handles Munmapping if necessary.
 	myosWriteManifest(ctxt)
+	myosWriteImage(ctxt)
 
 	bench.Start("hostlink")
 	ctxt.hostlink()
