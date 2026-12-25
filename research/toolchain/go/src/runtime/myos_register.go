@@ -248,28 +248,20 @@ func myosUnlinkModuleLocked(md *moduledata) (*moduledata, *moduledata) {
 	for prev.next != nil && prev.next != md {
 		prev = prev.next
 	}
-	if prev.next != md {
-		return nil, nil
-	}
+	if prev.next != md { return nil, nil }
 	next := md.next
 	prev.next = next
-	if lastmoduledatap == md {
-		lastmoduledatap = prev
-	}
+	if lastmoduledatap == md { lastmoduledatap = prev }
 	md.next = nil
 	modulesinit()
 	return prev, next
 }
 
 func myosRelinkModuleLocked(md *moduledata, prev, next *moduledata) {
-	if prev == nil {
-		return
-	}
+	if prev == nil { return }
 	md.next = next
 	prev.next = md
-	if lastmoduledatap == prev {
-		lastmoduledatap = md
-	}
+	if lastmoduledatap == prev { lastmoduledatap = md }
 	modulesinit()
 }
 
