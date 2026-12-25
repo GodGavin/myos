@@ -20,19 +20,25 @@
 5 分钟快速体验（仓库已自带宿主、镜像与 demo 脚本，在仓库根目录执行）：
 
 ```bat
-rem Windows
+rem Windows：一次性跑完 15 步 demo
 research\verify\bin\myosmeta.exe ctl research\verify\module-ctl-demo.txt
+rem Windows：持续运行 demo（默认每 1000ms 一个 tick，Ctrl+C 退出）
+research\verify\bin\myosmeta.exe live
 ```
 
 ```bash
-# Linux
+# Linux：一次性跑完 15 步 demo
 research/verify/bin/myosmetalinux ctl research/verify/module-ctl-demo.txt
+# Linux：持续运行 demo（Ctrl+C 退出）
+research/verify/bin/myosmetalinux live
 ```
 
 - demo 脚本：[research/verify/module-ctl-demo.txt](<research/verify/module-ctl-demo.txt>)
 - 完整参考输出：[research/verify/module-ctl-demo.out](<research/verify/module-ctl-demo.out>)
+- **持续运行 demo**：`live`（或 `ctl research/verify/module-ctl-live.txt`）在同一进程内持续服务 `api`/`admin` 路由，每 4 个 tick 执行一次完整热更新（加载新代 → 切换 → 回滚验证 → 再切换 → 排空/退役/物理卸载旧代），每 7 个 tick 演示“持有引用时退役返回 Busy”，默认无限运行直到 Ctrl+C；`live <ms> <cycles>` 可跑固定次数（如 `live 100 8` → `live-demo-ok ticks=8`）。
+- **交互式 `ctl`**：`myosmeta.exe ctl`（不带脚本参数）进入 `myos> ` 提示符，手工输入命令直到 `quit`/`exit` 或 Ctrl+D。
 - 从源码构建（fork 工具链 → 宿主 loader → 镜像）见[使用指南第 3 节](<MyOS模块管理Demo使用指南.md>)；CLI 命令全集与错误语义见第 5 节。
-- 自动化验证：`run-windows-native.ps1` / `run-linux-native.sh` 的 `module-ctl-demo` 步骤会运行脚本并检查关键标记，输出 `module-ctl-demo-ok`。
+- 自动化验证：`run-windows-native.ps1` / `run-linux-native.sh` / `run-darwin-native.sh` 的 `module-ctl-demo` 与 `live-demo` 步骤会运行并检查关键标记，输出 `module-ctl-demo-ok` / `live-demo-ok`。
 
 ### 模块管理 Demo
 
@@ -84,19 +90,25 @@ research/verify/bin/myosmetalinux ctl research/verify/module-ctl-demo.txt
 Five-minute quick start (host, images and demo script are already in the repository; run from the repository root):
 
 ```bat
-rem Windows
+rem Windows: one-shot 15-step demo
 research\verify\bin\myosmeta.exe ctl research\verify\module-ctl-demo.txt
+rem Windows: long-running demo (one tick per 1000ms, Ctrl+C to stop)
+research\verify\bin\myosmeta.exe live
 ```
 
 ```bash
-# Linux
+# Linux: one-shot 15-step demo
 research/verify/bin/myosmetalinux ctl research/verify/module-ctl-demo.txt
+# Linux: long-running demo (Ctrl+C to stop)
+research/verify/bin/myosmetalinux live
 ```
 
 - Demo script: [research/verify/module-ctl-demo.txt](<research/verify/module-ctl-demo.txt>)
 - Full reference output: [research/verify/module-ctl-demo.out](<research/verify/module-ctl-demo.out>)
+- **Long-running demo**: `live` (or `ctl research/verify/module-ctl-live.txt`) keeps serving the `api`/`admin` routes in one process, performs a full hot update every 4 ticks (load new generation → switch → rollback check → switch again → drain/retire/physical unload of the old generation), and demonstrates a Busy retire while a reference is held every 7 ticks. With default `cycles=0` it runs until Ctrl+C; `live <ms> <cycles>` runs a fixed number of ticks (e.g. `live 100 8` → `live-demo-ok ticks=8`).
+- **Interactive `ctl`**: `myosmeta.exe ctl` (no script argument) shows a `myos> ` prompt and keeps accepting commands until `quit`/`exit` or Ctrl+D.
 - Building from source (fork toolchain → host loader → images) is covered in section 3 of the guide; the complete command reference and error semantics are in section 5.
-- Automated check: the `module-ctl-demo` step in `run-windows-native.ps1` / `run-linux-native.sh` runs the script, validates the key markers and prints `module-ctl-demo-ok`.
+- Automated check: the `module-ctl-demo` and `live-demo` steps in `run-windows-native.ps1` / `run-linux-native.sh` / `run-darwin-native.sh` run and validate the key markers and print `module-ctl-demo-ok` / `live-demo-ok`.
 
 ### Module Management Demo
 
