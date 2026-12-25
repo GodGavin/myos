@@ -26,7 +26,7 @@ The verified images are:
 
 G7 compute/I/O targets: PASS (Linux 0.993/1.008, Windows 1.008/1.001; mod86 compute >=0.97, mod88 I/O >=0.90).
 
-Verified runs: Linux [51729081415](https://github.com/GodGavin/myos/actions/runs/51729081415), Windows [51729681552](https://github.com/GodGavin/myos/actions/runs/51729681552).
+Verified runs: Linux [51746084674](https://github.com/GodGavin/myos/actions/runs/51746084674), Windows [51746143138](https://github.com/GodGavin/myos/actions/runs/51746143138).
 
 - `mod46`: module-defined interface type × host implementation obtains the itab from `runtime.getitab`; output `module-interface-canonical-ok`.
 - `mod53`: module-defined interface × module implementation through the compiler-generated static itab (`go:itab.*`), including `R_METHODOFF` method tables and a value-receiver method wrapper; output `module-iface-static-itab-ok`. The loader also resolves `runtime.getitab(module interface, module impl)` through the UncommonType method table and calls `itab.Fun[0]`; output `getitab-call=42`, `module-iface-getitab-ok`.
@@ -65,7 +65,7 @@ The prototype has verified same-SHA256 `.myx` loading on Windows/Linux for the m
 
 Host exports are now automatic for symbols present in the host binary and for runtime typelinks types (shared `cmd/myoscore` package); the manual table remains a fallback while the build-time manifest and full standard-library host retention are implemented.
 
-Still incomplete: build-time manifest and ABI signature/version hashes, full standard-library host retention, general canonical type interning, cross-module type identity, wider reflect/os/net APIs, full io_uring semantics (cancel/timeouts/concurrency), cross-OS hot update/rollback/retire/unload, and G7 performance targets.
+Full Go type-signature ABI verification is implemented: the compiler records each function's canonical Go type symbol, the host manifest includes `sig` (covered by `abi_digest`), `.myx` images carry import signature records, and the loader rejects missing/mismatched signatures. Still incomplete: linker-direct `.myx` output, deterministic ordinary-file pending I/O cancellation, cross-generation type/itab identity, G8 new-OS port, and G9 Go-version upgrade.
 
 ## Documents
 
