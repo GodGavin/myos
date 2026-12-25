@@ -642,6 +642,8 @@ UnloadModule(handle) -> status
 
 159. **链接器直接输出 `.myx` 的 pre-asmb2 捕获实验**：在 asmb2 前捕获 loader.Data/Relocs 后，发现 gclocals/arginfo/gcbits/eqfunc 等符号被 link 去重到 host 包、最终地址布局不可直接使用、类型描述符仍需专用元数据，测试出现 typesEqual/rtype.string slice bounds；未留代码，已回退。稳定 CI Linux [51614581970](https://github.com/GodGavin/myos/actions/runs/51614581970)、Windows [51615447257](https://github.com/GodGavin/myos/actions/runs/51615447257) 仍通过。
 
+160. **链接器直出的 host 数据导出补充实验**：临时扩展 manifest 至全部数据符号并做 asmb2 前名称捕获；发现 PE data symbol 按 `SymValue-PEBASE` 归一化会出现大量负地址，gclocals/arginfo/gcbits 被去重到 host 包，object 边界无法从最终符号可靠恢复；实验已回退，稳定 manifest/CI 不变。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
