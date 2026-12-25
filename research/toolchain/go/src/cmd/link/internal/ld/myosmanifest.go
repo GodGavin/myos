@@ -21,6 +21,7 @@ type myosManifestEntry struct {
 	Size   int64 `json:"size"`
 	Kind   uint8  `json:"kind"` // 1=type, 2=text, 3=data
 	ABI    uint32 `json:"abi"`
+	Sig    string `json:"sig,omitempty"`
 }
 
 type myosManifest struct {
@@ -50,6 +51,8 @@ func myosABIDigest(entries []myosManifestEntry) string {
 		binary.LittleEndian.PutUint32(b[1:5], e.ABI)
 		b[5] = 0
 		h.Write(b[:])
+		h.Write([]byte(e.Sig))
+		h.Write([]byte{0})
 	}
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
@@ -152,12 +155,19 @@ func myosWriteManifest(ctxt *Link) {
 		if ctxt.HeadType == objabi.Hwindows {
 			addr -= PEBASE
 		}
+		sig := ""
+		if gt := ctxt.loader.SymGoType(s); gt != 0 {
+			if gn := ctxt.loader.SymName(gt); gn != "" {
+				sig = gn
+			}
+		}
 		man.Entries = append(man.Entries, myosManifestEntry{
 			Name: name,
 			Addr: addr,
 			Size: ctxt.loader.SymSize(s),
 			Kind: kind,
 			ABI:  uint32(version),
+			Sig:  sig,
 		})
 	}
 	man.ABIDigest = myosABIDigest(man.Entries)
