@@ -8,6 +8,7 @@ import (
 	"debug/elf"
 	"debug/pe"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"os"
 	"runtime"
@@ -187,6 +188,14 @@ func putRecord(w *bytes.Buffer, tag uint32, payload []byte) {
 	w.Write(payload)
 }
 
+type metaManifest struct {
+	Entries []struct {
+		Name string `json:"name"`
+		ABI  uint32 `json:"abi"`
+		Sig  string `json:"sig"`
+	} `json:"entries"`
+}
+
 func main() {
 	if len(os.Args) < 4 {
 		fmt.Fprintln(os.Stderr, "usage: myosimage2 <object.o[,object2.o...]> <entry-symbol> <out.myx> [target] [metadata-exe]")
@@ -201,6 +210,23 @@ func main() {
 	metadataExe := ""
 	if len(os.Args) > 5 {
 		metadataExe = os.Args[5]
+	}
+	sigByName := map[string]string{}
+	abiByName := map[string]uint32{}
+	if metadataExe != "" {
+		if mb, err := os.ReadFile(metadataExe + ".myosmanifest"); err == nil {
+			var mm metaManifest
+			if err := json.Unmarshal(mb, &mm); err == nil {
+				for _, e := range mm.Entries {
+					if e.Sig != "" {
+						sigByName[e.Name] = e.Sig
+					}
+					if e.ABI == 1 && e.Name != "runtime.morestack" && e.Name != "runtime.morestack_noctxt" {
+						abiByName[e.Name] = 1
+					}
+				}
+			}
+		}
 	}
 	type objCtx struct {
 		r      *goobj.Reader
@@ -311,6 +337,8 @@ func main() {
 		panic("entry symbol not found: " + entryName)
 	}
 	imports := make([]string, 0)
+	importSig := make([]string, 0)
+	importABI := make([]uint32, 0)
 	importIndex := make(map[string]int)
 	type relInfo struct {
 		section    int
@@ -346,6 +374,8 @@ func main() {
 					impIdx = len(imports)
 					importIndex[targetName] = impIdx
 					imports = append(imports, targetName)
+					importSig = append(importSig, sigByName[targetName])
+					importABI = append(importABI, abiByName[targetName])
 				}
 			}
 			relOff := syms[i].offset + int(rel.Off())
@@ -386,11 +416,20 @@ func main() {
 		_ = binary.Write(&p, binary.LittleEndian, uint32(s.abi))
 		putRecord(&recs, 2, p.Bytes())
 	}
-	for _, name := range imports {
+	for i, name := range imports {
 		var p bytes.Buffer
 		putString(&p, name)
-		_ = binary.Write(&p, binary.LittleEndian, uint32(0))
+		_ = binary.Write(&p, binary.LittleEndian, importABI[i])
 		putRecord(&recs, 3, p.Bytes())
+	}
+	{
+		var p bytes.Buffer
+		_ = binary.Write(&p, binary.LittleEndian, uint32(len(imports)))
+		for i, name := range imports {
+			putString(&p, name)
+			putString(&p, importSig[i])
+		}
+		putRecord(&recs, 9, p.Bytes())
 	}
 	for _, rel := range rels {
 		var p bytes.Buffer
