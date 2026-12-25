@@ -1797,7 +1797,7 @@ CI：Linux [51614581970](https://github.com/GodGavin/myos/actions/runs/516145819
 
 因此本轮未把 `-myosout` 原型留入仓库，已回退。正确方向需要在 **Go linker 的 object 输入边界** 导出未重定位模块 object 数据与 reloc，或在 linker 内部同时生成模块专用 pclntab/typelinks，不能简单从最终链接符号表后处理。
 
-最新稳定 CI 仍是 Linux [51614581970](https://github.com/GodGavin/myos/actions/runs/51614581970)、Windows [51515447257](https://github.com/GodGavin/myos/actions/runs/51515447257)。（注：Windows run 以 https://github.com/GodGavin/myos/actions/runs/51615447257 为准。）
+最新稳定 CI 仍是 Linux [51614581970](https://github.com/GodGavin/myos/actions/runs/51614581970)、Windows [51615447257](https://github.com/GodGavin/myos/actions/runs/51615447257)。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 
