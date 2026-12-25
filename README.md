@@ -26,7 +26,7 @@ The verified images are:
 
 G7 compute/I/O targets: PASS (Linux 0.993/1.008, Windows 1.008/1.001; mod86 compute >=0.97, mod88 I/O >=0.90).
 
-Verified runs: Linux [51761316825](https://github.com/GodGavin/myos/actions/runs/51761316825), Windows [51762049836](https://github.com/GodGavin/myos/actions/runs/51762049836).
+Verified runs: Linux [51767699082](https://github.com/GodGavin/myos/actions/runs/51767699082), Windows [51767717563](https://github.com/GodGavin/myos/actions/runs/51767717563).
 
 - `mod46`: module-defined interface type × host implementation obtains the itab from `runtime.getitab`; output `module-interface-canonical-ok`.
 - `mod53`: module-defined interface × module implementation through the compiler-generated static itab (`go:itab.*`), including `R_METHODOFF` method tables and a value-receiver method wrapper; output `module-iface-static-itab-ok`. The loader also resolves `runtime.getitab(module interface, module impl)` through the UncommonType method table and calls `itab.Fun[0]`; output `getitab-call=42`, `module-iface-getitab-ok`.
@@ -65,7 +65,7 @@ The prototype has verified same-SHA256 `.myx` loading on Windows/Linux for the m
 
 Host exports are now automatic for symbols present in the host binary and for runtime typelinks types (shared `cmd/myoscore` package); the manual table remains a fallback while the build-time manifest and full standard-library host retention are implemented.
 
-Full Go type-signature ABI verification is implemented: the compiler records each function's canonical Go type symbol, the host manifest includes `sig` (covered by `abi_digest`), `.myx` images carry import signature records, and the loader rejects missing/mismatched signatures. Linker-direct `.myx` output is implemented: `cmd/link -myosout` emits the module container from the same link that produces pclntab/rodata, using module object files for text/data/relocs and the loader for import type-signature identities. Ordinary-file pending I/O cancellation is covered on Linux by a deterministic io_uring O_DIRECT + IOSQE_ASYNC read-cancel self-test; on Windows, local NTFS read IRPs are not cancellable via CancelIoEx (documented), so deterministic cancellation uses the named-pipe IOCP test and close/error/short-read tests. Still incomplete: cross-generation type/itab identity, G8 new-OS port, and G9 Go-version upgrade.
+Full Go type-signature ABI verification is implemented: the compiler records each function's canonical Go type symbol, the host manifest includes `sig` (covered by `abi_digest`), `.myx` images carry import signature records, and the loader rejects missing/mismatched signatures. Linker-direct `.myx` output is implemented: `cmd/link -myosout` emits the module container from the same link that produces pclntab/rodata, using module object files for text/data/relocs and the loader for import type-signature identities. Ordinary-file pending I/O cancellation is covered on Linux by a deterministic io_uring O_DIRECT + IOSQE_ASYNC read-cancel self-test; on Windows, local NTFS read IRPs are not cancellable via CancelIoEx (documented), so deterministic cancellation uses the named-pipe IOCP test and close/error/short-read tests. Cross-generation type and itab identity is implemented: identical `myos/` types are canonicalized by `typesEqual`, static type/itab references are rewritten after registration (type-slot rewrite beyond the 2GB PC-relative range), and mod85a/b show equal type and itab pointers across generations. Still incomplete: G8 new-OS port and G9 Go-version upgrade.
 
 ## Documents
 
