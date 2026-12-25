@@ -1914,6 +1914,25 @@ CI：Linux [51729081415](https://github.com/GodGavin/myos/actions/runs/517290814
 
 验证：Windows 本地 60 镜像全部 `meta-image-ok`；QEMU Linux mod8/mod31/mod90/mod78 通过；Linux `MYOS_BAD_SIG` 拒绝 `ABI signature mismatch`；Windows `MYOS_BAD_SIG` 同样拒绝。CI：Linux [51746084674](https://github.com/GodGavin/myos/actions/runs/51746084674)、Windows [51746143138](https://github.com/GodGavin/myos/actions/runs/51746143138)。
 
+### 2.106 链接器直接输出 `.myx`（`-myosout`）
+
+本轮实现链接器直接输出模块镜像，模块 pclntab/栈映射与模块文本来自同一次链接：
+
+1. 新增共享包 `cmd/internal/myosimg`：解析模块对象文件（text/data/relocs/imports），从链接输出文件读取 pclntab/rodata/gofunc，生成 MYXP 容器；`Lookup` 回调提供每个 import 的 Go 类型签名和 ABI。`cmd/link/internal/ld/myosimage.go` 内联了同一构建逻辑，因为 toolchain1 的 `bootstrap/cmd/...` 会把 `cmd/link` 的 `cmd/internal/...` 导入解析到 bootstrap Go 的 GOROOT，新增 `cmd/internal` 包会导致 bootstrap 失败；内联后不引入新包，bootstrap 正常。
+2. `myosimage2` 改为薄封装：从 `<metadataExe>.myosmanifest` 构造 `Lookup`，调用 `myosimg.Build`。
+3. fork linker 新增 `-myosout`、`-myosmoduleobjs`、`-myosentry`、`-myostarget`；`myosWriteImage` 在 `myosWriteManifest` 之后运行：
+   - 模块 text/data/relocs 来自原始模块对象文件（避免链接后数据/重定位二次应用）；
+   - pclntab/rodata/gofunc 来自同一次链接的输出文件（链接器刚写出的 metadata exe），pclntab 与模块文本同源；
+   - import 签名/ABI 来自链接器 loader 的 `SymGoType`（ABI1 优先，ABI0 回退；morestack 保持 ABI0）；
+   - 写入 `.myx`（含 import 签名记录 9）。
+4. 构建流程变为：
+   - `go build -C progN -gcflags=all=-l -o modN-linux.o myos/modN`
+   - `go build -C progN -gcflags=all=-l -ldflags='-myosout=... -myosmoduleobjs=... -myosentry=... -myostarget=portable' -o progN.exe ./main`
+   链接器在链接 metadata exe 的同一次调用中直接写出 `.myx`。
+5. 60 个可移植镜像与 mod14-win/mod82-linux-target/mod82-win-target 均用 `-myosout` 重建；更新 hash 清单。Windows 60 镜像全部通过；QEMU Linux mod8/31/90/78 与 mod82-linux-target 通过；mod14-win/mod82-win-target 在 Windows 通过；`MYOS_BAD_SIG` 负向测试保持通过。
+
+CI：Linux [51756912169](https://github.com/GodGavin/myos/actions/runs/51756912169)、Windows [51756943554](https://github.com/GodGavin/myos/actions/runs/51756943554)。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
