@@ -2604,6 +2604,10 @@ manifest 保留真实 ABI；R_CALL 导入要求 host ABI=1（morestack/type 例�
 
 manifest 增加 abi_digest（name/kind/ABI 排序 SHA-256）；loader 校验；bad-abidigest 负向测试通过；CI Linux [51614581970](https://github.com/GodGavin/myos/actions/runs/51614581970)、Windows [51615447257](https://github.com/GodGavin/myos/actions/runs/51615447257) 通过（60 镜像）。不是完整 Go 类型签名 hash。
 
+### 1.149 链接器直接输出 `.myx` 的 pre-asmb2 捕获实验
+
+实验在 asmb2 前捕获 loader.Data/Relocs，发现模块对象编译器符号被 link 去重到 host 包、最终地址布局不可直接使用、类型描述符仍需专用元数据；产生 typesEqual/rtype.string slice bounds 错误。未留代码，已回退；稳定 CI Linux [51614581970](https://github.com/GodGavin/myos/actions/runs/51614581970)、Windows [51615447257](https://github.com/GodGavin/myos/actions/runs/51615447257) 仍通过。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
