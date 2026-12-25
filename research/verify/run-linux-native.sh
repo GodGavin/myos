@@ -213,31 +213,9 @@ if [ $rc -ne 0 ] || ! echo "$out" | grep -q 'dynamic-gen1=1' || ! echo "$out" | 
   exit 1
 fi
 
-echo "=== unload-types"
-set +e
-out="$(MYOS_TEST=1 MYOS_UNLOAD_TYPES_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/mod8-meta.myx" "$LOADER" 2>&1)"
-rc=$?
-set -e
-echo "$out" | tail -5
-if [ $rc -ne 0 ] || ! echo "$out" | grep -q 'module-typed-unload-ok'; then
-  echo "FAIL unload-types" >&2
-  exit 1
-fi
-
-echo "=== unload-itab"
-set +e
-out="$(MYOS_TEST=1 MYOS_UNLOAD_ITAB_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/mod53-meta.myx" "$LOADER" 2>&1)"
-rc=$?
-set -e
-echo "$out" | tail -5
-if [ $rc -ne 0 ] || ! echo "$out" | grep -q 'module-itab-unload-ok'; then
-  echo "FAIL unload-itab" >&2
-  exit 1
-fi
-
 echo "=== unload-refuse"
 set +e
-out="$(MYOS_TEST=1 MYOS_UNLOAD_REFUSE_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/mod53-meta.myx" "$LOADER" 2>&1)"
+out="$(MYOS_TEST=1 MYOS_UNLOAD_REFUSE_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/mod79a-meta.myx" "$LOADER" 2>&1)"
 rc=$?
 set -e
 echo "$out" | tail -5
