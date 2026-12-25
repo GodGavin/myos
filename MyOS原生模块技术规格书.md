@@ -650,6 +650,8 @@ UnloadModule(handle) -> status
 
 163. **typed 卸载误报定位与修复**：跳过 allm/sched.freem 的 `m.profStack` backing array；卸载准备时临时摘除模块 moduledata root、拒绝时按原 prev/next 恢复；mod8/mod53/mod60/mod84 typed 卸载成功，mod90 因 encoding/json 全局字段缓存真实引用返回 Busy；mod79a/b 正常卸载与隐藏堆切片拒绝保持通过。CI Linux [51720996981](https://github.com/GodGavin/myos/actions/runs/51720996981)、Windows [51721372151](https://github.com/GodGavin/myos/actions/runs/51721372151) 通过。
 
+164. **typed 卸载全通过**：新增 encoding/json/reflect 可重建缓存清理；runtime 全局扫描跳过 m0；保留 m.profStack 跳过、模块 root 临时摘除；mod8/53/60/84/90 typed 卸载全部成功，隐藏引用拒绝与正常卸载保持。CI Linux [51729081415](https://github.com/GodGavin/myos/actions/runs/51729081415)、Windows [51729681552](https://github.com/GodGavin/myos/actions/runs/51729681552) 通过。G9 Go 1.27.5 升级仍因 linker typelink/moduledata 布局变化未完成。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
