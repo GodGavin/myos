@@ -664,6 +664,8 @@ UnloadModule(handle) -> status
 
 170. **G7 比例口径修正**：G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例；原 `bench.go` 用 `module ns/op ÷ native ns/op` 并检查 `>=`，方向反了（模块更快时失败、更慢时通过）。现改为 `native ns/op ÷ module ns/op` 并保持 `>= 0.97/0.90`；基准改为 7 轮交替、每轮比值取中位数（mod86 ops=50、mod88 ops=300）；本地连续 3 次 mod86 1.005/1.005/1.005、mod88 1.014/0.971/0.986 均通过。CI Linux CI_LINUX、Windows CI_WINDOWS。
 
+171. **持续运行 demo（`live`）与模块示例源码**：`ctl` 新增 `live [interval-ms] [cycles] [pathA] [pathB]` 与 `quit`/`exit`，终端交互模式显示 `myos> ` 提示符；三端 loader 增加 `live` 直接入口；`live` 每 tick 服务默认/`api`/`admin`，每 4 tick 完成加载新代→切路由→回滚验证→再切回→排空/退役/卸载旧代，每 7 tick 演示引用保护（`generation busy`）；`cycles=0` 持续运行直到 Ctrl+C，`live 100 8` 输出 `live-demo-ok ticks=8`（三端 CI 检查）。模块示例源码 `research/proto/prog*`（90+ 模块、293 个源文件）已提交，`build-demo-modules.sh` 可从源码重建 demo 镜像；指南 3.3.1 给出 mod79a/b、mod85a/b 完整源码与构建说明；重建模块镜像不需要重建宿主。`rebuild-portable-images.py` 用 `-trimpath`、相对 `-ldflags` 与对象哈希派生 `-buildid` 重建全部镜像并去除本地路径/用户名。macOS 宿主 `cmd/myosmetadarwin`、`apply-fork.sh darwin`、`darwin-native.yml`、`run-darwin-native.sh` 已加入（G8）。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
