@@ -1933,6 +1933,26 @@ CI：Linux [51729081415](https://github.com/GodGavin/myos/actions/runs/517290814
 
 CI：Linux [51756912169](https://github.com/GodGavin/myos/actions/runs/51756912169)、Windows [51756943554](https://github.com/GodGavin/myos/actions/runs/51756943554)。
 
+### 2.107 普通文件 pending I/O 取消：Linux io_uring 确定性自测与 Windows 平台边界
+
+**Linux**：新增 `poll.MyOSUringFileCancelSelfTest`（[uring_linux.go](<research/toolchain/go/src/internal/poll/uring_linux.go>)）：
+
+- 在当前目录创建 64MB 普通文件并写满、`fsync`；
+- 以 `O_RDONLY|O_DIRECT` 打开，分配页对齐缓冲区；
+- 提交 `IORING_OP_READ` 时设置 `IOSQE_ASYNC`（SQE `flags` bit 4），强制读请求经 io-wq 异步执行，使其在 cancel 到达时仍处于 pending；
+- 立即提交 `IORING_OP_ASYNC_CANCEL`，等待完成事件，要求 `-ECANCELED`；
+- 若首次 64MB 读在 cancel 前已完成，则重试 256MB；若 `O_DIRECT` 返回 `EINVAL/EOPNOTSUPP` 则返回 skip。
+- loader 在 `MYOS_URING_FILE_CANCEL_TEST=1` 时输出 `myos-uring-file-cancel-ok`（或 skip）；[run-linux-native.sh](<research/verify/run-linux-native.sh>) 新增 `uring-file-cancel-selftest` 步骤，要求 `ok`。
+- QEMU 本地验证：`myos-uring-file-cancel-ok`。
+
+**Windows**：对本地 NTFS 普通文件做了确定性取消实验：
+
+- `CreateFile(FILE_FLAG_OVERLAPPED|FILE_FLAG_NO_BUFFERING)` + `ReadFile` 返回 `ERROR_IO_PENDING`（`Internal=STATUS_PENDING`），`CancelIoEx(handle,&ov)` 返回成功，但 `GetOverlappedResult` 仍返回成功并读满 64MB–512MB；`CancelIoEx(handle,nil)`、`CancelIo`、带事件对象、异线程延迟 cancel 结果相同；
+- 同步读 + `CancelSynchronousIo` 返回 `ERROR_NOT_FOUND`。
+- 结论：本环境下 Windows 本地磁盘读 IRP 在存储栈中完成，`CancelIoEx` 无法在 pending 期间中止它。因此 Windows 的确定性取消测试使用命名管道重叠读（`MYOS_WINDOWS_CANCEL_TEST`，`myos-windows-cancel-ok`），覆盖 IOCP/重叠 I/O 取消路径；普通文件的 close/error/短读由 mod84/mod87 覆盖。该平台限制已明确记录，不冒充普通文件 pending 取消已通过。
+
+CI：Linux [51761316825](https://github.com/GodGavin/myos/actions/runs/51761316825)、Windows [51762049836](https://github.com/GodGavin/myos/actions/runs/51762049836)。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
