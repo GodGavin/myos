@@ -2023,7 +2023,7 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
    - `hold`/`unloadTestSlice` 改为 `[]unsafe.Pointer`（指针槽），由精确扫描稳定命中；`hold` 仍演示“宿主侧隐藏引用导致卸载被拒”。
    - 另在 `loadModule` 末尾把 `symAddr`/`moduleItabLinks`/`state` 中的地址清零，减少陈旧地址进入复用槽位的机会。
 3. **OS-targeted 镜像去本地路径**：`rebuild-portable-images.py` 的 targeted 名称由 `mod14-win-meta` 改为 `mod14-win` 等（此前误写出 `*-meta-meta.myx`，实际测试用的旧 `mod14-win-meta.myx` 仍带 `C:/Users/...` GOROOT 路径）；重建后 `mod14-win-meta`/`mod82-win-target-meta`/`mod82-linux-target-meta` 均 0 处用户名/本地路径。
-4. **macOS 宿主暂缓**：删除远程 `research/verify/bin/myosmetadarwin*`、`darwin-native.yml`、`run-darwin-native.sh`、`cmd/myosmetadarwin/*`；`apply-fork.sh` 回退为 `linux|windows` 两种模式；文档不再宣称 macOS 已验证。本地保留原型于 `research/verify/tmp/darwin-hold/`，待 Linux/Windows 稳定后再做。
+4. **macOS 宿主暂缓（当时）**：删除远程 macOS 二进制/workflow/源码；后在 2.114 完成实现并在真实 macOS CI 验证（`macos-15-intel` run 51833942697），二进制/源码/workflow 已恢复。
 5. **验证**：Windows 本机完整套件（hot-update、cross-gen-type-itab、windows-cancel-selftest、unload-refuse、typed-unload mod8/53/60/84/90、bad-manifest/bad-abidigest/bad-buildid/bad-abi-sig/abi-mismatch、dynamic-load、target-windows、os-specific-windows、target-mismatch-linux、module-ctl-demo、live-demo）全部通过；`module-ctl-demo` 连续 40 次运行 40/40 通过（无崩溃、无误拒、`unload gen 2: ok` 稳定）；62 个可移植镜像在 Windows 宿主全部 `meta-image-ok`。
 
 ### 2.113 `typed-unload mod84` 死锁修复：`internal/poll.(*FD).readWriteLock` 引用泄漏
@@ -2043,6 +2043,15 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
    ```
 4. **验证**：修复后 Windows 本机 `mod84` typed-unload 循环 **150/150** 通过（修复前 100 次中 1 次失败）；原生对照 100/100 通过；`run-windows-native.ps1`/`run-linux-native.sh` 的 `module-ctl-demo` 改为重复 5 次（防止物理卸载误拒回归）；`go vet` 式编译通过、CI 复跑。
 5. **说明**：该问题属于 fork 标准库 `internal/poll` 的竞态，不是模块加载/卸载特有；修复对原生 Go 与模块路径同时生效。
+
+### 2.114 macOS 宿主（G8）在真实 macOS CI 上验证通过
+
+1. **宿主实现**：`cmd/myosmetadarwin`（darwin/amd64）：Mach-O 符号解析（`debug/macho`；Go 符号名无前导 `_`，`main.hostAnchor` 用于计算 slide，`base = runtimeAnchor - machoSym(anchor)`）、hint-only `mmap`（`SYS_MMAP` 传地址提示但不带 `MAP_FIXED`，避免覆盖 dyld/运行时映射；只接受距 anchor ±1.75GB 内的结果以保证 PC-relative 重定位在范围内）、`SYS_MUNMAP` 卸载、无 io_uring（`UringStats` 返回 false）、`meta-image-darwin-ok` 标记、`live`/`ctl` 支持。
+2. **构建链**：`apply-fork.sh` 恢复 `darwin` 模式（复制 `cmd/myosmetadarwin`、`internal/poll/fd_unix.go`/`uring_linux.go`/`uring_stub.go`）；把 `sed -i` 插入改为可移植 `awk`（macOS BSD sed 不接受 `sed -i` 且 `a\` 语法不同；Linux/Windows CI 同样通过）；`check-image-hashes.sh` 回退 `shasum -a 256 -c`。
+3. **测试脚本**：[run-darwin-native.sh](<research/verify/run-darwin-native.sh>) 从 Linux 脚本生成：去掉 io_uring 自测与 `io-uring submits` 断言；`windows/amd64`、`linux/amd64` targeted 镜像改为 `target mismatch` 断言；保留 60 镜像、dynamic-load、unload-refuse、typed-unload ×5、hot-update + route table、cross-gen-type-itab、`module-ctl-demo`（5 次）、`live-demo`。
+4. **首次 macOS 运行暴露并修复**：`MAP_FIXED` 会把第二个模块映射到第一个模块同一地址（同 anchor±delta 提示），导致两代都返回 `Run()=2`（`hot-gen1=2`、`route initial target mismatch`）；改为 hint-only 后两个模块落在不同地址，测试通过。
+5. **验证**：GitHub `darwin-native`（`macos-15-intel`）run [51833942697](https://github.com/GodGavin/myos/actions/runs/51833942697) 全绿：`meta-image-darwin-ok` ×64、`module-hot-update-ok`、`module-route-table-ok`、`module-physical-unload-ok`、`module-unload-refused-ok`、`module-typed-unload-ok` ×5、`cross-gen-type-itab-ok`、`module-ctl-demo-ok`、`live-demo-ok`、`all darwin-native tests passed`；同 commit `e9651755` 的 Linux [51833942666](https://github.com/GodGavin/myos/actions/runs/51833942666)、Windows [51833942654](https://github.com/GodGavin/myos/actions/runs/51833942654) 也全绿；`research/verify/bin/myosmetadarwin` + `.myosmanifest` 已提交（本地 `-trimpath` 构建，0 处用户名/本地路径）。
+6. **边界**：macOS 无 io_uring；OS-targeted `windows/amd64`、`linux/amd64` 镜像在 macOS 上按设计 `target mismatch`；Apple Silicon 需 Rosetta 2 运行 darwin/amd64 宿主。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 
