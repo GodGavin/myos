@@ -38,9 +38,9 @@ PORTABLE = ('mod8 mod30 mod31 mod32 mod14 mod33 mod35 mod36 mod37 mod38 mod39 mo
 
 # name, prog dir, object, entry, target, metadata GOOS
 TARGETED = [
-    ('mod14-win-meta', 'prog14', 'mod14-win.o', 'myos/mod14.MaxInt', 'windows/amd64', 'windows'),
-    ('mod82-win-target-meta', 'prog82', 'mod82-win.o', 'myos/mod82.Run', 'windows/amd64', 'windows'),
-    ('mod82-linux-target-meta', 'prog82', 'mod82-linux.o', 'myos/mod82.Run', 'linux/amd64', 'linux'),
+    ('mod14-win', 'prog14', 'mod14-win.o', 'myos/mod14.MaxInt', 'windows/amd64', 'windows'),
+    ('mod82-win-target', 'prog82', 'mod82-win.o', 'myos/mod82.Run', 'windows/amd64', 'windows'),
+    ('mod82-linux-target', 'prog82', 'mod82-linux.o', 'myos/mod82.Run', 'linux/amd64', 'linux'),
 ]
 
 
