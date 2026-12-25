@@ -33,12 +33,18 @@ research/verify/bin/myosmetalinux ctl research/verify/module-ctl-demo.txt
 research/verify/bin/myosmetalinux live
 ```
 
+```bash
+# macOS（darwin/amd64 宿主；Apple Silicon 可用 Rosetta 2 运行）
+research/verify/bin/myosmetadarwin ctl research/verify/module-ctl-demo.txt
+research/verify/bin/myosmetadarwin live
+```
+
 - demo 脚本：[research/verify/module-ctl-demo.txt](<research/verify/module-ctl-demo.txt>)
 - 完整参考输出：[research/verify/module-ctl-demo.out](<research/verify/module-ctl-demo.out>)
 - **持续运行 demo**：`live`（或 `ctl research/verify/module-ctl-live.txt`）在同一进程内持续服务 `api`/`admin` 路由，每 4 个 tick 执行一次完整热更新（加载新代 → 切换 → 回滚验证 → 再切换 → 排空/退役/物理卸载旧代），每 7 个 tick 演示“持有引用时退役返回 Busy”，默认无限运行直到 Ctrl+C；`live <ms> <cycles>` 可跑固定次数（如 `live 100 8` → `live-demo-ok ticks=8`）。
 - **交互式 `ctl`**：`myosmeta.exe ctl`（不带脚本参数）进入 `myos> ` 提示符，手工输入命令直到 `quit`/`exit` 或 Ctrl+D。
 - 从源码构建（fork 工具链 → 宿主 loader → 镜像）见[使用指南第 3 节](<MyOS模块管理Demo使用指南.md>)；CLI 命令全集与错误语义见第 5 节。
-- 自动化验证：`run-windows-native.ps1` / `run-linux-native.sh` 的 `module-ctl-demo` 与 `live-demo` 步骤会运行并检查关键标记，输出 `module-ctl-demo-ok` / `live-demo-ok`。
+- 自动化验证：`run-windows-native.ps1` / `run-linux-native.sh` / `run-darwin-native.sh` 的 `module-ctl-demo` 与 `live-demo` 步骤会运行并检查关键标记，输出 `module-ctl-demo-ok` / `live-demo-ok`。
 
 ### 模块管理 Demo
 
@@ -57,12 +63,12 @@ research/verify/bin/myosmetalinux live
 ### 当前状态与限制
 
 - 60+ 可移植 `.myx` 镜像在 Linux/Windows 上同 SHA256 加载；清单与逐项验证点见 [MyOS模块语料清单.md](<MyOS模块语料清单.md>)。
-- 已实现：完整 Go 类型签名 ABI 校验、链接器直出 `.myx`（`-myosout`）、普通文件 pending 取消（Linux io_uring 确定性自测；Windows 本地 NTFS 读不可由 `CancelIoEx` 取消，已记录平台边界）、跨代类型/itab 身份、`ctl` 模块管理命令、G7 吞吐比（`native ns/op ÷ module ns/op`，7 轮中位数；目标计算 0.97 / I/O 0.90）。
-- 未完成：**G8 新 OS 宿主（后续）**、**G9 Go 版本升级（最后处理）**。
+- 已实现：完整 Go 类型签名 ABI 校验、链接器直出 `.myx`（`-myosout`）、普通文件 pending 取消（Linux io_uring 确定性自测；Windows 本地 NTFS 读不可由 `CancelIoEx` 取消，已记录平台边界）、跨代类型/itab 身份、`ctl` 模块管理命令、`live` 持续 demo、**macOS（darwin/amd64）宿主**（G8，真实 macOS CI 验证）、G7 吞吐比（`native ns/op ÷ module ns/op`，7 轮中位数；目标计算 0.97 / I/O 0.90）。
+- 未完成：**G9 Go 版本升级（最后处理）**。G8 新 OS 宿主已由 macOS（darwin/amd64）宿主验证：`research/verify/bin/myosmetadarwin` + `.myosmanifest`，`darwin-native` CI（`macos-15-intel`）在真实 macOS 上构建 fork 工具链与宿主，跑通 60 个可移植镜像（`meta-image-darwin-ok`）、dynamic-load、unload-refuse、typed-unload ×5、target mismatch、负向 manifest/ABI 测试、hot-update + route table、cross-gen-type-itab、`module-ctl-demo`（5 次）、`live-demo`。
 - 物理卸载是**受限能力**：运行时证明无 goroutine PC、无 GC 可见指针槽引用（全局/堆/loader 持有引用）后才解除映射；堆中指针对象按 GC 指针位图精确扫描，noscan 对象保守扫描但跳过末尾 padding 字，`hold`/`unloadTestSlice` 把引用放在指针槽中。隐藏的原始 `uintptr`（noscan 内存）不在可证明范围内（见 `MyOS原始要求.md` §7）。
 - 已修复的健壮性问题：`unload gen 2` 误拒（复用堆槽 padding 旧地址，已用精确扫描消除；`module-ctl-demo` 本地连续 40 次通过，CI 对 demo 重复 5 次）；`typed-unload mod84` 死锁（`internal/poll.(*FD).readWriteLock` 在等待写锁期间 fd 被关闭时泄漏读锁/引用，导致 `Close` 永久等待 `csema`；已修复并循环 150 次通过）；`MyOSModuleInUse` 访问已回收 `moduledata` 崩溃（pin + 扫描期间保留 loader 引用 + 拒绝后恢复）。
-- 已知平台边界：Windows 本地 NTFS 普通文件 pending 读不可由 `CancelIoEx` 取消（确定性取消自测在 Linux io_uring 上运行）；macOS 宿主（G8）暂缓，相关二进制/源码/workflow 已从仓库移除；G9 Go 版本升级最后处理。
-- 最近一次全绿 CI（commit `98d8de82`，含 `readWriteLock` 修复与 CI demo 5 次重复检查）：Linux [51832245875](https://github.com/GodGavin/myos/actions/runs/51832245875)、Windows [51832245934](https://github.com/GodGavin/myos/actions/runs/51832245934)；此前 `68935b4b` 也全绿（Linux [51824691680](https://github.com/GodGavin/myos/actions/runs/51824691680)、Windows [51824691663](https://github.com/GodGavin/myos/actions/runs/51824691663)）。
+- 已知平台边界：Windows 本地 NTFS 普通文件 pending 读不可由 `CancelIoEx` 取消（确定性取消自测在 Linux io_uring 上运行）；macOS 无 io_uring（`MyOSUringStats` 返回 false，文件 I/O 走 darwin 原生系统调用）；macOS 宿主为 darwin/amd64，OS-targeted 的 `windows/amd64`、`linux/amd64` 镜像在 macOS 上按设计被拒绝（`target mismatch`）；G9 Go 版本升级最后处理。
+- 最近一次三端全绿 CI（commit `e9651755`，macOS G8 验证）：Linux [51833942666](https://github.com/GodGavin/myos/actions/runs/51833942666)、Windows [51833942654](https://github.com/GodGavin/myos/actions/runs/51833942654)、macOS [51833942697](https://github.com/GodGavin/myos/actions/runs/51833942697)。
 
 ### 文档
 
@@ -105,12 +111,18 @@ research/verify/bin/myosmetalinux ctl research/verify/module-ctl-demo.txt
 research/verify/bin/myosmetalinux live
 ```
 
+```bash
+# macOS (darwin/amd64 host; Apple Silicon can run it under Rosetta 2)
+research/verify/bin/myosmetadarwin ctl research/verify/module-ctl-demo.txt
+research/verify/bin/myosmetadarwin live
+```
+
 - Demo script: [research/verify/module-ctl-demo.txt](<research/verify/module-ctl-demo.txt>)
 - Full reference output: [research/verify/module-ctl-demo.out](<research/verify/module-ctl-demo.out>)
 - **Long-running demo**: `live` (or `ctl research/verify/module-ctl-live.txt`) keeps serving the `api`/`admin` routes in one process, performs a full hot update every 4 ticks (load new generation → switch → rollback check → switch again → drain/retire/physical unload of the old generation), and demonstrates a Busy retire while a reference is held every 7 ticks. With default `cycles=0` it runs until Ctrl+C; `live <ms> <cycles>` runs a fixed number of ticks (e.g. `live 100 8` → `live-demo-ok ticks=8`).
 - **Interactive `ctl`**: `myosmeta.exe ctl` (no script argument) shows a `myos> ` prompt and keeps accepting commands until `quit`/`exit` or Ctrl+D.
 - Building from source (fork toolchain → host loader → images) is covered in section 3 of the guide; the complete command reference and error semantics are in section 5.
-- Automated check: the `module-ctl-demo` and `live-demo` steps in `run-windows-native.ps1` / `run-linux-native.sh` run and validate the key markers and print `module-ctl-demo-ok` / `live-demo-ok`.
+- Automated check: the `module-ctl-demo` and `live-demo` steps in `run-windows-native.ps1` / `run-linux-native.sh` / `run-darwin-native.sh` run and validate the key markers and print `module-ctl-demo-ok` / `live-demo-ok`.
 
 ### Module Management Demo
 
@@ -129,12 +141,12 @@ Command set: `load`, `update`, `activate`, `switch`, `rollback`, `run`, `acquire
 ### Current Status and Limits
 
 - 60+ portable `.myx` images load with identical SHA256 on Linux/Windows; see [MyOS模块语料清单.md](<MyOS模块语料清单.md>) for the list, hashes and per-module verification points.
-- Implemented: full Go type-signature ABI verification, linker-direct `.myx` output (`-myosout`), ordinary-file pending I/O cancellation (deterministic Linux io_uring self-test; Windows local NTFS reads are not cancellable via `CancelIoEx` — documented platform boundary), cross-generation type/itab identity, `ctl` module-management commands, G7 throughput ratios (`native ns/op ÷ module ns/op`, 7-trial median; targets 0.97 compute / 0.90 I/O).
-- Not yet complete: **G8 new-OS host (later)**, **G9 Go-version upgrade (last)**.
+- Implemented: full Go type-signature ABI verification, linker-direct `.myx` output (`-myosout`), ordinary-file pending I/O cancellation (deterministic Linux io_uring self-test; Windows local NTFS reads are not cancellable via `CancelIoEx` — documented platform boundary), cross-generation type/itab identity, `ctl` module-management commands, the `live` continuous demo, the **macOS (darwin/amd64) host** (G8, verified on a real macOS runner), G7 throughput ratios (`native ns/op ÷ module ns/op`, 7-trial median; targets 0.97 compute / 0.90 I/O).
+- Not yet complete: **G9 Go-version upgrade (last)**. G8 new-OS extensibility is demonstrated by the macOS (darwin/amd64) host: `research/verify/bin/myosmetadarwin` + `.myosmanifest`; the `darwin-native` CI (`macos-15-intel`) builds the fork toolchain and host on real macOS and passes 60 portable images (`meta-image-darwin-ok`), dynamic-load, unload-refuse, typed-unload x5, target mismatch, negative manifest/ABI tests, hot-update + route table, cross-gen-type-itab, `module-ctl-demo` (5x) and `live-demo`.
 - Restricted physical unload: the runtime unmaps only after proving there are no goroutine PCs, no GC-visible pointer-slot references (globals/heap/loader holds) and no pending I/O; pointer-containing heap objects are scanned via their GC pointer bitmap, noscan objects conservatively with the trailing padding word excluded, and `hold`/`unloadTestSlice` keep the reference in pointer-typed slots. A raw `uintptr` hidden in noscan memory is outside the provable set (see `MyOS原始要求.md` §7).
 - Fixed robustness issues: the occasional false refusal of `unload gen 2` (stale heap padding; now precise pointer-slot scan; `module-ctl-demo` passed 40/40 locally and CI repeats the demo 5 times); the `typed-unload mod84` deadlock (`internal/poll.(*FD).readWriteLock` leaked the read lock/ref when the fd was closed while waiting for the write lock, so `Close` waited forever on `csema`; fixed and passed 150/150 runs); the `MyOSModuleInUse` crash on a collected `moduledata` (pin + loader reference kept during the scan + restore after refusal).
-- Known platform boundaries: Windows local NTFS ordinary-file pending reads cannot be cancelled via `CancelIoEx` (the deterministic cancel self-test runs on Linux io_uring); the macOS host (G8) is parked and its binary/source/workflow were removed from the repo; the G9 Go-version upgrade is handled last.
-- Latest green CI (commit `98d8de82`, with the `readWriteLock` fix and the 5x repeated CI demo check): Linux [51832245875](https://github.com/GodGavin/myos/actions/runs/51832245875), Windows [51832245934](https://github.com/GodGavin/myos/actions/runs/51832245934); `68935b4b` is green too (Linux [51824691680](https://github.com/GodGavin/myos/actions/runs/51824691680), Windows [51824691663](https://github.com/GodGavin/myos/actions/runs/51824691663)).
+- Known platform boundaries: Windows local NTFS ordinary-file pending reads cannot be cancelled via `CancelIoEx` (the deterministic cancel self-test runs on Linux io_uring); macOS has no io_uring (`MyOSUringStats` returns false; file I/O uses native darwin syscalls); the macOS host is darwin/amd64 and rejects OS-targeted `windows/amd64` / `linux/amd64` images by design (`target mismatch`); the G9 Go-version upgrade is handled last.
+- Latest all-green CI (commit `e9651755`, macOS G8 verification): Linux [51833942666](https://github.com/GodGavin/myos/actions/runs/51833942666), Windows [51833942654](https://github.com/GodGavin/myos/actions/runs/51833942654), macOS [51833942697](https://github.com/GodGavin/myos/actions/runs/51833942697).
 
 ### Documents
 
