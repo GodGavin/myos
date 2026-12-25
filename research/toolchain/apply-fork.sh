@@ -66,9 +66,9 @@ done
 
 LINK_MAIN="$DST/cmd/link/internal/ld/main.go"
 if ! grep -q 'flagMyOSKeepAll' "$LINK_MAIN"; then
-  sed -i '/flagPruneWeakMap  = flag.Bool/a\tflagMyOSKeepAll = flag.Bool("myoskeepall", false, "keep all defined symbols for MyOS host export")' "$LINK_MAIN"
-  sed -i '/flagMyOSKeepAll/a\tflagMyOSManifest = flag.String("myosmanifest", "", "write MyOS host export manifest to `file`")' "$LINK_MAIN"
-  sed -i '/ctxt.Out.Close()/a\tmyosWriteManifest(ctxt)' "$LINK_MAIN"
+  sed -i '/flagPruneWeakMap  = flag.Bool/a\    flagMyOSKeepAll = flag.Bool("myoskeepall", false, "keep all defined symbols for MyOS host export")' "$LINK_MAIN"
+  sed -i '/flagMyOSKeepAll/a\    flagMyOSManifest = flag.String("myosmanifest", "", "write MyOS host export manifest to `file`")' "$LINK_MAIN"
+  sed -i '/ctxt.Out.Close()/a\    myosWriteManifest(ctxt)' "$LINK_MAIN"
 fi
 
 # Record each compiled function's Go signature type in the object file so the
