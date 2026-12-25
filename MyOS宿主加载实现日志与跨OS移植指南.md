@@ -2011,6 +2011,21 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 5. **镜像去本地路径**：新增 [rebuild-portable-images.py](<research/verify/rebuild-portable-images.py>)，用 `-trimpath` + 仓库相对 `-ldflags` 路径 + 由对象内容派生的 `-buildid`（`-myosmoduleobjs` 对 go build 缓存不可见，需以此强制重链接）重建全部 62 个可移植镜像与 3 个 targeted 镜像；新镜像不再嵌入构建机绝对路径/用户名，哈希清单同步更新。
 6. **macOS（G8）暂缓**：本轮不提交 macOS 宿主二进制/源码/workflow；待 Linux/Windows 测试稳定后再实现与验证（未验证的能力不宣称完成）。`check-image-hashes.sh` 已支持 macOS 的 `shasum` 回退。
 
+### 2.112 物理卸载稳定性修复：moduledata GC 根与堆扫描误判
+
+1. **崩溃根因（`MyOSModuleInUse` 读链时访问已释放 moduledata）**：`firstmoduledata.next`/`modulesSlice` 在 unlink/relink 窗口内不是可靠的 GC 根；旧 `unloadModule` 在扫描前把 `lm` 从 `loadedModules` 移除并清空 `lm.md`，被拒绝卸载的模块（`unload gen 1` 后）在两次 `runtime.GC()` 中失去唯一 GC 根，`moduledata` 被回收；随后 `unload gen 2` 扫描模块链时读到已释放/已回收的 `md`，触发访问违例。修复：
+   - 运行时新增 `myosPinnedModules []*moduledata`，注册时 pin 住、`MyOSUnregisterModule` 时 unpin；
+   - `unloadModule` 扫描期间**保留 `lm` 在 `loadedModules` 中**（只清空 `lm` 的地址字段），使 GC 仍能通过 loader 引用保住 `md`；
+   - 拒绝卸载时恢复 `lm.md`/`entryAddr`/`base`/`mapSize`/`mapHandle`，并从镜像文件重建 `syms`/`offsets`（`rebuildSymTables`），使被拒模块**完全可用且可重试卸载**（`run 1`、再次 `unload 1` 均可）；成功卸载后才从 `loadedModules` 移除并 `unmap`（Windows 旧代码在清空 `lm.base` 后判断 `lm.base != 0`，实际从未 `UnmapViewOfFile`，本次一并修复）。
+2. **误拒根因（保守堆扫描读到复用槽位的陈旧填充字节）**：`unload gen 2` 偶发被拒，调试显示命中的是 48 字节 noscan 字符串对象（符号名 `gclocals·...`，34/40 字节）末尾 padding 字中的旧模块地址（来自此前占用同一 size-class 槽位的 `[]uintptr`/`symAddr`/`imgReloc` 填充）。修复：
+   - 指针对象按 GC 指针位图（`mspan.typePointersOfUnchecked` + `nextFast`/`next`）**只扫描真实指针槽**，不读 padding；
+   - noscan 对象仍保守扫描（覆盖 `[]uintptr` 等隐藏引用），但跳过最后一个机器字（`elemsize > ptrSize` 时），避免把槽位尾部 padding 当引用；单字槽（`elemsize == 8`）仍扫描；
+   - `hold`/`unloadTestSlice` 改为 `[]unsafe.Pointer`（指针槽），由精确扫描稳定命中；`hold` 仍演示“宿主侧隐藏引用导致卸载被拒”。
+   - 另在 `loadModule` 末尾把 `symAddr`/`moduleItabLinks`/`state` 中的地址清零，减少陈旧地址进入复用槽位的机会。
+3. **OS-targeted 镜像去本地路径**：`rebuild-portable-images.py` 的 targeted 名称由 `mod14-win-meta` 改为 `mod14-win` 等（此前误写出 `*-meta-meta.myx`，实际测试用的旧 `mod14-win-meta.myx` 仍带 `C:/Users/...` GOROOT 路径）；重建后 `mod14-win-meta`/`mod82-win-target-meta`/`mod82-linux-target-meta` 均 0 处用户名/本地路径。
+4. **macOS 宿主暂缓**：删除远程 `research/verify/bin/myosmetadarwin*`、`darwin-native.yml`、`run-darwin-native.sh`、`cmd/myosmetadarwin/*`；`apply-fork.sh` 回退为 `linux|windows` 两种模式；文档不再宣称 macOS 已验证。本地保留原型于 `research/verify/tmp/darwin-hold/`，待 Linux/Windows 稳定后再做。
+5. **验证**：Windows 本机完整套件（hot-update、cross-gen-type-itab、windows-cancel-selftest、unload-refuse、typed-unload mod8/53/60/84/90、bad-manifest/bad-abidigest/bad-buildid/bad-abi-sig/abi-mismatch、dynamic-load、target-windows、os-specific-windows、target-mismatch-linux、module-ctl-demo、live-demo）全部通过；`module-ctl-demo` 连续 40 次运行 40/40 通过（无崩溃、无误拒、`unload gen 2: ok` 稳定）；62 个可移植镜像在 Windows 宿主全部 `meta-image-ok`。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
