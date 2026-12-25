@@ -335,5 +335,34 @@ if ($targetRc -eq 0 -or $targetText -notmatch 'target mismatch: linux/amd64') {
   Write-Host 'FAIL target-mismatch-linux'
   exit 1
 }
+Write-Host "=== module-ctl-demo"
+$ctlOut = & $loader ctl (Join-Path $root 'research/verify/module-ctl-demo.txt') 2>&1
+$ctlRc = $LASTEXITCODE
+$ctlText = ($ctlOut | Out-String)
+Write-Host ($ctlText.Trim())
+$ctlChecks = @(
+  'run gen 2: myos/mod79.Run\(\) = 2',
+  'error: generation busy',
+  'error: unload refused: module still has references',
+  'run gen 1: myos/mod79.Run\(\) = 1',
+  'unload gen 2: ok \(mapping released\)',
+  'run route api -> gen 3: myos/mod79.Run\(\) = 2',
+  'run route admin -> gen 4: myos/mod79.Run\(\) = 1',
+  'route api rolled back -> gen 3',
+  'acquire route api: gen 3 refs=1',
+  'release route api: gen 3 refs=0'
+)
+foreach ($pat in $ctlChecks) {
+  if ($ctlText -notmatch $pat) { Write-Host "FAIL module-ctl-demo missing: $pat"; exit 1 }
+}
+$t5 = if ($ctlText -match 'call gen 5 myos/mod85\.Type\(0,0\) = (\d+)') { $Matches[1] } else { '' }
+$t6 = if ($ctlText -match 'call gen 6 myos/mod85\.Type\(0,0\) = (\d+)') { $Matches[1] } else { '' }
+$i5 = if ($ctlText -match 'call gen 5 myos/mod85\.Itab\(0,0\) = (\d+)') { $Matches[1] } else { '' }
+$i6 = if ($ctlText -match 'call gen 6 myos/mod85\.Itab\(0,0\) = (\d+)') { $Matches[1] } else { '' }
+if ($ctlRc -ne 0 -or $t5 -eq '' -or $t5 -ne $t6 -or $i5 -eq '' -or $i5 -ne $i6) {
+  Write-Host "FAIL module-ctl-demo type/itab t5=$t5 t6=$t6 i5=$i5 i6=$i6"
+  exit 1
+}
+Write-Host 'module-ctl-demo-ok'
 Write-Host 'all windows-native tests passed'
 
