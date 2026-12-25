@@ -630,6 +630,7 @@ func main() {
 	if strings.ToUpper("x") != "X" {
 		panic("strings.ToUpper sanity check")
 	}
+	runtime.MyOSUnloadDebug = os.Getenv("MYOS_UNLOAD_DEBUG") != ""
 	if len(os.Args) > 1 && os.Args[1] == "ctl" {
 		script := ""
 		if len(os.Args) > 2 {
@@ -921,7 +922,7 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 	pctabOff := int(binary.LittleEndian.Uint64(pclnData[56:]))
 	pclnOff := int(binary.LittleEndian.Uint64(pclnData[64:]))
 	_, _, entrySizePcln := findFunc(pclnData, entryName)
-	fmt.Printf("entry=%x name=%q size=%d text=%d data=%d gofuncOff=%x\n", entryAddr, entryName, entrySizePcln, len(text), len(data), img.gofuncOffset)
+	fmt.Printf("entry name=%q size=%d text=%d data=%d gofuncOff=%x\n", entryName, entrySizePcln, len(text), len(data), img.gofuncOffset)
 	if uint64(entrySizePcln) < entrySize {
 		panic("function size too small")
 	}
