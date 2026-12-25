@@ -1,0 +1,83 @@
+# MyOS application/module management command demo.
+# Run: research/verify/bin/myosmeta.exe ctl research/verify/module-ctl-demo.txt
+# (Linux: research/linux/myosmetalinux-keepall ctl research/verify/module-ctl-demo.txt)
+
+echo === 1. load gen1 (mod79a: Run=1) ===
+load research/proto/build/mod79a-meta.myx
+list
+
+echo === 2. activate gen1 and run ===
+activate 1
+run
+list
+
+echo === 3. hot update: load gen2 (mod79b: Run=2) and switch ===
+update research/proto/build/mod79b-meta.myx
+run
+list
+
+echo === 4. rollback to gen1 ===
+rollback
+run
+
+echo === 5. switch forward to gen2 ===
+switch 2
+run
+list
+
+echo === 6. acquire ref on gen1; retire must be Busy ===
+acquire 1
+retire 1
+
+echo === 7. release, drain, retire gen1 ===
+release 1
+drain 1
+retire 1
+list
+
+echo === 8. hold host uintptr ref to gen1; unload must be refused (safe retire) ===
+hold 1
+unload 1
+
+echo === 9. drop host ref; gen1 mapping retained and still callable ===
+drop 1
+run 1
+
+echo === 10. load gen3 (mod79b: Run=2), switch, drain/retire/unload gen2 ===
+load research/proto/build/mod79b-meta.myx
+switch 3
+drain 2
+retire 2
+unload 2
+list
+
+echo === 11. named routes: load gen4 (mod79a: Run=1) ===
+load research/proto/build/mod79a-meta.myx
+route set api 3
+route set admin 4
+route list
+route run api
+route run admin
+
+echo === 12. switch api to gen4, run, rollback api, run ===
+route switch api 4
+route run api
+route rollback api
+route run api
+
+echo === 13. route acquire/release ===
+route acquire api
+route release api
+status
+
+echo === 14. cross-gen symbols: load mod85a/b as gen5/gen6 ===
+load research/proto/build/mod85a-meta.myx
+load research/proto/build/mod85b-meta.myx
+call 5 myos/mod85.Type
+call 6 myos/mod85.Type
+call 5 myos/mod85.Itab
+call 6 myos/mod85.Itab
+
+echo === 15. final state ===
+list
+status
