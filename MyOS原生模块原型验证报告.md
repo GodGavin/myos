@@ -2612,6 +2612,10 @@ manifest 增加 abi_digest（name/kind/ABI 排序 SHA-256）；loader 校验；b
 
 尝试扩展 manifest 至全部数据符号并在 asmb2 前按包/名称捕获模块符号；发现 PE data symbol 无法统一按 `SymValue-PEBASE` 归一化（大量负地址）、gclocals/arginfo/gcbits 被去重到 host 包、object 边界不可从最终符号可靠恢复。实验已回退；稳定 manifest/CI 不变。
 
+### 1.151 保守堆引用扫描与隐藏引用测试
+
+`myosHeapHasRef` 改为扫描所有已分配堆对象并跳过 loader/runtime 元数据；隐藏引用测试改为 mod79a 的真实 `[]uintptr` 堆切片，卸载拒绝；正常 mod79a/b 卸载通过。带 types/itab 模块可能因不可证明的堆引用返回 Busy，2.94/2.95 的成功结论被取代。CI Linux [51706170524](https://github.com/GodGavin/myos/actions/runs/51706170524)、Windows [51706771215](https://github.com/GodGavin/myos/actions/runs/51706771215) 通过（60 镜像）。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
