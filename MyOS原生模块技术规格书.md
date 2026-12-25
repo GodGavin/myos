@@ -672,6 +672,8 @@ UnloadModule(handle) -> status
 
 174. **macOS 宿主（G8）验证**：`cmd/myosmetadarwin`（darwin/amd64）解析自身 Mach-O 符号表（`main.hostAnchor` 计算 slide），hint-only `mmap`（不带 `MAP_FIXED`，只接受距 anchor ±1.75GB 的结果），`munmap` 卸载，无 io_uring（`UringStats` 返回 false），成功标记 `meta-image-darwin-ok`；`apply-fork.sh` 支持 `darwin` 并用可移植 `awk` 代替 `sed -i`（macOS BSD sed 兼容）；`check-image-hashes.sh` 回退 `shasum`。`darwin-native` CI（`macos-15-intel`）run [51833942697](https://github.com/GodGavin/myos/actions/runs/51833942697) 全绿：60 可移植镜像、dynamic-load、unload-refuse、typed-unload ×5、target mismatch、负向 manifest/ABI、hot-update + route table、cross-gen-type-itab、`module-ctl-demo`（5 次）、`live-demo`；同 commit Linux/Windows 也全绿；`research/verify/bin/myosmetadarwin` + manifest 已提交。边界：macOS 无 io_uring；Apple Silicon 需 Rosetta 2；targeted 镜像按设计被拒。
 
+175. **G9 Go 1.27.5 升级（进行中，未完成）**：已下载 Go 1.27.5 源码并应用 fork；`runtime/myos_register.go` 已适配 Go 1.27 的 `moduledata`（`typelinks` 移除→`moduleTypelinks`；`itablinks`→`itaboffset/itabsize`+`addModuleItabs`；`typemap` 改为 `map[*_type]*_type`；`MyOSLookupTypeMap`/`MyOSHostTypes` 同步）。剩余阻塞：`internal/poll/fd_windows.go`/`os/file_windows.go`/`fd_mutex.go` 的 1.26→1.27 版本适配（`operation.setOffset`、`rwlock(read,wait)`、`KeepFileCompletionModes` 等）；linker `ctxt` 字段变化；Go 1.27 类型描述符 `STYPE` 连续布局（`typedesclen`/`itaboffset`/`itabsize`，由 `moduleTypelinks` 扫描）需要在 loader/镜像层重设计（当前 loader 依赖 1.26 的 `typelinks` 偏移表）。Go 1.26 主线保持全绿；1.27 未验证、不宣称可用。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
