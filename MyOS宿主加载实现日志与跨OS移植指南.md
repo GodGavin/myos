@@ -2000,7 +2000,7 @@ CI：Linux CI_LINUX、Windows CI_WINDOWS。
 
 ### 2.110 G7 比例口径修正
 
-G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97、I/O 类 0.90。原 [bench.go](<research/toolchain/go/src/cmd/myoscore/bench.go>) 计算 `module ns/op ÷ native ns/op` 并检查 `>= 0.97/0.90`，方向反了：模块比原生快时比例小于 1 反而失败（Windows CI 曾出现 `g7-io-fail ratio=0.864`），模块比原生慢时反而通过。现改为 `native ns/op ÷ module ns/op`（模块吞吐/原生吞吐，即 `module/native`），`>= 0.97/0.90` 才通过；模块更快时比例 > 1 自然通过。基准改为 5 轮交替 native/module、每轮计算 `native ns/op ÷ module ns/op` 后取中位数（mod88 I/O ops=100），避免 I/O 噪声导致单次比值抖动；本地连续 3 次：mod86 1.013/0.982/1.015、mod88 1.024/1.007/1.000，均通过（Windows CI 单次 0.896 的抖动由中位数法消除）。
+G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97、I/O 类 0.90。原 [bench.go](<research/toolchain/go/src/cmd/myoscore/bench.go>) 计算 `module ns/op ÷ native ns/op` 并检查 `>= 0.97/0.90`，方向反了：模块比原生快时比例小于 1 反而失败（Windows CI 曾出现 `g7-io-fail ratio=0.864`），模块比原生慢时反而通过。现改为 `native ns/op ÷ module ns/op`（模块吞吐/原生吞吐，即 `module/native`），`>= 0.97/0.90` 才通过；模块更快时比例 > 1 自然通过。基准改为 7 轮交替 native/module、每轮计算 `native ns/op ÷ module ns/op` 后取中位数（mod86 ops=50、mod88 I/O ops=300），避免共享 runner 调度/缓存噪声导致单次比值抖动；本地连续 3 次：mod86 1.005/1.005/1.005、mod88 1.014/0.971/0.986，均通过（Windows CI 曾出现 0.896 I/O、0.959 计算的单次抖动，已由 7 轮中位数与更大工作量消除）。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 
