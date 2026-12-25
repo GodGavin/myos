@@ -2608,6 +2608,10 @@ manifest 增加 abi_digest（name/kind/ABI 排序 SHA-256）；loader 校验；b
 
 实验在 asmb2 前捕获 loader.Data/Relocs，发现模块对象编译器符号被 link 去重到 host 包、最终地址布局不可直接使用、类型描述符仍需专用元数据；产生 typesEqual/rtype.string slice bounds 错误。未留代码，已回退；稳定 CI Linux [51614581970](https://github.com/GodGavin/myos/actions/runs/51614581970)、Windows [51615447257](https://github.com/GodGavin/myos/actions/runs/51615447257) 仍通过。
 
+### 1.150 链接器直出的 host 数据导出补充实验
+
+尝试扩展 manifest 至全部数据符号并在 asmb2 前按包/名称捕获模块符号；发现 PE data symbol 无法统一按 `SymValue-PEBASE` 归一化（大量负地址）、gclocals/arginfo/gcbits 被去重到 host 包、object 边界不可从最终符号可靠恢复。实验已回退；稳定 manifest/CI 不变。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
