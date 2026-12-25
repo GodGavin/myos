@@ -2683,6 +2683,13 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - 验证：`darwin-native`（`macos-15-intel`）run [51833942697](https://github.com/GodGavin/myos/actions/runs/51833942697) 全绿：60 可移植镜像 `meta-image-darwin-ok`、dynamic-load、unload-refuse、typed-unload ×5、target mismatch（windows/linux）、负向 manifest/ABI、hot-update + route table、cross-gen-type-itab、`module-ctl-demo`（5 次）、`live-demo`；同 commit `e9651755` Linux [51833942666](https://github.com/GodGavin/myos/actions/runs/51833942666)、Windows [51833942654](https://github.com/GodGavin/myos/actions/runs/51833942654) 全绿；`research/verify/bin/myosmetadarwin` + manifest 已提交。
 - 边界：macOS 无 io_uring；Apple Silicon 需 Rosetta 2；targeted 镜像按设计被拒。
 
+### 1.165 G9 Go 1.27.5 升级进展（未完成）
+
+- 已下载 Go 1.27.5 源码并应用 fork（`apply-fork.sh` 的 `awk` 插入、`compile_gotype.patch` 均成功）。
+- 已适配 `runtime/myos_register.go`：`moduledata.typelinks` 移除→`moduleTypelinks(md)`；`itablinks` 移除→`itaboffset/itabsize` + `addModuleItabs(md)`；`typemap` 改为 `map[*_type]*_type`；`MyOSLookupTypeMap`/`MyOSHostTypes` 同步。
+- 已确认的剩余阻塞：① `internal/poll/fd_windows.go`、`os/file_windows.go`、`internal/poll/fd_mutex.go` 的 1.26→1.27 差异（`operation.setOffset`、`rwlock(read,wait)`、`KeepFileCompletionModes` 等；fork 的 `os/file_windows.go` 需把 `shouldUseOverlapped` 移植到 1.27 版本）；② linker `ctxt` 字段变化（此前 `ctxt.typelink undefined`）；③ Go 1.27 类型描述符改为 `STYPE` 连续布局（`typedesclen`/`itaboffset`/`itabsize`，`moduleTypelinks` 扫描 `types+PtrSize..types+typedesclen`），当前 loader 依赖 1.26 的 `typelinks` 偏移表，需要在 loader/镜像层重设计（或由 linker 直出新的 types 段）。
+- 结论：Go 1.26 主线保持全绿；Go 1.27.5 升级未完成，不宣称可用。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
