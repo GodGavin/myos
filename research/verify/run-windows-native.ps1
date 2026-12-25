@@ -171,6 +171,23 @@ if ($hotrc -ne 0 -or $hottext -notmatch 'module-hot-update-ok' -or $hottext -not
 Remove-Item Env:MYOS_IMAGES
 Remove-Item Env:MYOS_ROUTE_TEST
 Remove-Item Env:MYOS_UNLOAD_TEST
+Write-Host "=== cross-gen-type-itab"
+$env:MYOS_TEST = '1'
+$env:MYOS_IMAGES = (Join-Path $root 'research/proto/build/mod85a-meta.myx') + ',' + (Join-Path $root 'research/proto/build/mod85b-meta.myx')
+$genOut = & $loader 2>&1
+$genRc = $LASTEXITCODE
+$genText = ($genOut | Out-String)
+Write-Host ($genText.Trim())
+$t1 = if ($genText -match 'hot-gen1-type=(\d+)') { $Matches[1] } else { '' }
+$t2 = if ($genText -match 'hot-gen2-type=(\d+)') { $Matches[1] } else { '' }
+$i1 = if ($genText -match 'hot-gen1-itab=(\d+)') { $Matches[1] } else { '' }
+$i2 = if ($genText -match 'hot-gen2-itab=(\d+)') { $Matches[1] } else { '' }
+if ($genRc -ne 0 -or $t1 -eq '' -or $t1 -ne $t2 -or $i1 -eq '' -or $i1 -ne $i2) {
+  Write-Host "FAIL cross-gen-type-itab t1=$t1 t2=$t2 i1=$i1 i2=$i2"
+  exit 1
+}
+Write-Host "cross-gen-type-itab-ok"
+Remove-Item Env:MYOS_IMAGES
 Write-Host "=== windows-cancel-selftest"
 $env:MYOS_TEST = '1'
 $env:MYOS_WINDOWS_CANCEL_TEST = '1'
