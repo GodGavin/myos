@@ -1871,6 +1871,37 @@ CI 结果：
 
 CI：Linux [51720996981](https://github.com/GodGavin/myos/actions/runs/51720996981)、Windows [51721372151](https://github.com/GodGavin/myos/actions/runs/51721372151) 通过（60 镜像 + typed 卸载测试）。
 
+### 2.103 宿主缓存清理与 m0 全局字段修正（typed 卸载全部通过）
+
+本轮继续解决 typed 模块卸载误报：
+
+1. **encoding/json 全局缓存**：`fieldCache`/`encoderCache` 可能保存模块类型键和模块字符串；新增 `encoding/json.MyOSPurgeModuleCaches`，卸载前 `Clear()` 缓存（内容可重建）。
+2. **reflect 全局缓存**：`ptrMap`、`lookupCache`、`funcLookupCache.m`、`structLookupCache.m`、`layoutCache` 可能保存模块类型；新增 `reflect.MyOSPurgeModuleCaches` 全部清理。
+3. **runtime 全局 m0**：`m0` 是 `.data/.bss` 中的静态 m 对象，其 `morebuf` 等字段可能残留模块 PC；全局扫描跳过 `[&m0, &m0+sizeof(m))`。
+4. 同时保留 `m.profStack`（allm/freem）跳过、模块自身 moduledata root 临时摘除、编码/反射缓存清理。
+
+验收结果：
+
+- typed 卸载成功：mod8、mod53、mod60、mod84、mod90；
+- mod90 原先因 encoding/json 字段缓存拒绝，现清理后成功；
+- 隐藏堆引用 mod79a 仍拒绝：`module-unload-refused-ok`；
+- mod79a/b 正常卸载：`module-physical-unload-ok`；
+- 热更新卸载：`hot-gen2-after-unload=2`；
+- QEMU Linux mod90：`module-typed-unload-ok`。
+
+CI：Linux [51729081415](https://github.com/GodGavin/myos/actions/runs/51729081415)、Windows [51729681552](https://github.com/GodGavin/myos/actions/runs/51729681552) 通过（60 镜像 + 5 个 typed 卸载）。
+
+### 2.104 G9 Go 1.27.5 升级尝试（未完成）
+
+下载 Go 1.27.5 源码并成功运行 `apply-fork.sh`，但 bootstrap 构建在
+`cmd/link/internal/ld/main.go:428: ctxt.typelink undefined` 处失败。Go 1.27 移除了 `typelink()` 并将 typelinks 改为 moduledata 内连续类型段（`types/typedesclen/etypes`），同时 fork 的旧 `main.go` 覆盖了上游 flag 变化。G9 需要：
+
+- 将 linker main 的 MyOS 注入改为对上游 main 打补丁，而不是整文件覆盖；
+- 适配 moduledata 类型布局、typelinksinit/typedesclen；
+- 重新验证 ABI/manifest/加载/GC/抢占/异步 I/O/热更新。
+
+因此 G9 仍未完成，不宣称新 Go 版本可用。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
