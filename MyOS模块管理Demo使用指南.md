@@ -313,7 +313,7 @@ bash research/verify/build-demo-modules.sh
 
 脚本内容见 [research/verify/build-demo-modules.sh](<research/verify/build-demo-modules.sh>)：对每个模块先用 `go build -trimpath` 编译 `modXX` 包得到 `modXX-linux.o`，再用 `-ldflags='-myosout=... -myosmoduleobjs=... -myosentry=... -myostarget=portable'` 链接 metadata exe 并同时写出 `.myx`（即 3.3 节的两步）。重建后镜像位于 `research/proto/build/`；可运行 `MYOS_TEST=1 <宿主> research/proto/build/mod79a-meta.myx` 验证 `meta-image-ok`。
 
-> **重建模块镜像不需要重建宿主。** 宿主（`myosmeta.exe` / `myosmetalinux` / `myosmetadarwin`）是每个 OS 各一份的 loader 程序，包含 Go Runtime、标准库、加载器与 `ctl` 命令解释器；只有**宿主侧代码**（`cmd/myosmeta*`、`cmd/myoscore`、`runtime/myos_register.go`、fork 的 stdlib/编译器/链接器）变化时才需要重新构建宿主。业务模块的新增/修改只编译模块本身得到 `.myx`，同一个宿主直接加载。
+> **重建模块镜像不需要重建宿主。** 宿主（`myosmeta.exe` / `myosmetalinux`）是每个 OS 各一份的 loader 程序，包含 Go Runtime、标准库、加载器与 `ctl` 命令解释器；只有**宿主侧代码**（`cmd/myosmeta*`、`cmd/myoscore`、`runtime/myos_register.go`、fork 的 stdlib/编译器/链接器）变化时才需要重新构建宿主。业务模块的新增/修改只编译模块本身得到 `.myx`，同一个宿主直接加载。
 >
 > 所有 90+ 示例模块的源码与构建方式相同（`progN` → `modN`；多包示例见 `prog67`：`mod67` 与 `mod67/sub`，构建时对象列表为 `mod67-linux.o,mod67sub-linux.o`）。全量重建脚本见 [research/verify/rebuild-portable-images.py](<research/verify/rebuild-portable-images.py>)。
 
@@ -426,7 +426,7 @@ live: gen 1 (myos/mod79.Run) = current default + route admin; gen 2 (myos/mod79.
 - `cycles`：运行 tick 数，`0`（默认）表示持续运行；`N>0` 时跑完 N 个 tick 输出 `live-demo-ok ticks=N` 后退出；
 - `pathA` / `pathB`：两代镜像路径，默认 `research/proto/build/mod79a-meta.myx` / `mod79b-meta.myx`（在 QEMU/initramfs 等环境可传 `/mod79a-meta.myx` 等绝对路径）。
 
-自动化验证：三端脚本（[run-linux-native.sh](<research/verify/run-linux-native.sh>)、[run-windows-native.ps1](<research/verify/run-windows-native.ps1>)、[run-darwin-native.sh](<research/verify/run-darwin-native.sh>)）都有 `live-demo` 步骤，运行 `live 100 8` 并检查 `hot-update`、`unload gen 2: ok`、`retire gen 1 while refs=1 -> generation busy`、`live-demo-ok ticks=8`，输出 `live-demo-ok`。
+自动化验证：双端脚本（[run-linux-native.sh](<research/verify/run-linux-native.sh>)、[run-windows-native.ps1](<research/verify/run-windows-native.ps1>)）都有 `live-demo` 步骤，运行 `live 100 8` 并检查 `hot-update`、`unload gen 2: ok`、`retire gen 1 while refs=1 -> generation busy`、`live-demo-ok ticks=8`，输出 `live-demo-ok`。
 
 ### 4.2 交互式 `ctl`（不退出，手工操作）
 
@@ -584,7 +584,7 @@ research\verify\bin\myosmeta.exe ctl my-script.txt
 - **跨代类型/itab**：类型身份按 `typesEqual`（包路径、类型名、结构）判定，与原生 Go/plugin `typelinksinit` 一致；首个加载代的描述符与 itab 为规范对象，后代同名同结构类型共享；方法表指向首代。修改类型名或结构得到不同类型。
 - **Windows 本地普通文件 pending 取消**：`CancelIoEx` 无法在 pending 期取消本地 NTFS 读（文档已记录）；确定性取消由命名管道 IOCP 测试覆盖，普通文件 close/error/短读由 mod84/mod87 覆盖。
 - **G7 比例**：`native ns/op ÷ module ns/op`（module/native 吞吐比），7 轮交替、每轮比值取中位数；计算类目标 0.97、I/O 类 0.90。
-- **未完成**：macOS 宿主（G8，下一步）、Go 版本升级（G9，最后处理）。
+- **未完成**：G8 新 OS 宿主（后续）、G9 Go 版本升级（最后处理）。
 
 ---
 
