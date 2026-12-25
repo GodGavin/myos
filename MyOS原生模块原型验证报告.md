@@ -2636,6 +2636,10 @@ manifest 增加 abi_digest（name/kind/ABI 排序 SHA-256）；loader 校验；b
 
 新增 `cmd/internal/myosimg` 共享镜像构建器与 linker `-myosout`（linker 内联同一构建逻辑以避免 bootstrap 新 `cmd/internal` 包依赖）；`myosWriteImage` 在 manifest 之后用 loader 的 `SymGoType` 取 import 签名、用同一次链接的输出取 pclntab/rodata，模块对象提供 text/data/relocs。60 个可移植镜像与 3 个 OS-targeted 镜像用 `-myosout` 重建；Windows 60 镜像、QEMU Linux mod8/31/90/78/mod82-linux-target、Windows mod14-win/mod82-win-target 均通过；`MYOS_BAD_SIG` 拒绝保持。CI：Linux [51756912169](https://github.com/GodGavin/myos/actions/runs/51756912169)、Windows [51756943554](https://github.com/GodGavin/myos/actions/runs/51756943554)。
 
+### 1.157 普通文件 pending I/O 取消
+
+Linux 新增 io_uring O_DIRECT + IOSQE_ASYNC 普通文件 pending 读取消自测（64MB/256MB，要求 ECANCELED；O_DIRECT 不支持时 skip），QEMU 输出 `myos-uring-file-cancel-ok`。Windows 本地 NTFS 普通文件实验：`ReadFile` 返回 `ERROR_IO_PENDING`、`CancelIoEx` 返回成功但 `GetOverlappedResult` 仍成功读满（64MB–512MB，多线程/事件/`CancelIo` 变体相同）；`CancelSynchronousIo` 返回 `ERROR_NOT_FOUND`，本地文件读 IRP 不可在 pending 期取消。Windows 确定性取消由命名管道 IOCP 测试覆盖；普通文件 close/error/短读由 mod84/mod87 覆盖。CI：Linux [51761316825](https://github.com/GodGavin/myos/actions/runs/51761316825)、Windows [51762049836](https://github.com/GodGavin/myos/actions/runs/51762049836)。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
