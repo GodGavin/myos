@@ -224,6 +224,30 @@ if [ $rc -ne 0 ] || ! echo "$out" | grep -q 'module-unload-refused-ok'; then
   exit 1
 fi
 
+echo "=== typed-unload"
+for m in mod8 mod53 mod60 mod84; do
+  set +e
+  out="$(MYOS_TEST=1 MYOS_UNLOAD_TYPED_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/$m-meta.myx" "$LOADER" 2>&1)"
+  rc=$?
+  set -e
+  echo "$out" | tail -3
+  if [ $rc -ne 0 ] || ! echo "$out" | grep -q 'module-typed-unload-ok'; then
+    echo "FAIL typed-unload $m" >&2
+    exit 1
+  fi
+done
+
+echo "=== typed-unload-busy"
+set +e
+out="$(MYOS_TEST=1 MYOS_UNLOAD_TYPED_TEST=1 MYOS_UNLOAD_TYPED_BUSY=1 MYOS_IMAGE="$ROOT/research/proto/build/mod90-meta.myx" "$LOADER" 2>&1)"
+rc=$?
+set -e
+echo "$out" | tail -3
+if [ $rc -ne 0 ] || ! echo "$out" | grep -q 'module-typed-unload-busy-ok'; then
+  echo "FAIL typed-unload-busy" >&2
+  exit 1
+fi
+
 echo "=== uring-cancel-selftest"
 set +e
 out="$(MYOS_TEST=1 MYOS_URING_CANCEL_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/mod8-meta.myx" "$LOADER" 2>&1)"
