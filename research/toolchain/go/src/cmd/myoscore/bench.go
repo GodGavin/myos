@@ -153,7 +153,11 @@ func benchPair(name string, ops int, nativeFn, moduleFn func() int) float64 {
 	mn := benchMedian3(ms[0], ms[1], ms[2])
 	fmt.Printf("bench kind=native name=%s ops=%d ns/op=%d\n", name, ops, nn)
 	fmt.Printf("bench kind=module name=%s ops=%d ns/op=%d\n", name, ops, mn)
-	ratio := float64(mn) / float64(nn)
+	// G7 compares module performance against native Go: the target 0.97/0.90 is
+	// a throughput ratio (module throughput / native throughput), so compute it
+	// as native ns/op divided by module ns/op. A ratio >= target means the module
+	// is within the allowed overhead (a module that is faster yields ratio > 1).
+	ratio := float64(nn) / float64(mn)
 	fmt.Printf("bench-ratio name=%s module/native=%.3f\n", name, ratio)
 	return ratio
 }
