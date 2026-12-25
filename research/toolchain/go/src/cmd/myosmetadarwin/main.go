@@ -258,7 +258,13 @@ var (
 func alignUp(x, a int) int { return (x + a - 1) &^ (a - 1) }
 
 func mmapNear(size int, anchor uintptr) ([]byte, error) {
-	for _, delta := range []int64{0x40000000, -0x40000000, 0x20000000, -0x20000000, 0x10000000, -0x10000000} {
+	// Try hint addresses around the host anchor. MAP_FIXED is deliberately not
+	// used: on macOS it would replace any existing mapping at that address
+	// (e.g. dyld or runtime mappings). The kernel treats base as a hint and
+	// returns the hint when free; only accept a result within ±1.75GB so
+	// PC-relative relocations to host symbols stay in range.
+	const maxDelta = 0x70000000
+	for _, delta := range []int64{0x40000000, -0x40000000, 0x20000000, -0x20000000, 0x10000000, -0x10000000, 0x30000000, -0x30000000, 0x50000000, -0x50000000} {
 		c := int64(anchor) + delta
 		if c < 0x10000 || c > 0x7fff00000000 {
 			continue
@@ -266,10 +272,16 @@ func mmapNear(size int, anchor uintptr) ([]byte, error) {
 		base := (uintptr(c) + 0xffff) &^ 0xffff
 		r, _, errno := syscall.Syscall6(syscall.SYS_MMAP, base, uintptr(size),
 			syscall.PROT_READ|syscall.PROT_WRITE|syscall.PROT_EXEC,
-			syscall.MAP_PRIVATE|syscall.MAP_ANON|syscall.MAP_FIXED, ^uintptr(0), 0)
-		if errno == 0 && r != 0 && r != ^uintptr(0) {
-			return unsafe.Slice((*byte)(unsafe.Pointer(r)), size), nil
+			syscall.MAP_PRIVATE|syscall.MAP_ANON, ^uintptr(0), 0)
+		if errno != 0 || r == 0 || r == ^uintptr(0) {
+			continue
 		}
+		d := int64(r) - int64(anchor)
+		if d < -maxDelta || d > maxDelta {
+			syscall.Syscall(syscall.SYS_MUNMAP, r, uintptr(size), 0)
+			continue
+		}
+		return unsafe.Slice((*byte)(unsafe.Pointer(r)), size), nil
 	}
 	return syscall.Mmap(-1, 0, size, syscall.PROT_READ|syscall.PROT_WRITE|syscall.PROT_EXEC, syscall.MAP_PRIVATE|syscall.MAP_ANON)
 }
