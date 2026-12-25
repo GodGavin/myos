@@ -354,4 +354,16 @@ if [ $rc -ne 0 ] || [ -z "$t5" ] || [ "$t5" != "$t6" ] || [ -z "$i5" ] || [ "$i5
 fi
 echo "module-ctl-demo-ok"
 
+echo "=== live-demo"
+set +e
+out="$("$LOADER" live 100 8 2>&1)"
+rc=$?
+set -e
+echo "$out" | grep -E 'live-demo-started|hot-update|unload gen|retire gen|live-demo-ok' | tail -12
+for pat in 'live-demo-ok ticks=8' 'hot-update: gen 3 -> route api: new=1 rollback=2 new-again=1' 'unload gen 2: ok (mapping released)' 'retire gen 1 while refs=1 -> generation busy'; do
+  if ! echo "$out" | grep -qF "$pat"; then echo "FAIL live-demo missing: $pat" >&2; exit 1; fi
+done
+if [ $rc -ne 0 ]; then echo "FAIL live-demo rc=$rc" >&2; exit 1; fi
+echo "live-demo-ok"
+
 echo "all darwin-native tests passed"
