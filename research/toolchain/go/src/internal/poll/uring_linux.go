@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"runtime"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -314,7 +315,7 @@ func (r *uringRing) enter(toSubmit uint32) error {
 	}
 }
 
-func (r *uringRing) enqueue(opcode uint8, fd int, addr uint64, length uint32, off uint64, opFlags uint32, userData uint64) error {
+func (r *uringRing) enqueue(opcode uint8, fd int, addr uint64, length uint32, off uint64, opFlags uint32, sqeFlags uint8, userData uint64) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for {
@@ -333,6 +334,7 @@ func (r *uringRing) enqueue(opcode uint8, fd int, addr uint64, length uint32, of
 	sqe := &r.sqes[idx]
 	*sqe = ioUringSQE{}
 	sqe.opcode = opcode
+	sqe.flags = sqeFlags
 	sqe.fd = int32(fd)
 	sqe.off = off
 	sqe.addr = addr
@@ -350,7 +352,7 @@ func (r *uringRing) submit(opcode uint8, fd int, buf unsafe.Pointer, length int,
 	r.opMu.Lock()
 	r.ops[id] = op
 	r.opMu.Unlock()
-	if err := r.enqueue(opcode, fd, uint64(uintptr(buf)), uint32(length), uint64(off), 0, id); err != nil {
+	if err := r.enqueue(opcode, fd, uint64(uintptr(buf)), uint32(length), uint64(off), 0, 0, id); err != nil {
 		r.removeOp(id)
 		return nil, err
 	}
@@ -359,7 +361,7 @@ func (r *uringRing) submit(opcode uint8, fd int, buf unsafe.Pointer, length int,
 }
 
 func (r *uringRing) submitCancel(id uint64) {
-	_ = r.enqueue(ioUringOpAsyncCancel, -1, id, 0, 0, ioUringAsyncCancelUserdata, 0)
+	_ = r.enqueue(ioUringOpAsyncCancel, -1, id, 0, 0, ioUringAsyncCancelUserdata, 0, 0)
 }
 
 type kernelTimespec struct {
@@ -380,7 +382,7 @@ func MyOSUringCancelSelfTest() (bool, error) {
 	r.opMu.Lock()
 	r.ops[id] = op
 	r.opMu.Unlock()
-	if err := r.enqueue(ioUringOpTimeout, -1, uint64(uintptr(unsafe.Pointer(ts))), 1, 0, 0, id); err != nil {
+	if err := r.enqueue(ioUringOpTimeout, -1, uint64(uintptr(unsafe.Pointer(ts))), 1, 0, 0, 0, id); err != nil {
 		r.removeOp(id)
 		return false, err
 	}
@@ -418,7 +420,7 @@ func MyOSUringReadCancelSelfTest() (bool, error) {
 	r.opMu.Lock()
 	r.ops[id] = op
 	r.opMu.Unlock()
-	if err := r.enqueue(ioUringOpRead, pfd[0], uint64(uintptr(ptr)), 1, 0, 0, id); err != nil {
+	if err := r.enqueue(ioUringOpRead, pfd[0], uint64(uintptr(ptr)), 1, 0, 0, 0, id); err != nil {
 		r.removeOp(id)
 		return false, err
 	}
@@ -431,6 +433,90 @@ func MyOSUringReadCancelSelfTest() (bool, error) {
 		return false, errors.New("pipe read completed before cancel")
 	}
 	return false, op.err
+}
+
+// MyOSUringFileCancelSelfTest creates a large regular file in the current
+// directory, opens it with O_DIRECT, submits a pending read with IOSQE_ASYNC,
+// cancels it, and checks ECANCELED. It returns false,nil when io_uring or
+// O_DIRECT is unavailable.
+func MyOSUringFileCancelSelfTest() (bool, error) {
+	r := getUring()
+	if r == nil {
+		return false, nil
+	}
+	for _, size := range []int{64 << 20, 256 << 20} {
+		path := "myos-uring-file-cancel-" + strconv.Itoa(syscall.Getpid()) + "-" + strconv.Itoa(size)
+		fd, err := syscall.Open(path, syscall.O_RDWR|syscall.O_CREAT|syscall.O_TRUNC, 0600)
+		if err != nil {
+			return false, err
+		}
+		chunk := make([]byte, 1<<20)
+		ok := true
+		for off := 0; off < size; {
+			n, werr := syscall.Write(fd, chunk)
+			if werr != nil {
+				ok = false
+				err = werr
+				break
+			}
+			if n <= 0 {
+				ok = false
+				err = errors.New("short write")
+				break
+			}
+			off += n
+		}
+		if ok {
+			err = syscall.Fsync(fd)
+		}
+		syscall.Close(fd)
+		if !ok || err != nil {
+			syscall.Unlink(path)
+			return false, err
+		}
+		fd, err = syscall.Open(path, syscall.O_RDONLY|syscall.O_DIRECT, 0)
+		if err != nil {
+			syscall.Unlink(path)
+			if err == syscall.EINVAL || err == syscall.EOPNOTSUPP {
+				return false, nil
+			}
+			return false, err
+		}
+		buf, ptr, err := uringAlloc(size)
+		if err != nil {
+			syscall.Close(fd)
+			syscall.Unlink(path)
+			return false, err
+		}
+		id := atomic.AddUint64(&r.nextID, 1)
+		op := &uringOp{id: id, fd: fd, done: make(chan struct{})}
+		r.opMu.Lock()
+		r.ops[id] = op
+		r.opMu.Unlock()
+		// IOSQE_ASYNC forces the read through io-wq so it is pending when the
+		// cancel request is processed.
+		err = r.enqueue(ioUringOpRead, fd, uint64(uintptr(ptr)), uint32(size), 0, 0, 1<<4, id)
+		if err != nil {
+			r.removeOp(id)
+			syscall.Close(fd)
+			syscall.Munmap(buf)
+			syscall.Unlink(path)
+			return false, err
+		}
+		r.submitCancel(id)
+		<-op.done
+		syscall.Close(fd)
+		syscall.Munmap(buf)
+		syscall.Unlink(path)
+		if op.err == syscall.ECANCELED {
+			return true, nil
+		}
+		if op.err == nil {
+			continue
+		}
+		return false, op.err
+	}
+	return false, errors.New("regular file read completed before cancel")
 }
 
 func cancelUringOps(fd int) {
