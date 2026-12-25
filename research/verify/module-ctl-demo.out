@@ -1,0 +1,164 @@
+myos> echo === 1. load gen1 (mod79a: Run=1) ===
+=== 1. load gen1 (mod79a: Run=1) ===
+myos> load research/proto/build/mod79a-meta.myx
+image-sha256=ab0f39dcc372e024a7c9c613212a36e1f8313f95a05d541daf49461b3446cbaf
+entry name="myos/mod79.Run" size=32 text=6 data=8 gofuncOff=8c2b0
+gen 1 loaded: myos/mod79.Run entry=0x7ff823520000
+myos> list
+id  entry                          state     refs  flags
+1   myos/mod79.Run                 Ready     0    
+myos> echo === 2. activate gen1 and run ===
+=== 2. activate gen1 and run ===
+myos> activate 1
+default route -> gen 1
+myos> run
+run gen 1: myos/mod79.Run() = 1
+myos> list
+id  entry                          state     refs  flags
+1   myos/mod79.Run                 Active    0     current
+myos> echo === 3. hot update: load gen2 (mod79b: Run=2) and switch ===
+=== 3. hot update: load gen2 (mod79b: Run=2) and switch ===
+myos> update research/proto/build/mod79b-meta.myx
+image-sha256=f4392b3d5ca3aefbc1dfec0c882b36b6c10caa1df488e985731804fe145d4404
+entry name="myos/mod79.Run" size=32 text=6 data=8 gofuncOff=8c2b0
+gen 2 loaded and switched: myos/mod79.Run entry=0x7ff7a3520000
+myos> run
+run gen 2: myos/mod79.Run() = 2
+myos> list
+id  entry                          state     refs  flags
+1   myos/mod79.Run                 Draining  0    
+2   myos/mod79.Run                 Active    0     current
+myos> echo === 4. rollback to gen1 ===
+=== 4. rollback to gen1 ===
+myos> rollback
+default route rolled back -> gen 1
+myos> run
+run gen 1: myos/mod79.Run() = 1
+myos> echo === 5. switch forward to gen2 ===
+=== 5. switch forward to gen2 ===
+myos> switch 2
+default route -> gen 2
+myos> run
+run gen 2: myos/mod79.Run() = 2
+myos> list
+id  entry                          state     refs  flags
+1   myos/mod79.Run                 Draining  0    
+2   myos/mod79.Run                 Active    0     current
+myos> echo === 6. acquire ref on gen1; retire must be Busy ===
+=== 6. acquire ref on gen1; retire must be Busy ===
+myos> acquire 1
+acquire gen 1: refs=1
+myos> retire 1
+error: generation busy
+myos> echo === 7. release, drain, retire gen1 ===
+=== 7. release, drain, retire gen1 ===
+myos> release 1
+release gen 1: refs=0
+myos> drain 1
+drained gen 1: refs=0
+myos> retire 1
+retired gen 1
+myos> list
+id  entry                          state     refs  flags
+1   myos/mod79.Run                 Retired   0    
+2   myos/mod79.Run                 Active    0     current
+myos> echo === 8. hold host uintptr ref to gen1; unload must be refused (safe retire) ===
+=== 8. hold host uintptr ref to gen1; unload must be refused (safe retire) ===
+myos> hold 1
+hold gen 1: host-side uintptr reference registered
+myos> unload 1
+error: unload refused: module still has references (goroutine, heap, or globals)
+myos> echo === 9. drop host ref; gen1 mapping retained and still callable ===
+=== 9. drop host ref; gen1 mapping retained and still callable ===
+myos> drop 1
+drop gen 1: host-side reference removed
+myos> run 1
+run gen 1: myos/mod79.Run() = 1
+myos> echo === 10. load gen3 (mod79b: Run=2), switch, drain/retire/unload gen2 ===
+=== 10. load gen3 (mod79b: Run=2), switch, drain/retire/unload gen2 ===
+myos> load research/proto/build/mod79b-meta.myx
+image-sha256=f4392b3d5ca3aefbc1dfec0c882b36b6c10caa1df488e985731804fe145d4404
+entry name="myos/mod79.Run" size=32 text=6 data=8 gofuncOff=8c2b0
+gen 3 loaded: myos/mod79.Run entry=0x7ff803520000
+myos> switch 3
+default route -> gen 3
+myos> drain 2
+drained gen 2: refs=0
+myos> retire 2
+retired gen 2
+myos> unload 2
+unload gen 2: ok (mapping released)
+myos> list
+id  entry                          state     refs  flags
+1   myos/mod79.Run                 Retired   0    
+2   myos/mod79.Run                 Retired   0     unmapped
+3   myos/mod79.Run                 Active    0     current
+myos> echo === 11. named routes: load gen4 (mod79a: Run=1) ===
+=== 11. named routes: load gen4 (mod79a: Run=1) ===
+myos> load research/proto/build/mod79a-meta.myx
+image-sha256=ab0f39dcc372e024a7c9c613212a36e1f8313f95a05d541daf49461b3446cbaf
+entry name="myos/mod79.Run" size=32 text=6 data=8 gofuncOff=8c2b0
+gen 4 loaded: myos/mod79.Run entry=0x7ff7c3520000
+myos> route set api 3
+route api -> gen 3
+myos> route set admin 4
+route admin -> gen 4
+myos> route list
+route admin -> gen 4
+route api -> gen 3
+myos> route run api
+run route api -> gen 3: myos/mod79.Run() = 2
+myos> route run admin
+run route admin -> gen 4: myos/mod79.Run() = 1
+myos> echo === 12. switch api to gen4, run, rollback api, run ===
+=== 12. switch api to gen4, run, rollback api, run ===
+myos> route switch api 4
+route api -> gen 4
+myos> route run api
+run route api -> gen 4: myos/mod79.Run() = 1
+myos> route rollback api
+route api rolled back -> gen 3
+myos> route run api
+run route api -> gen 3: myos/mod79.Run() = 2
+myos> echo === 13. route acquire/release ===
+=== 13. route acquire/release ===
+myos> route acquire api
+acquire route api: gen 3 refs=1
+myos> route release api
+release route api: gen 3 refs=0
+myos> status
+current=3 previous=2
+route admin -> gen 4
+route api -> gen 3
+myos> echo === 14. cross-gen symbols: load mod85a/b as gen5/gen6 ===
+=== 14. cross-gen symbols: load mod85a/b as gen5/gen6 ===
+myos> load research/proto/build/mod85a-meta.myx
+image-sha256=3aa3e7e6c0500ea5d39f5ccd0cb73d94ea064339106dfcdd6afe4fef80454611
+entry name="myos/mod85.Run" size=64 text=6325 data=17256 gofuncOff=8c2d8
+gen 5 loaded: myos/mod85.Run entry=0x7ff7f3520010
+myos> load research/proto/build/mod85b-meta.myx
+image-sha256=66a5f12f0c1430c9206d85da5122964f35d0557301bba79e194dd602049669c3
+entry name="myos/mod85.Run" size=64 text=6325 data=17256 gofuncOff=8c2d8
+gen 6 loaded: myos/mod85.Run entry=0x7ff7d3520010
+myos> call 5 myos/mod85.Type
+call gen 5 myos/mod85.Type(0,0) = 140702915893688
+myos> call 6 myos/mod85.Type
+call gen 6 myos/mod85.Type(0,0) = 140702915893688
+myos> call 5 myos/mod85.Itab
+call gen 5 myos/mod85.Itab(0,0) = 140702915894048
+myos> call 6 myos/mod85.Itab
+call gen 6 myos/mod85.Itab(0,0) = 140702915894048
+myos> echo === 15. final state ===
+=== 15. final state ===
+myos> list
+id  entry                          state     refs  flags
+1   myos/mod79.Run                 Retired   0    
+2   myos/mod79.Run                 Retired   0     unmapped
+3   myos/mod79.Run                 Active    0     current route:api
+4   myos/mod79.Run                 Active    0     route:admin
+5   myos/mod85.Run                 Ready     0    
+6   myos/mod85.Run                 Ready     0    
+myos> status
+current=3 previous=2
+route admin -> gen 4
+route api -> gen 3
