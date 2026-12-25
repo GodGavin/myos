@@ -195,6 +195,31 @@ if ($refuseRc -ne 0 -or $refuseText -notmatch 'module-unload-refused-ok') {
   Write-Host 'FAIL unload-refuse'
   exit 1
 }
+Write-Host "=== typed-unload"
+$env:MYOS_TEST = '1'
+$env:MYOS_UNLOAD_TYPED_TEST = '1'
+foreach ($m in @('mod8','mod53','mod60','mod84')) {
+  $typedOut = & $loader (Join-Path $root "research/proto/build/$m-meta.myx") 2>&1
+  $typedRc = $LASTEXITCODE
+  $typedText = ($typedOut | Out-String)
+  Write-Host ($typedText.Trim())
+  if ($typedRc -ne 0 -or $typedText -notmatch 'module-typed-unload-ok') {
+    Write-Host "FAIL typed-unload $m"
+    exit 1
+  }
+}
+Write-Host "=== typed-unload-busy"
+$env:MYOS_UNLOAD_TYPED_BUSY = '1'
+$busyOut = & $loader (Join-Path $root 'research/proto/build/mod90-meta.myx') 2>&1
+$busyRc = $LASTEXITCODE
+$busyText = ($busyOut | Out-String)
+Write-Host ($busyText.Trim())
+Remove-Item Env:MYOS_UNLOAD_TYPED_TEST
+Remove-Item Env:MYOS_UNLOAD_TYPED_BUSY
+if ($busyRc -ne 0 -or $busyText -notmatch 'module-typed-unload-busy-ok') {
+  Write-Host 'FAIL typed-unload-busy'
+  exit 1
+}
 Write-Host "=== bad-manifest"
 $env:MYOS_TEST = '1'
 $badManifest = [System.IO.Path]::GetTempFileName()
