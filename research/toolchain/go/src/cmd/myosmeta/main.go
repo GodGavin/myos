@@ -299,7 +299,7 @@ var (
 	loadedModules []*loadedModule
 	unloadTestRef uintptr
 	unloadTestClosure func()
-	unloadTestSlice []uintptr
+	unloadTestSlice []unsafe.Pointer
 )
 
 func findFunc(pcln []byte, name string) (funcoff, entryoff, size uint32) {
@@ -577,7 +577,7 @@ func windowsIOCPCancelSelfTest() error {
 // ctlHost adapts the loader to the module-management command interpreter.
 type ctlHost struct{ exports map[string]hostExport }
 
-var ctlHeld []uintptr
+var ctlHeld []unsafe.Pointer
 
 func (h ctlHost) Load(path string) (string, uintptr, any, error) {
 	lm := loadModule(path, h.exports)
@@ -600,12 +600,12 @@ func (ctlHost) Unload(token any) error {
 	}
 	return unloadModule(lm)
 }
-func (ctlHost) Hold(addr uintptr) { ctlHeld = append(ctlHeld, addr) }
+func (ctlHost) Hold(addr uintptr) { ctlHeld = append(ctlHeld, unsafe.Pointer(addr)) }
 func (ctlHost) Drop(addr uintptr) {
 	for i, v := range ctlHeld {
-		if v == addr {
+		if uintptr(v) == addr {
 			copy(ctlHeld[i:], ctlHeld[i+1:])
-			ctlHeld[len(ctlHeld)-1] = 0
+			ctlHeld[len(ctlHeld)-1] = nil
 			ctlHeld = ctlHeld[:len(ctlHeld)-1]
 			return
 		}
@@ -868,7 +868,7 @@ func main() {
 	}
 	if os.Getenv("MYOS_UNLOAD_REFUSE_TEST") != "" {
 		entry := lm.entryAddr
-		unloadTestSlice = []uintptr{entry}
+		unloadTestSlice = []unsafe.Pointer{unsafe.Pointer(entry)}
 		err := unloadModule(lm)
 		unloadTestSlice = nil
 		if err == nil || !strings.Contains(err.Error(), "references") {
@@ -1113,7 +1113,7 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 	if len(moduleItabLinks) > 0 {
 		addBacking(unsafe.Pointer(&moduleItabLinks[0]), cap(moduleItabLinks), unsafe.Sizeof(moduleItabLinks[0]))
 	}
-	return &loadedModule{
+	lm := &loadedModule{
 		md:           md,
 		entryName:    entryName,
 		entryAddr:    entryAddr,
@@ -1129,9 +1129,53 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 		mapSize:      mapSize,
 		mapHandle:    uintptr(h),
 	}
+	// Scrub module addresses from loader buffers that become garbage once
+	// loadModule returns. Their heap slots are reused for later allocations,
+	// and a stale module address in a reused object's padding would make the
+	// conservative unload heap scan refuse a clean module.
+	for i := range symAddr {
+		symAddr[i] = 0
+	}
+	for i := range moduleItabLinks {
+		moduleItabLinks[i] = nil
+	}
+	if state != nil {
+		state.Base = 0
+		state.DataBase = 0
+		state.TypesBase = 0
+		state.TypesLimit = 0
+		state.NextTypeSlot = 0
+		state.NextTramp = 0
+		state.SymAddr = nil
+		clear(state.Tramps)
+		clear(state.TypeSlots)
+		clear(state.CanonicalOffs)
+	}
+	return lm
 }
 
 var unmapViewOfFileProc = syscall.NewLazyDLL("kernel32.dll").NewProc("UnmapViewOfFile")
+
+func rebuildSymTables(path string, base uintptr) (map[string]uintptr, map[string]uint64) {
+	img := loadImage(path)
+	textSize := alignUp(uintptr(len(img.sections[0].data)), 16)
+	dataBase := base + uintptr(textSize)
+	syms := make(map[string]uintptr, len(img.syms))
+	offs := make(map[string]uint64, len(img.syms))
+	for _, s := range img.syms {
+		if _, ok := syms[s.name]; ok {
+			continue
+		}
+		switch s.section {
+		case 0:
+			syms[s.name] = base + uintptr(s.offset)
+		case 1:
+			syms[s.name] = dataBase + uintptr(s.offset)
+		}
+		offs[s.name] = s.offset
+	}
+	return syms, offs
+}
 
 func unloadModule(lm *loadedModule) error {
 	if lm == nil || lm.md == nil {
@@ -1142,6 +1186,9 @@ func unloadModule(lm *loadedModule) error {
 	reflect.MyOSPurgeModuleCaches(md.Types, md.Etypes)
 	base := lm.base
 	size := lm.mapSize
+	mapHandle := lm.mapHandle
+	entryAddr := lm.entryAddr
+	path := lm.path
 	tok := runtime.MyOSPrepareModuleUnload(unsafe.Pointer(md))
 	skips := append([]uintptr(nil), lm.scanSkips...)
 	if len(lm.md.Itablinks) > 0 {
@@ -1160,19 +1207,35 @@ func unloadModule(lm *loadedModule) error {
 		lo := uintptr(unsafe.Pointer(&lm.ftabData[0]))
 		skips = append(skips, lo, lo+uintptr(cap(lm.ftabData))*unsafe.Sizeof(lm.ftabData[0]))
 	}
-	// Drop loader-held references before scanning the host heap.
+	// Drop loader-held references before scanning the host heap, but keep lm
+	// in loadedModules: the GC must keep the module's moduledata alive while
+	// the runtime chain is unlinked (firstmoduledata.next is not a reliable GC
+	// root across the unlink/relink window). With lm's address fields cleared
+	// the loader contributes no references to the scanned module.
 	lm.md = nil
 	lm.entryAddr = 0
 	lm.base = 0
 	lm.mapSize = 0
-	clear(lm.syms)
-	clear(lm.offsets)
+	lm.mapHandle = 0
 	lm.syms = nil
 	lm.offsets = nil
 	lm.pclnData = nil
 	lm.ftabData = nil
 	lm.findFuncData = nil
 	lm.mem = nil
+	runtime.GC()
+	runtime.GC()
+	debug.FreeOSMemory()
+	if runtime.MyOSModuleInUse(unsafe.Pointer(md), base, size, skips) {
+		runtime.MyOSRestoreModuleUnload(tok)
+		lm.md = md
+		lm.entryAddr = entryAddr
+		lm.base = base
+		lm.mapSize = size
+		lm.mapHandle = mapHandle
+		lm.syms, lm.offsets = rebuildSymTables(path, base)
+		return fmt.Errorf("module still has references (goroutine, heap, or globals)")
+	}
 	for i, x := range loadedModules {
 		if x == lm {
 			copy(loadedModules[i:], loadedModules[i+1:])
@@ -1181,21 +1244,12 @@ func unloadModule(lm *loadedModule) error {
 			break
 		}
 	}
-	runtime.GC()
-	runtime.GC()
-	debug.FreeOSMemory()
-	if runtime.MyOSModuleInUse(unsafe.Pointer(md), base, size, skips) {
-		runtime.MyOSRestoreModuleUnload(tok)
-		return fmt.Errorf("module still has references (goroutine, heap, or globals)")
-	}
 	runtime.MyOSUnregisterModule(unsafe.Pointer(md))
 	runtime.MyOSDiscardModuleUnload(tok)
-	if lm.base != 0 {
-		r, _, err := unmapViewOfFileProc.Call(lm.base)
-		lm.base = 0
-		if lm.mapHandle != 0 {
-			_ = syscall.CloseHandle(syscall.Handle(lm.mapHandle))
-			lm.mapHandle = 0
+	if base != 0 {
+		r, _, err := unmapViewOfFileProc.Call(base)
+		if mapHandle != 0 {
+			_ = syscall.CloseHandle(syscall.Handle(mapHandle))
 		}
 		if r == 0 {
 			return err
