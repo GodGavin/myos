@@ -1,0 +1,422 @@
+# MyOS 模块管理 Demo 使用指南（从编译到 CLI 命令）
+
+本文档面向第一次接触 MyOS 的读者，给出**从构建 fork 工具链、构建宿主 loader、构建/复用 `.myx` 镜像，到运行模块管理 CLI demo** 的完整流程，并逐条解释 demo 中的命令与输出。
+
+- Demo 脚本：[research/verify/module-ctl-demo.txt](<research/verify/module-ctl-demo.txt>)
+- 完整参考输出：[research/verify/module-ctl-demo.out](<research/verify/module-ctl-demo.out>)
+- 命令解释器实现：[cmd/myoscore/ctl.go](<research/toolchain/go/src/cmd/myoscore/ctl.go>)
+- 宿主适配：Windows [cmd/myosmeta/main.go](<research/toolchain/go/src/cmd/myosmeta/main.go>)、Linux [cmd/myosmetalinux/main.go](<research/toolchain/go/src/cmd/myosmetalinux/main.go>)
+
+---
+
+## 1. Demo 能证明什么
+
+`ctl` 是宿主 loader 的**单进程模块管理命令模式**。所有命令都在同一个进程、同一个 Go Runtime、同一个堆内执行；代际、引用计数、路由由 `cmd/myoscore.GenerationManager` 管理，镜像映射、调用、物理卸载由各 OS 的 loader 完成。
+
+Demo 覆盖：
+
+| 能力 | Demo 中的体现 |
+|---|---|
+| 加载与运行 | `load` → `activate` → `run` |
+| 热更新 | `update <新代镜像>` 加载新代并切换默认路由 |
+| 回滚 / 再切换 | `rollback`、`switch <id>` |
+| 调用者引用计数 | `acquire` / `release`、`route acquire` / `route release` |
+| 排空与退役 | `drain`、`retire`；有引用时 `retire` 返回 `generation busy` |
+| 物理卸载拒绝 | `hold` 注册宿主侧 `uintptr` 引用后 `unload` 被拒（安全退役，映射保留） |
+| 物理卸载成功 | `drop` 后对已退役且无引用的干净代 `unload` 成功，映射释放 |
+| 命名路由 | `route set/switch/rollback/run/acquire/release/list` |
+| 跨代类型/itab 身份 | `call <id> myos/mod85.Type`、`call <id> myos/mod85.Itab` 两代地址相等 |
+| 状态观察 | `list`、`status` |
+
+> 物理卸载是**受限能力**：只有运行时能证明没有 goroutine、堆对象、全局变量引用时才允许解除映射；否则返回 `Busy`/拒绝，保留映射（安全退役）。
+
+---
+
+## 2. 前置条件
+
+- 平台：Windows 10/11 x64 或 Linux x64（amd64）；本文同时给出两端命令。
+- 仓库：`GodGavin/myos`（本地工作区示例路径 `C:\Users\gaowei1-tw\gofork-myos`）。
+- 工具：
+  - `bash`、`curl`、`tar`（Windows 可用 Git Bash 执行 `apply-fork.sh`）；
+  - 一个 bootstrap Go（CI 用 `actions/setup-go` 的 `stable`，当前为 go1.27.5），用于从源码构建 Go 1.26.0 fork；
+  - 已构建的 fork 工具链（仓库本地 `research/toolchain/go`），或按第 3.1 节从源码构建。
+- 仓库自带、可直接使用：
+  - 宿主：Windows `research/verify/bin/myosmeta.exe` + `myosmeta.exe.myosmanifest`；Linux `research/verify/bin/myosmetalinux` + `myosmetalinux.myosmanifest`（CI 构建；本地也保留了 `research/linux/myosmetalinux-keepall`）；
+  - 镜像：`research/proto/build/mod79a-meta.myx`、`mod79b-meta.myx`、`mod85a-meta.myx`、`mod85b-meta.myx`（以及 60+ 其他可移植镜像）；
+  - demo 脚本与参考输出：`research/verify/module-ctl-demo.txt`、`research/verify/module-ctl-demo.out`。
+
+> **只想先跑 demo？** 直接跳到[第 4 节](#4-运行-demo)。第 3 节是从源码构建的完整流程。
+
+---
+
+## 3. 从源码编译（完整流程）
+
+以下命令均假设当前目录是**仓库根目录**，并用 `<ABS>` 表示仓库根目录的绝对路径。
+
+### 3.1 构建 fork 工具链
+
+1. 下载 Go 1.26.0 源码并解压：
+
+   ```bash
+   # Linux
+   cd /tmp
+   curl -fsSLO https://go.dev/dl/go1.26.0.src.tar.gz
+   tar -xzf go1.26.0.src.tar.gz
+   # 得到 /tmp/go
+   ```
+
+   ```bat
+   rem Windows（Git Bash 或 cmd 均可下载解压）
+   cd /d %RUNNER_TEMP%
+   curl -fsSLO https://go.dev/dl/go1.26.0.src.tar.gz
+   tar -xzf go1.26.0.src.tar.gz
+   rem 得到 %RUNNER_TEMP%\go
+   ```
+
+2. 应用 MyOS fork 文件：
+
+   ```bash
+   # Linux
+   bash research/toolchain/apply-fork.sh /tmp/go linux
+   ```
+
+   ```bash
+   # Windows（Git Bash；路径用 / 或 %RUNNER_TEMP% 展开后的路径）
+   bash research/toolchain/apply-fork.sh "$RUNNER_TEMP/go" windows
+   ```
+
+   `apply-fork.sh` 会复制/注入：
+
+   - 共享核心 `cmd/myoscore`（镜像解析、重定位、moduledata 构造、manifest 校验、代际管理、`ctl` 解释器、基准）；
+   - 宿主 loader：`cmd/myosmeta`（Windows）、`cmd/myosmetalinux`（Linux）、`cmd/myosimage2`（独立镜像工具）、`cmd/myosgencheck`（共享核心自检）、`cmd/internal/myosimg`（共享镜像构建器）；
+   - 运行时：`runtime/myos_register.go`（模块注册/typemap/itab/卸载/跨代类型规范化/`MyOSGetItab` 等）；
+   - 链接器：`-myoskeepall`、`-myosmanifest`、`-myosout` 以及 `myosmanifest.go`、`myosimage.go`；
+   - 编译器：`compile_gotype.patch`（在 `prepareFunc` 中记录函数 Go 类型签名符号）；
+   - `encoding/json`、`reflect` 的模块缓存清理钩子；
+   - Linux 额外复制 `internal/poll/fd_unix.go`、`uring_linux.go`、`uring_stub.go` 并应用 `iface_debug.patch`；
+   - 注：`os/file_windows.go`、`internal/poll/fd_windows.go` 仅在 Windows 构建时生效。
+
+3. 构建工具链：
+
+   ```bash
+   # Linux
+   cd /tmp/go/src
+   GOROOT_BOOTSTRAP="$(go env GOROOT)" ./make.bash
+   ```
+
+   ```bat
+   rem Windows
+   cd /d %RUNNER_TEMP%\go\src
+   for /f "delims=" %%i in ('go env GOROOT') do set GOROOT_BOOTSTRAP=%%i
+   make.bat
+   ```
+
+   构建完成后工具链在 `/tmp/go/bin/go`（Windows：`%RUNNER_TEMP%\go\bin\go.exe`）。
+
+后续所有命令使用这套工具链，并设置：
+
+```bash
+export GOROOT=/tmp/go            # Windows: set GOROOT=%RUNNER_TEMP%\go
+export GOTOOLCHAIN=local
+export GOPROXY=off
+export CGO_ENABLED=0
+export GOOS=linux                # 或 windows
+export GOARCH=amd64
+```
+
+### 3.2 构建宿主 loader
+
+1. 生成完整标准库导入文件（让宿主保留并导出完整非 internal 标准库）：
+
+   ```bash
+   # Linux
+   GO="$GOROOT/bin/go" bash research/verify/gen-stdlib-imports.sh linux amd64 "$GOROOT/src/cmd/myosmetalinux/stdlib_all.go" main
+   ```
+
+   ```bash
+   # Windows（Git Bash）
+   GO="$GOROOT/bin/go.exe" bash research/verify/gen-stdlib-imports.sh windows amd64 "$GOROOT/src/cmd/myosmeta/stdlib_all.go" main
+   ```
+
+2. 构建宿主：
+
+   **Linux**
+
+   ```bash
+   export GOROOT=/tmp/go GOTOOLCHAIN=local GO111MODULE=off GOPROXY=off CGO_ENABLED=0 GOOS=linux GOARCH=amd64
+   mkdir -p research/verify/bin
+   "$GOROOT/bin/go" build \
+     -ldflags="-myoskeepall -myosmanifest=$PWD/research/verify/bin/myosmetalinux.myosmanifest" \
+     -o research/verify/bin/myosmetalinux cmd/myosmetalinux
+   ```
+
+   **Windows（cmd）**
+
+   ```bat
+   set GOROOT=%RUNNER_TEMP%\go
+   set GOTOOLCHAIN=local
+   set GO111MODULE=off
+   set GOPROXY=off
+   if not exist research\verify\bin mkdir research\verify\bin
+   set LDFLAGS=-myoskeepall -myosmanifest=research\verify\bin\myosmeta.exe.myosmanifest
+   "%GOROOT%\bin\go.exe" build -ldflags="%LDFLAGS%" -o research\verify\bin\myosmeta.exe cmd\myosmeta
+   ```
+
+   说明：
+
+   - `-myoskeepall` 保留全部符号，供宿主导出表使用；
+   - `-myosmanifest=<path>` 由 fork 链接器在链接时写出 `<path>`，包含所有 text/data 符号、ABI、`sig`（Go 类型签名）和 `abi_digest`；loader 启动时读取 `<exe>.myosmanifest` 并校验 build ID / ABI digest；
+   - **manifest 是链接副作用**：Go build cache 命中时链接器不会运行，旧 manifest 不会更新。构建时请使用**新的/绝对路径**的 `-myosmanifest`，或先删除旧文件；构建完成后确保 manifest 与 exe 同名（如 `myosmeta.exe` → `myosmeta.exe.myosmanifest`）；
+   - 产物：`research/verify/bin/myosmetalinux` + `.myosmanifest`，或 `research/verify/bin/myosmeta.exe` + `.myosmanifest`。
+
+3. 可选自检：`"$GOROOT/bin/go" run cmd/myosgencheck`（共享核心解析/重定位/manifest 校验自检）。
+
+### 3.3 构建 demo 镜像（可选；仓库已带预构建镜像）
+
+镜像由**模块对象**和**链接器直出 `.myx`** 两步生成。以 `mod79a`（gen1，`Run()=1`）为例：
+
+```bat
+rem Windows cmd；Linux 把路径换成 / 形式即可
+set GOROOT=%RUNNER_TEMP%\go
+set GOTOOLCHAIN=local
+set GOPROXY=off
+set GO111MODULE=on
+set GOOS=linux
+set GOARCH=amd64
+set CGO_ENABLED=0
+
+rem 1) 编译模块对象（业务代码只编译一次）
+"%GOROOT%\bin\go.exe" build -C research\proto\prog79a -gcflags=all=-l ^
+  -o "%CD%\research\proto\build\mod79a-linux.o" myos/mod79
+
+rem 2) 链接 metadata exe 的同一次链接中直接写出 .myx（-myosout）
+"%GOROOT%\bin\go.exe" build -C research\proto\prog79a -gcflags=all=-l ^
+  -ldflags="-myosout=%CD%\research\proto\build\mod79a-meta.myx -myosmoduleobjs=%CD%\research\proto\build\mod79a-linux.o -myosentry=myos/mod79.Run -myostarget=portable" ^
+  -o "%CD%\research\verify\bin\prog79a.exe" .\main
+```
+
+要点：
+
+- 第 2 步中，链接器在生成 metadata exe 的**同一次链接**里：
+  - 模块 text/data/relocs 来自原始模块对象（`-myosmoduleobjs`）；
+  - pclntab/rodata/gofunc 来自同一次链接的输出（metadata exe）；
+  - import 的 Go 类型签名/ABI 来自链接器 loader 的 `SymGoType`，写入 `.myx` 记录 9；
+  - `-myosentry` 指定入口符号，`-myostarget` 为 `portable`（可移植）或 `windows/amd64`、`linux/amd64` 等 OS-targeted 目标。
+- 同理构建：
+  - `mod79b`：`prog79b`，入口 `myos/mod79.Run`；
+  - `mod85a` / `mod85b`：`prog85a` / `prog85b`，入口 `myos/mod85.Run`（`Type()` / `Itab()` 用于跨代类型/itab 检查）。
+- **metadata exe 必须与模块对象使用相同 GOOS**（可移植镜像用 `GOOS=linux`）；混用 Windows metadata exe 可能报 `function size too small`。
+- 仓库自带镜像位于 `research/proto/build/`；62 个可移植镜像的 SHA256 记录在 [research/verify/portable-image-hashes.txt](<research/verify/portable-image-hashes.txt>)，可用 `bash research/verify/check-image-hashes.sh` 校验。
+- 单独加载一个镜像确认宿主正常：
+
+  ```bat
+  set MYOS_TEST=1
+  research\verify\bin\myosmeta.exe research\proto\build\mod79a-meta.myx
+  rem 期望末尾输出 meta-image-ok
+  ```
+
+### 3.4 准备 demo 脚本
+
+- 直接使用仓库自带 [research/verify/module-ctl-demo.txt](<research/verify/module-ctl-demo.txt>)，或复制为 `my-demo.txt` 修改；
+- 脚本格式：每行一条命令，`#` 开头为注释，空行忽略；
+- 脚本中的镜像路径是**相对路径**（`research/proto/build/...`），请在**仓库根目录**运行宿主。
+
+---
+
+## 4. 运行 Demo
+
+在仓库根目录执行：
+
+**Windows（cmd 或 PowerShell）**
+
+```bat
+research\verify\bin\myosmeta.exe ctl research\verify\module-ctl-demo.txt
+```
+
+**Linux**
+
+```bash
+research/verify/bin/myosmetalinux ctl research/verify/module-ctl-demo.txt
+```
+
+预期：
+
+- 输出约 164 行；每条命令先回显 `myos> <命令>`，随后是结果或 `error: ...`；
+- 完整参考输出见 [research/verify/module-ctl-demo.out](<research/verify/module-ctl-demo.out>)；
+- 关键标记（自动化脚本会检查）：
+  - `run gen 1: myos/mod79.Run() = 1`
+  - `run gen 2: myos/mod79.Run() = 2`
+  - `error: generation busy`
+  - `error: unload refused: module still has references (goroutine, heap, or globals)`
+  - `unload gen 2: ok (mapping released)`
+  - `run route api -> gen 3: myos/mod79.Run() = 2`
+  - `run route admin -> gen 4: myos/mod79.Run() = 1`
+  - `route api rolled back -> gen 3`
+  - `acquire route api: gen 3 refs=1`
+  - `release route api: gen 3 refs=0`
+  - `call gen 5 myos/mod85.Type(0,0) = <地址>` 与 `call gen 6 myos/mod85.Type(0,0) = <同一地址>`
+  - `call gen 5 myos/mod85.Itab(0,0) = <地址>` 与 `call gen 6 myos/mod85.Itab(0,0) = <同一地址>`
+
+自动化验证：
+
+- Windows：[research/verify/run-windows-native.ps1](<research/verify/run-windows-native.ps1>) 的 `module-ctl-demo` 步骤运行脚本并检查上述标记，输出 `module-ctl-demo-ok`；
+- Linux：[research/verify/run-linux-native.sh](<research/verify/run-linux-native.sh>) 的 `module-ctl-demo` 步骤同理；
+- CI 的 “Run .myx tests natively” 步骤包含该检查。
+
+---
+
+## 5. CLI 命令参考
+
+### 5.1 调用方式
+
+```text
+<loader> ctl <script>     # 从脚本文件读取命令
+<loader> ctl -            # 从 stdin 读取命令
+<loader> ctl              # 从 stdin 读取命令
+```
+
+- 每条命令执行前回显 `myos> <命令>`；
+- 单条命令失败只打印 `error: ...`，脚本继续执行（适合演示失败路径，如 Busy 退役、卸载拒绝）；
+- 所有命令在**同一进程**内共享代际、引用、路由状态。
+
+### 5.2 命令全集
+
+| 命令 | 参数 | 作用 | 成功输出 / 失败语义 |
+|---|---|---|---|
+| `load` | `<image.myx>` | 映射镜像并注册为一代（Ready） | `gen <id> loaded: <entry>` |
+| `update` | `<image.myx>` | 加载新代并切换默认路由 | `gen <id> loaded and switched: <entry>` |
+| `activate` / `switch` | `<id>` | 切换默认路由到指定代；旧 current 若不再被路由使用则变 Draining | `default route -> gen <id>` |
+| `rollback` | — | 默认路由回滚到上一代 | `default route rolled back -> gen <id>` |
+| `run` | `[id]` | 调用当前（或指定）代入口，返回 `int` | `run gen <id>: <entry>() = <n>`；已卸载代报错 |
+| `acquire` | `[id]` | 增加当前（或指定）代调用者引用 | `acquire gen <id>: refs=<n>` |
+| `release` | `[id]` | 减少引用 | `release gen <id>: refs=<n>` |
+| `drain` | `<id>` | 等待该代引用归零（要求 Draining/Retired） | `drained gen <id>: refs=0` |
+| `retire` | `<id>` | 退役（要求 Draining、refs=0、非 current、未被路由使用） | `retired gen <id>`；有引用 `error: generation busy`；状态不符 `error: invalid generation state` |
+| `hold` | `<id>` | 宿主侧登记一个指向该代入口的隐藏 `uintptr` 引用 | `hold gen <id>: host-side uintptr reference registered` |
+| `drop` | `<id>` | 移除 `hold` 登记 | `drop gen <id>: host-side reference removed` |
+| `unload` | `<id>` | 物理卸载（要求已 Retired 且无任何引用） | `unload gen <id>: ok (mapping released)`；否则 `error: unload refused: ...` 或 `generation <id> is not retired` |
+| `list` | — | 列出代际：id、entry、state、refs、flags（current/route/held/unmapped） | 表格 |
+| `status` | — | 输出 current、previous、命名路由、held 代 | 多行 |
+| `route list` | — | 列出命名路由 | `route <name> -> gen <id>` |
+| `route set` / `route switch` | `<name> <id>` | 绑定/切换命名路由 | `route <name> -> gen <id>` |
+| `route rollback` | `<name>` | 命名路由回滚到上一目标 | `route <name> rolled back -> gen <id>` |
+| `route acquire` | `<name>` | 通过路由获取引用（refs+1） | `acquire route <name>: gen <id> refs=<n>` |
+| `route release` | `<name>` | 释放路由引用 | `release route <name>: gen <id> refs=<n>` |
+| `route run` | `<name>` | 调用路由目标代入口 | `run route <name> -> gen <id>: <entry>() = <n>` |
+| `call` | `<id> <symbol> [a] [b]` | 调用模块任意符号（如 `myos/mod85.Type`） | `call gen <id> <symbol>(<a>,<b>) = <n>` |
+| `echo` | `<text>` | 原样输出文本 | `<text>` |
+| `sleep` | `<ms>` | 休眠毫秒 | — |
+| `help` | — | 列出命令名 | 一行 |
+
+### 5.3 代际状态机
+
+```text
+Ready ──activate/update/route set──► Active ──switch/rollback/route 切换──► Draining
+Draining ──drain（refs 归零）──► Retired ──unload（无引用）──► Unmapped
+```
+
+- `Active` 是默认路由当前目标；被命名路由引用的代即使不是 current 也保持 `Active`；
+- 一个代只有既不是 current、也未被任何命名路由使用、且 refs=0 时，才能从 `Draining` 进入 `Retired`；
+- `unload` 只接受 `Retired` 代；成功卸载后 `list` 中显示 `unmapped`，之后 `run`/`call` 该代会报 `generation <id> is unmapped`。
+
+---
+
+## 6. Demo 15 步逐条说明
+
+| 步骤 | 命令 | 目的 | 预期 |
+|---|---|---|---|
+| 1 | `load mod79a`；`list` | 加载 gen1（`Run()=1`） | gen1 `Ready` |
+| 2 | `activate 1`；`run`；`list` | 激活默认路由并运行 | `run gen 1 ... = 1`；gen1 `Active current` |
+| 3 | `update mod79b`；`run`；`list` | 热更新到 gen2（`Run()=2`） | gen2 `Active current`；gen1 `Draining`；`run = 2` |
+| 4 | `rollback`；`run` | 默认路由回滚 | `run gen 1 ... = 1` |
+| 5 | `switch 2`；`run`；`list` | 再切到 gen2 | `run gen 2 ... = 2` |
+| 6 | `acquire 1`；`retire 1` | 有引用时退役应被拒 | `acquire ... refs=1`；`error: generation busy` |
+| 7 | `release 1`；`drain 1`；`retire 1`；`list` | 释放、排空、退役 | `retired gen 1` |
+| 8 | `hold 1`；`unload 1` | 宿主侧隐藏 `uintptr` 引用使物理卸载被拒 | `error: unload refused: module still has references ...` |
+| 9 | `drop 1`；`run 1` | 移除隐藏引用；被拒后映射保留、仍可调用 | `run gen 1 ... = 1` |
+| 10 | `load mod79b`（gen3）；`switch 3`；`drain 2`；`retire 2`；`unload 2` | 对干净代完成物理卸载 | `unload gen 2: ok (mapping released)`；gen2 `unmapped` |
+| 11 | `load mod79a`（gen4）；`route set api 3`；`route set admin 4`；`route list`；`route run api/admin` | 命名路由绑定与运行 | `api -> gen 3`（`=2`），`admin -> gen 4`（`=1`） |
+| 12 | `route switch api 4`；`route run api`；`route rollback api`；`route run api` | 路由切换与回滚 | `api -> gen 4`（`=1`），回滚后 `api -> gen 3`（`=2`） |
+| 13 | `route acquire api`；`route release api`；`status` | 路由引用计数与状态 | `refs=1` → `refs=0`；`current=3 previous=2` |
+| 14 | `load mod85a`（gen5）；`load mod85b`（gen6）；`call 5/6 myos/mod85.Type`、`Itab` | 跨代类型/itab 身份 | 两代 `Type` 地址相同；两代 `Itab` 地址相同 |
+| 15 | `list`；`status` | 最终状态 | gen1/gen2 `Retired`（gen2 `unmapped`），gen3/gen4 `Active`（带 route 标记），gen5/gen6 `Ready` |
+
+> 第 8 步的拒绝是**预期行为**：`hold` 让宿主堆里保留一个指向 gen1 入口的 `uintptr`，运行时无法证明无引用，因此安全退役、保留映射。第 10 步选择**另一代干净模块 gen2** 演示成功卸载，是因为被拒绝卸载的句柄在准备阶段已被清理，同一句柄不支持重复 `unload`。
+
+---
+
+## 7. 写自己的管理脚本
+
+脚本就是一行一条命令的文本。示例（`my-script.txt`）：
+
+```text
+# 加载两代，切到新代，路由绑定，引用保护，排空退役，物理卸载
+load research/proto/build/mod79a-meta.myx
+activate 1
+run
+update research/proto/build/mod79b-meta.myx
+run
+route set api 2
+route run api
+acquire 1
+retire 1          # 预期 generation busy（gen1 仍有引用）
+release 1
+drain 1
+retire 1
+unload 1          # 预期 ok
+route switch api 2
+status
+```
+
+运行：
+
+```bat
+research\verify\bin\myosmeta.exe ctl my-script.txt
+```
+
+建议：
+
+- 先 `list` 确认代际 id，再对 id 操作；
+- `retire` 前确保：不是 current、未被命名路由使用、`refs=0`；
+- `unload` 前确保：状态为 `Retired`，没有 `hold`、没有后台 goroutine/堆引用；
+- 需要演示失败路径时直接写命令即可，脚本会在 `error:` 后继续。
+
+---
+
+## 8. 结果解读与边界
+
+- **物理卸载是受限能力**：被拒绝时模块仍映射、运行时注册恢复、可继续 `run`/`call`（安全退役）；但 loader 句柄在准备阶段已被清理，**同一句柄不支持重复 unload**。成功卸载演示使用另一代干净模块。
+- **已知偶发问题（收尾中）**：在“先拒绝一次卸载，再卸载另一代”的场景，Windows 上约 1/8 概率出现 `unload 2` 误拒（保守堆扫描读到 `fmt` 缓冲复用尾部残留的旧地址），可用 `MYOS_UNLOAD_DEBUG=1` 输出诊断；这是当前正在收尾的健壮性问题，如遇误拒可重跑，不影响命令语义与成功路径。
+- **跨代类型/itab**：类型身份按 `typesEqual`（包路径、类型名、结构）判定，与原生 Go/plugin `typelinksinit` 一致；首个加载代的描述符与 itab 为规范对象，后代同名同结构类型共享；方法表指向首代。修改类型名或结构得到不同类型。
+- **Windows 本地普通文件 pending 取消**：`CancelIoEx` 无法在 pending 期取消本地 NTFS 读（文档已记录）；确定性取消由命名管道 IOCP 测试覆盖，普通文件 close/error/短读由 mod84/mod87 覆盖。
+- **G7 比例**：`native ns/op ÷ module ns/op`（module/native 吞吐比），7 轮交替、每轮比值取中位数；计算类目标 0.97、I/O 类 0.90。
+- **未完成**：macOS 宿主（G8，下一步）、Go 版本升级（G9，最后处理）。
+
+---
+
+## 9. 常见问题
+
+| 现象 | 原因 / 处理 |
+|---|---|
+| manifest 未更新 / loader 报 build ID 或 ABI digest 不匹配 | `-myosmanifest` 是链接副作用；Go build cache 命中时链接器未运行。用新的/绝对路径的 manifest 路径重链，或先删除旧 manifest；确保 `<exe>.myosmanifest` 与 exe 同名 |
+| `-myosout` 没有生成 `.myx` | 同上，build cache 命中导致链接器未运行；使用新的 `-myosout`/`-o` 路径，或 `go clean -cache` 后重试 |
+| `function size too small: myos/modXX...` | metadata exe 与模块对象 GOOS 不一致；可移植镜像请用 `GOOS=linux` 构建 metadata exe（与 `modXX-linux.o` 一致） |
+| `ABI signature mismatch for ...` / `missing ABI signature` | 宿主 manifest 与镜像的 import 类型签名不一致；用同一套 fork 工具链重建宿主与镜像。负向测试可用 `MYOS_BAD_SIG=runtime.makeslice` 观察拒绝 |
+| `target mismatch: ...` | 镜像 target 与宿主 OS 不匹配；`portable` 可在 Linux/Windows amd64 加载，OS-targeted 镜像只能在对应 OS 加载 |
+| `run gen N` 报 `generation N is unmapped` | 该代已成功物理卸载，不能再次调用 |
+| `unload` 报 `generation N is not retired` | 先 `switch`/`drain`/`retire`，再 `unload` |
+| `retire` 报 `generation busy` | 还有 `acquire`/`route acquire` 引用未 `release` |
+| `retire` 报 `invalid generation state` | 该代仍是 current 或被命名路由使用，或尚未进入 `Draining` |
+| 想定位卸载拒绝原因 | 设置 `MYOS_UNLOAD_DEBUG=1` 再运行；会打印堆扫描命中的对象、地址、目标范围或 moduledata 链 |
+| 在非仓库根目录运行 `ctl` | 脚本里的 `research/proto/build/...` 是相对路径；请 `cd` 到仓库根目录，或改用绝对路径 |
+
+---
+
+## 10. 相关文档
+
+- [README.md](<README.md>)（中英双语入口）
+- [MyOS原始要求.md](<MyOS原始要求.md>)（唯一验收基线）
+- [MyOS原生模块技术规格书.md](<MyOS原生模块技术规格书.md>)
+- [MyOS原生模块原型验证报告.md](<MyOS原生模块原型验证报告.md>)
+- [MyOS宿主加载实现日志与跨OS移植指南.md](<MyOS宿主加载实现日志与跨OS移植指南.md>)
+- [MyOS模块语料清单.md](<MyOS模块语料清单.md>)（60+ 镜像与逐项验证点）
