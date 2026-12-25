@@ -577,6 +577,14 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "live" {
+		// Long-running service demo: myosmeta live [interval-ms] [cycles] [pathA] [pathB]
+		// cycles=0 (default) runs until Ctrl+C.
+		if err := myoscore.RunCtlString(ctlHost{exports: exports}, "live "+strings.Join(os.Args[2:], " ")); err != nil {
+			panic(err)
+		}
+		return
+	}
 	makeslice := syms["runtime.makeslice"]
 	morestack := reflect.ValueOf(hostMorestack).Pointer()
 	syms["runtime.morestack_noctxt"] = morestack
