@@ -1,9 +1,9 @@
 myos> echo === 1. load gen1 (mod79a: Run=1) ===
 === 1. load gen1 (mod79a: Run=1) ===
 myos> load research/proto/build/mod79a-meta.myx
-image-sha256=ab0f39dcc372e024a7c9c613212a36e1f8313f95a05d541daf49461b3446cbaf
-entry name="myos/mod79.Run" size=32 text=6 data=8 gofuncOff=8c2b0
-gen 1 loaded: myos/mod79.Run entry=0x7ff823520000
+image-sha256=0bc4950f22b0a31d038aba0d982f060ae6d46148016dcddea49706262e2407dc
+entry name="myos/mod79.Run" size=32 text=6 data=168 gofuncOff=88590
+gen 1 loaded: myos/mod79.Run
 myos> list
 id  entry                          state     refs  flags
 1   myos/mod79.Run                 Ready     0    
@@ -19,9 +19,9 @@ id  entry                          state     refs  flags
 myos> echo === 3. hot update: load gen2 (mod79b: Run=2) and switch ===
 === 3. hot update: load gen2 (mod79b: Run=2) and switch ===
 myos> update research/proto/build/mod79b-meta.myx
-image-sha256=f4392b3d5ca3aefbc1dfec0c882b36b6c10caa1df488e985731804fe145d4404
-entry name="myos/mod79.Run" size=32 text=6 data=8 gofuncOff=8c2b0
-gen 2 loaded and switched: myos/mod79.Run entry=0x7ff7a3520000
+image-sha256=ec101612072bfc733ce25247c5a93b4dabea300032c909edd09b7fecc7404215
+entry name="myos/mod79.Run" size=32 text=6 data=168 gofuncOff=88590
+gen 2 loaded and switched: myos/mod79.Run
 myos> run
 run gen 2: myos/mod79.Run() = 2
 myos> list
@@ -77,9 +77,9 @@ run gen 1: myos/mod79.Run() = 1
 myos> echo === 10. load gen3 (mod79b: Run=2), switch, drain/retire/unload gen2 ===
 === 10. load gen3 (mod79b: Run=2), switch, drain/retire/unload gen2 ===
 myos> load research/proto/build/mod79b-meta.myx
-image-sha256=f4392b3d5ca3aefbc1dfec0c882b36b6c10caa1df488e985731804fe145d4404
-entry name="myos/mod79.Run" size=32 text=6 data=8 gofuncOff=8c2b0
-gen 3 loaded: myos/mod79.Run entry=0x7ff803520000
+image-sha256=ec101612072bfc733ce25247c5a93b4dabea300032c909edd09b7fecc7404215
+entry name="myos/mod79.Run" size=32 text=6 data=168 gofuncOff=88590
+gen 3 loaded: myos/mod79.Run
 myos> switch 3
 default route -> gen 3
 myos> drain 2
@@ -96,9 +96,9 @@ id  entry                          state     refs  flags
 myos> echo === 11. named routes: load gen4 (mod79a: Run=1) ===
 === 11. named routes: load gen4 (mod79a: Run=1) ===
 myos> load research/proto/build/mod79a-meta.myx
-image-sha256=ab0f39dcc372e024a7c9c613212a36e1f8313f95a05d541daf49461b3446cbaf
-entry name="myos/mod79.Run" size=32 text=6 data=8 gofuncOff=8c2b0
-gen 4 loaded: myos/mod79.Run entry=0x7ff7c3520000
+image-sha256=0bc4950f22b0a31d038aba0d982f060ae6d46148016dcddea49706262e2407dc
+entry name="myos/mod79.Run" size=32 text=6 data=168 gofuncOff=88590
+gen 4 loaded: myos/mod79.Run
 myos> route set api 3
 route api -> gen 3
 myos> route set admin 4
@@ -133,21 +133,21 @@ route api -> gen 3
 myos> echo === 14. cross-gen symbols: load mod85a/b as gen5/gen6 ===
 === 14. cross-gen symbols: load mod85a/b as gen5/gen6 ===
 myos> load research/proto/build/mod85a-meta.myx
-image-sha256=3aa3e7e6c0500ea5d39f5ccd0cb73d94ea064339106dfcdd6afe4fef80454611
-entry name="myos/mod85.Run" size=64 text=6325 data=17256 gofuncOff=8c2d8
-gen 5 loaded: myos/mod85.Run entry=0x7ff7f3520010
+image-sha256=5c4a50befb2b9988ed1a6f38bc75c4d03c42101c631344320a3379adea5e7409
+entry name="myos/mod85.Run" size=64 text=6325 data=17256 gofuncOff=885b8
+gen 5 loaded: myos/mod85.Run
 myos> load research/proto/build/mod85b-meta.myx
-image-sha256=66a5f12f0c1430c9206d85da5122964f35d0557301bba79e194dd602049669c3
-entry name="myos/mod85.Run" size=64 text=6325 data=17256 gofuncOff=8c2d8
-gen 6 loaded: myos/mod85.Run entry=0x7ff7d3520010
+image-sha256=5c4a50befb2b9988ed1a6f38bc75c4d03c42101c631344320a3379adea5e7409
+entry name="myos/mod85.Run" size=64 text=6325 data=17256 gofuncOff=885b8
+gen 6 loaded: myos/mod85.Run
 myos> call 5 myos/mod85.Type
-call gen 5 myos/mod85.Type(0,0) = 140702915893688
+call gen 5 myos/mod85.Type(0,0) = 140700254673336
 myos> call 6 myos/mod85.Type
-call gen 6 myos/mod85.Type(0,0) = 140702915893688
+call gen 6 myos/mod85.Type(0,0) = 140700254673336
 myos> call 5 myos/mod85.Itab
-call gen 5 myos/mod85.Itab(0,0) = 140702915894048
+call gen 5 myos/mod85.Itab(0,0) = 140700254673696
 myos> call 6 myos/mod85.Itab
-call gen 6 myos/mod85.Itab(0,0) = 140702915894048
+call gen 6 myos/mod85.Itab(0,0) = 140700254673696
 myos> echo === 15. final state ===
 === 15. final state ===
 myos> list
