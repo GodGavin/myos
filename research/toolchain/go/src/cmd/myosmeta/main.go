@@ -574,6 +574,45 @@ func windowsIOCPCancelSelfTest() error {
 	return nil
 }
 
+// ctlHost adapts the loader to the module-management command interpreter.
+type ctlHost struct{ exports map[string]hostExport }
+
+var ctlHeld []uintptr
+
+func (h ctlHost) Load(path string) (string, uintptr, any, error) {
+	lm := loadModule(path, h.exports)
+	loadedModules = append(loadedModules, lm)
+	return lm.entryName, lm.entryAddr, lm, nil
+}
+func (ctlHost) Call(addr uintptr, a, b int) int { return callAdd(addr, a, b) }
+func (ctlHost) Sym(token any, name string) (uintptr, bool) {
+	lm, ok := token.(*loadedModule)
+	if !ok {
+		return 0, false
+	}
+	v, ok := lm.syms[name]
+	return v, ok
+}
+func (ctlHost) Unload(token any) error {
+	lm, ok := token.(*loadedModule)
+	if !ok {
+		return fmt.Errorf("bad module token")
+	}
+	return unloadModule(lm)
+}
+func (ctlHost) Hold(addr uintptr) { ctlHeld = append(ctlHeld, addr) }
+func (ctlHost) Drop(addr uintptr) {
+	for i, v := range ctlHeld {
+		if v == addr {
+			copy(ctlHeld[i:], ctlHeld[i+1:])
+			ctlHeld[len(ctlHeld)-1] = 0
+			ctlHeld = ctlHeld[:len(ctlHeld)-1]
+			return
+		}
+	}
+}
+func (ctlHost) Out(format string, args ...any) { fmt.Printf(format, args...) }
+
 func main() {
 	if os.Getenv("MYOS_WINDOWS_CANCEL_TEST") != "" {
 		if err := windowsIOCPCancelSelfTest(); err != nil {
@@ -616,6 +655,16 @@ func main() {
 	}
 	if strings.ToUpper("x") != "X" {
 		panic("strings.ToUpper sanity check")
+	}
+	if len(os.Args) > 1 && os.Args[1] == "ctl" {
+		script := ""
+		if len(os.Args) > 2 {
+			script = os.Args[2]
+		}
+		if err := myoscore.RunCtl(ctlHost{exports: exports}, script); err != nil {
+			panic(err)
+		}
+		return
 	}
 	if syms["runtime.morestack_noctxt"] != reflect.ValueOf(hostMorestack).Pointer() {
 		panic("host symbol base mismatch")
