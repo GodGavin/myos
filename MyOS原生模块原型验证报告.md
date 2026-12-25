@@ -2657,8 +2657,8 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - `live`：`ctl` 解释器与三端 loader 新增持续运行服务 demo（每 tick 服务 `api`/`admin`，每 4 tick 完整热更新/回滚/排空/退役/卸载，每 7 tick 演示引用保护），`cycles=0` 无限运行直到 Ctrl+C；CI 用 `live 100 8` 检查 `live-demo-ok ticks=8`。交互式 `ctl` 支持 `myos> ` 提示符与 `quit`/`exit`。
 - 模块示例源码：`research/proto/prog*` 全部 90+ 示例（293 个 `.go`/`go.mod`）已提交；`build-demo-modules.sh` 可从源码重建 demo 4 镜像；指南 3.3.1 列出完整源码。重建模块镜像无需重建宿主。
 - 镜像去本地路径：`rebuild-portable-images.py` 以 `-trimpath`、相对 `-ldflags`、对象哈希派生 `-buildid` 重建 62+3 镜像，镜像内不再含构建机路径/用户名，哈希清单更新。
-- macOS（G8）：**暂缓**。本轮不提交 macOS 宿主二进制/源码/workflow；待 Linux/Windows 测试稳定后再实现与验证（未验证的能力不宣称完成）。
-- 验证：Windows 本地 `live 100 8` 与完整脚本通过；Linux 由 `linux-native` CI 验证。
+- macOS（G8）：当时暂缓；后于 1.164 完成并在真实 macOS CI 验证（run 51833942697）。
+- 验证：Windows 本地 `live 100 8` 与完整脚本通过；Linux 由 `linux-native` CI 验证；macOS 由 `darwin-native` CI 验证。
 
 ### 1.162 物理卸载稳定性修复（GC 根 + 精确堆扫描）与 OS-targeted 镜像去路径
 
@@ -2674,6 +2674,14 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - **修复**：失败路径 `rwunlock(true)`，若返回 true（最后引用）则 `destroy()`；`apply-fork.sh` 复制 `internal/poll/fd_mutex.go`。
 - **验证**：`mod84` typed-unload 修复前 1/100 失败 → 修复后 **150/150** 通过；原生对照 100/100；`module-ctl-demo` 修复后 40/40，CI 脚本对 demo 重复 5 次；Windows 完整套件（bash 复现）通过。
 - **边界**：物理卸载引用扫描为受限能力（指针对象按 GC 位图精确扫描、noscan 对象保守扫描去尾字、`hold` 用指针槽）；隐藏原始 `uintptr` 不在可证明范围。
+
+### 1.164 macOS 宿主（G8）真实 macOS CI 验证通过
+
+- `cmd/myosmetadarwin`（darwin/amd64）：Mach-O 符号解析、hint-only `mmap`（无 `MAP_FIXED`）、`munmap`、无 io_uring、`meta-image-darwin-ok`。
+- 构建链：`apply-fork.sh darwin` 恢复；`sed -i` 改为可移植 `awk`（macOS BSD sed 兼容）；`check-image-hashes.sh` 回退 `shasum`。
+- 首次运行暴露 `MAP_FIXED` 覆盖第一代映射（`hot-gen1=2`、`route initial target mismatch`），改 hint-only 后修复。
+- 验证：`darwin-native`（`macos-15-intel`）run [51833942697](https://github.com/GodGavin/myos/actions/runs/51833942697) 全绿：60 可移植镜像 `meta-image-darwin-ok`、dynamic-load、unload-refuse、typed-unload ×5、target mismatch（windows/linux）、负向 manifest/ABI、hot-update + route table、cross-gen-type-itab、`module-ctl-demo`（5 次）、`live-demo`；同 commit `e9651755` Linux [51833942666](https://github.com/GodGavin/myos/actions/runs/51833942666)、Windows [51833942654](https://github.com/GodGavin/myos/actions/runs/51833942654) 全绿；`research/verify/bin/myosmetadarwin` + manifest 已提交。
+- 边界：macOS 无 io_uring；Apple Silicon 需 Rosetta 2；targeted 镜像按设计被拒。
 
 ## 2. 跨 OS 与宿主机制验证
 
