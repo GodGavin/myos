@@ -1784,6 +1784,21 @@ manifest 新增 `abi_digest`：
 
 CI：Linux [51614581970](https://github.com/GodGavin/myos/actions/runs/51614581970)、Windows [51615447257](https://github.com/GodGavin/myos/actions/runs/51615447257) 通过（60 镜像）。
 
+### 2.98 链接器直接输出 `.myx`：pre-asmb2 捕获实验后回退
+
+本轮再次尝试 `-myosout`，这次在 `asmb2` 前捕获 `loader.Data`/`loader.Relocs`，避免链接后数据已重定位的问题；输出阶段再读取最终可执行文件的 pclntab/rodata。
+
+发现：
+
+- 仅按 `SymPkg == myos/modN` 捕获会漏掉编译器生成的 `gclocals`、`arginfo`、`runtime.gcbits`、`type:.eqfunc*` 等符号；linker 会把这些内容去重到 `main`/`fmt`/`runtime` 等 host 包；
+- 按最终地址直接布局会得到数 GB 偏移；
+- 即使保留原始 reloc，类型描述符仍需正确保留 link-time 类型元数据布局和去重引用；
+- 测试中出现 `typesEqual`/`rtype.string` 的 slice bounds 错误，证明当前捕获/布局策略不足以保证类型安全。
+
+因此本轮未把 `-myosout` 原型留入仓库，已回退。正确方向需要在 **Go linker 的 object 输入边界** 导出未重定位模块 object 数据与 reloc，或在 linker 内部同时生成模块专用 pclntab/typelinks，不能简单从最终链接符号表后处理。
+
+最新稳定 CI 仍是 Linux [51614581970](https://github.com/GodGavin/myos/actions/runs/51614581970)、Windows [51515447257](https://github.com/GodGavin/myos/actions/runs/51515447257)。（注：Windows run 以 https://github.com/GodGavin/myos/actions/runs/51615447257 为准。）
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
