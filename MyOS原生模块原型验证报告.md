@@ -2687,7 +2687,9 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 
 - 已下载 Go 1.27.5 源码并应用 fork（`apply-fork.sh` 的 `awk` 插入、`compile_gotype.patch` 均成功）。
 - 已适配 `runtime/myos_register.go`：`moduledata.typelinks` 移除→`moduleTypelinks(md)`；`itablinks` 移除→`itaboffset/itabsize` + `addModuleItabs(md)`；`typemap` 改为 `map[*_type]*_type`；`MyOSLookupTypeMap`/`MyOSHostTypes` 同步。
-- 已确认的剩余阻塞：① `internal/poll/fd_windows.go`、`os/file_windows.go`、`internal/poll/fd_mutex.go` 的 1.26→1.27 差异（`operation.setOffset`、`rwlock(read,wait)`、`KeepFileCompletionModes` 等；fork 的 `os/file_windows.go` 需把 `shouldUseOverlapped` 移植到 1.27 版本）；② linker `ctxt` 字段变化（此前 `ctxt.typelink undefined`）；③ Go 1.27 类型描述符改为 `STYPE` 连续布局（`typedesclen`/`itaboffset`/`itabsize`，`moduleTypelinks` 扫描 `types+PtrSize..types+typedesclen`），当前 loader 依赖 1.26 的 `typelinks` 偏移表，需要在 loader/镜像层重设计（或由 linker 直出新的 types 段）。
+- 已打通：Go 1.27.5 源码 + fork 在 Windows 上 **`make.bat` 构建成功**（完整工具链）；fork linker 用 `-myosout` 直出 1.27 `.myx`（`mod79a-1275.myx`，619KB）；1.27 宿主可编译并运行到 `BuildModuleData`/`MyOSRegisterModule`。
+- 已完成的 1.27 适配：① `internal/poll/fd_windows.go`、`fd_mutex.go` 用 1.27 原版（1.27 `fd_mutex.go` 已含 `readWriteLock` 修复；1.26 fork 的 `fd_windows.go` 是 1.26 版，缺 `operation.setOffset`，不能覆盖 1.27）；② `os/file_windows.go` 用 1.27 原版并移植 `shouldUseOverlapped`（普通文件强制 `FILE_FLAG_OVERLAPPED`，走 IOCP）；③ `deadcode.go` 用 1.27 原版并只加 `-myoskeepall`（1.26 `deadcode.go` 的方法重定位解码与 1.27 类型描述符不兼容，曾 panic `"type:net/url.Values" has 7 method relocations for 0 methods`）；④ `encoding/json` 的 `MyOSPurgeModuleCaches` 加 `!goexperiment.jsonv2` / `goexperiment.jsonv2` 两个构建标签（1.27 默认启用 jsonv2，v1 的 `encoderCache`/`fieldCache` 不存在）；⑤ `runtime/myos_register.go` 适配（见上）。
+- 当前剩余阻塞：loader 的 `ModuleData` 镜像仍是 1.26 布局（1.27 `moduledata` 新增 `typedesclen`/`itaboffset`/`itabsize` 并改变字段偏移；宿主加载 1.27 镜像在 `modulesinit` 崩溃）；需按 1.27 `STYPE` 连续布局重建模块 types 区域并适配 `Relocate`/`typecanon`/`PatchCanonical*`。
 - 结论：Go 1.26 主线保持全绿；Go 1.27.5 升级未完成，不宣称可用。
 
 ## 2. 跨 OS 与宿主机制验证
