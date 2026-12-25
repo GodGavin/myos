@@ -1963,7 +1963,7 @@ CI：Linux [51761316825](https://github.com/GodGavin/myos/actions/runs/517613168
 4. **语义**：类型身份按 `typesEqual` 判定，与原生 Go/plugin `typelinksinit` 一致：包路径、类型名、结构相同即同一类型；首个加载代的描述符与 itab 成为规范对象。若后代修改了同名同结构类型的方法实现，规范 itab 的方法表仍指向首个加载代的方法（与 Go plugin 共享类型行为一致）；修改类型名或结构则得到不同类型。该边界在文档中明确记录，不把“跨代类型身份”说成“跨代方法实现可互换”。
 5. **测试**：mod85a/b 定义 `I interface{ M() int }`、`T struct{ V int }`、`func (T) M() int`；`Run()`/`Type()` 返回 `reflect.TypeOf(T{})` 指针，`Itab()` 返回 `var i I = T{}` 的 itab 指针；两镜像用 linker `-myosout` 重建并加入 hash 清单。Windows 本地：`hot-gen1-type=hot-gen2-type`、`hot-gen1-itab=hot-gen2-itab`；QEMU Linux 同样一致；双端脚本新增 `cross-gen-type-itab` 步骤，要求两个地址分别相等。
 
-CI：Linux CI_LINUX、Windows CI_WINDOWS。
+CI：Linux [51767699082](https://github.com/GodGavin/myos/actions/runs/51767699082)、Windows [51767717563](https://github.com/GodGavin/myos/actions/runs/51767717563)。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 
