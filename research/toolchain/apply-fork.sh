@@ -42,7 +42,6 @@ copyfile() {
 for d in \
   cmd/myosmeta \
   cmd/myosmetalinux \
-  cmd/myosmetadarwin \
   cmd/myosimage2 \
   cmd/myoscore \
   cmd/myosgencheck \
