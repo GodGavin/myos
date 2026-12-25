@@ -20,6 +20,7 @@ type RelocSymbol struct {
 type RelocImport struct {
 	Name string
 	ABI  uint32
+	Sig  string
 }
 
 // Reloc is the OS-independent relocation record.
@@ -43,6 +44,8 @@ type RelocState struct {
 	Imports        []RelocImport
 	Relocs         []Reloc
 	Exports        map[string]HostExport
+	HostSigs       map[string]string
+	SigAware       bool
 	TypesBase      uintptr
 	TypesLimit     uintptr
 
@@ -172,6 +175,18 @@ func Relocate(s *RelocState) {
 			exp, ok := s.Exports[name]
 			if !ok {
 				panic("unresolved host export: " + name)
+			}
+			if s.SigAware {
+				if hsig, ok := s.HostSigs[name]; ok && hsig != "" {
+					if imp.Sig == "" {
+						panic("missing ABI signature for " + name)
+					}
+					if imp.Sig != hsig {
+						panic(fmt.Sprintf("ABI signature mismatch for %s: image %q host %q", name, imp.Sig, hsig))
+					}
+				} else if imp.Sig != "" {
+					panic(fmt.Sprintf("host has no ABI signature for %s (image %q)", name, imp.Sig))
+				}
 			}
 			if typ == 7 && !strings.HasPrefix(name, "type:") && name != "runtime.morestack" && name != "runtime.morestack_noctxt" {
 				if exp.ABI != 1 {
