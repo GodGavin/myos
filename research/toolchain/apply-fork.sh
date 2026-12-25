@@ -58,7 +58,9 @@ for f in \
   sync/atomic/myos_alias.go \
   cmd/link/internal/ld/deadcode.go \
   cmd/link/internal/ld/main.go \
-  cmd/link/internal/ld/myosmanifest.go
+  cmd/link/internal/ld/myosmanifest.go \
+  encoding/json/myos_cache.go \
+  reflect/myos_cache.go
 do
   copyfile "$f"
 done
