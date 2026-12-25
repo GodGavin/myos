@@ -64,6 +64,15 @@ func myosScanWords(lo, hi, targetLo, targetHi uintptr) bool {
 	return false
 }
 
+func myosScanWordsSkipping(lo, hi, skipLo, skipHi, targetLo, targetHi uintptr) bool {
+	if lo < skipHi && hi > skipLo {
+		if lo < skipLo && myosScanWords(lo, skipLo, targetLo, targetHi) { return true }
+		if hi > skipHi && myosScanWords(skipHi, hi, targetLo, targetHi) { return true }
+		return false
+	}
+	return myosScanWords(lo, hi, targetLo, targetHi)
+}
+
 func myosIsRuntimeObject(obj, objEnd uintptr) bool {
 	for _, gp := range allgs {
 		if gp == nil { continue }
@@ -180,6 +189,8 @@ func MyOSModuleInUse(p unsafe.Pointer, base, size uintptr, skips []uintptr) bool
 		}
 	}
 	if !inUse {
+		m0Lo := uintptr(unsafe.Pointer(&m0))
+		m0Hi := m0Lo + unsafe.Sizeof(m{})
 		for md2 := &firstmoduledata; md2 != nil; md2 = md2.next {
 			if md2 == md {
 				continue
@@ -190,7 +201,7 @@ func MyOSModuleInUse(p unsafe.Pointer, base, size uintptr, skips []uintptr) bool
 				{md2.noptrdata, md2.enoptrdata},
 				{md2.noptrbss, md2.enoptrbss},
 			} {
-				if r[0] < r[1] && myosScanWords(r[0], r[1], targetLo, targetHi) {
+				if r[0] < r[1] && myosScanWordsSkipping(r[0], r[1], m0Lo, m0Hi, targetLo, targetHi) {
 					inUse = true
 					break
 				}
