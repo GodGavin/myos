@@ -377,4 +377,20 @@ if [ $rc -ne 0 ] || ! echo "$out" | grep -q 'module-hot-update-ok' || ! echo "$o
   exit 1
 fi
 
+echo "=== cross-gen-type-itab"
+set +e
+out="$(MYOS_TEST=1 MYOS_IMAGES="$ROOT/research/proto/build/mod85a-meta.myx,$ROOT/research/proto/build/mod85b-meta.myx" "$LOADER" 2>&1)"
+rc=$?
+set -e
+echo "$out" | grep -E 'hot-gen1-type|hot-gen2-type|hot-gen1-itab|hot-gen2-itab|module-hot-update-ok' | tail -6
+t1="$(echo "$out" | sed -n 's/^hot-gen1-type=//p' | head -1)"
+t2="$(echo "$out" | sed -n 's/^hot-gen2-type=//p' | head -1)"
+i1="$(echo "$out" | sed -n 's/^hot-gen1-itab=//p' | head -1)"
+i2="$(echo "$out" | sed -n 's/^hot-gen2-itab=//p' | head -1)"
+if [ $rc -ne 0 ] || [ -z "$t1" ] || [ "$t1" != "$t2" ] || [ -z "$i1" ] || [ "$i1" != "$i2" ]; then
+  echo "FAIL cross-gen-type-itab t1=$t1 t2=$t2 i1=$i1 i2=$i2" >&2
+  exit 1
+fi
+echo "cross-gen-type-itab-ok"
+
 echo "all linux-native tests passed"
