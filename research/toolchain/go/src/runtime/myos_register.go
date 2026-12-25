@@ -443,9 +443,11 @@ func myosIsModulePrivate(t *_type) bool {
 	return len(p) >= 5 && p[:5] == "myos/"
 }
 
-// myosTypelinksInitModule is a prototype of module-private type identity.
-// Host types are de-duplicated; types in the myos/ namespace are kept
-// distinct per module until explicit cross-generation type versioning exists.
+// myosTypelinksInitModule canonicalizes identical types across modules using
+// typesEqual. This includes myos/ named types: two modules that define the
+// same package path, type name and structure share one descriptor (and one
+// typemap target), matching native Go's type identity rules. The loader
+// rewrites static references to the canonical descriptor after registration.
 func myosTypelinksInitModule(md *moduledata) {
 	typehash := make(map[uint32][]*_type)
 	modules := activeModules()
@@ -460,7 +462,7 @@ func myosTypelinksInitModule(md *moduledata) {
 			} else {
 				t = prev.typemap[typeOff(tl)]
 			}
-			if t == nil || myosIsModulePrivate(t) {
+			if t == nil {
 				continue
 			}
 			found := false
@@ -483,17 +485,23 @@ func myosTypelinksInitModule(md *moduledata) {
 	}
 	for _, tl := range md.typelinks {
 		t := (*_type)(unsafe.Pointer(md.types + uintptr(tl)))
-		if !myosIsModulePrivate(t) {
-			for _, candidate := range typehash[t.Hash] {
-				seen := map[_typePair]struct{}{}
-				if typesEqual(t, candidate, seen) {
-					t = candidate
-					break
-				}
+		for _, candidate := range typehash[t.Hash] {
+			seen := map[_typePair]struct{}{}
+			if typesEqual(t, candidate, seen) {
+				t = candidate
+				break
 			}
 		}
 		md.typemap[typeOff(tl)] = t
 	}
+}
+
+// MyOSGetItab returns the runtime's canonical itab for an interface and
+// concrete type, creating it if necessary. The loader uses it after type
+// canonicalization to point static interface conversions at the same itab
+// across module generations.
+func MyOSGetItab(inter, typ unsafe.Pointer) unsafe.Pointer {
+	return unsafe.Pointer(getitab((*interfacetype)(inter), (*_type)(typ), false))
 }
 
 // MyOSLookupTypeMap exposes the module typemap for prototype verification.
