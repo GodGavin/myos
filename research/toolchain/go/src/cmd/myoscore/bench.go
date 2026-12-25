@@ -154,7 +154,7 @@ func benchPair(name string, ops int, nativeFn, moduleFn func() int) float64 {
 	// throughput ratios. The I/O benchmark is sensitive to cache/scheduling
 	// noise; a median of ratios is far more stable than dividing medians of
 	// separately collected samples.
-	const trials = 5
+	const trials = 7
 	var ns, ms [trials]int64
 	var ratios [trials]float64
 	for trial := 0; trial < trials; trial++ {
@@ -208,14 +208,14 @@ func RunBench(entryName string, entryAddr uintptr, call func(uintptr, int, int) 
 	case "myos/mod14.MaxInt":
 		benchPair("MaxInt", 10000000, func() int { return benchNativeMax(3, 7) }, func() int { return call(entryAddr, 3, 7) })
 	case "myos/mod86.Run":
-		ratio := benchPair("mod86.Run", 10, benchNativeCompute, func() int { return call(entryAddr, 0, 0) })
+		ratio := benchPair("mod86.Run", 50, benchNativeCompute, func() int { return call(entryAddr, 0, 0) })
 		if ratio >= 0.97 {
 			fmt.Printf("g7-compute-ok ratio=%.3f target=0.970\n", ratio)
 		} else {
 			fmt.Printf("g7-compute-fail ratio=%.3f target=0.970\n", ratio)
 		}
 	case "myos/mod88.Run":
-		ratio := benchPair("mod88.Run", 100, benchNativeMod88, func() int { return call(entryAddr, 0, 0) })
+		ratio := benchPair("mod88.Run", 300, benchNativeMod88, func() int { return call(entryAddr, 0, 0) })
 		if ratio >= 0.90 {
 			fmt.Printf("g7-io-ok ratio=%.3f target=0.900\n", ratio)
 		} else {
