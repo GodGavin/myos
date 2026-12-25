@@ -35,13 +35,13 @@ Demo 覆盖：
 ## 2. 前置条件
 
 - 平台：Windows 10/11 x64 或 Linux x64（amd64）；本文同时给出两端命令。
-- 仓库：`GodGavin/myos`（本地工作区示例路径 `C:\Users\gaowei1-tw\gofork-myos`）。
+- 仓库：`GodGavin/myos`（本地示例路径 `<repo-root>`，如 `C:\work\myos` 或 `/home/user/myos`）。
 - 工具：
   - `bash`、`curl`、`tar`（Windows 可用 Git Bash 执行 `apply-fork.sh`）；
   - 一个 bootstrap Go（CI 用 `actions/setup-go` 的 `stable`，当前为 go1.27.5），用于从源码构建 Go 1.26.0 fork；
   - 已构建的 fork 工具链（仓库本地 `research/toolchain/go`），或按第 3.1 节从源码构建。
-- 仓库自带、可直接使用：
-  - 宿主：Windows `research/verify/bin/myosmeta.exe` + `myosmeta.exe.myosmanifest`；Linux `research/verify/bin/myosmetalinux` + `myosmetalinux.myosmanifest`（CI 构建；本地也保留了 `research/linux/myosmetalinux-keepall`）；
+- 仓库自带、可直接使用（已提交到 `research/verify/bin/`）：
+  - 宿主：Windows `research/verify/bin/myosmeta.exe` + `myosmeta.exe.myosmanifest`；Linux `research/verify/bin/myosmetalinux` + `myosmetalinux.myosmanifest`；
   - 镜像：`research/proto/build/mod79a-meta.myx`、`mod79b-meta.myx`、`mod85a-meta.myx`、`mod85b-meta.myx`（以及 60+ 其他可移植镜像）；
   - demo 脚本与参考输出：`research/verify/module-ctl-demo.txt`、`research/verify/module-ctl-demo.out`。
 
