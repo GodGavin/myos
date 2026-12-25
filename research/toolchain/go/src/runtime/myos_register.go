@@ -5,6 +5,37 @@ import "unsafe"
 // pinnedTypemapOwners tracks which module owns each map in pinnedTypemaps.
 var pinnedTypemapOwners []*moduledata
 
+// myosPinnedModules keeps every registered module's moduledata reachable from
+// a GC root. The runtime chain (firstmoduledata.next / modulesSlice) is not a
+// reliable GC root across unlink/relink during a refused unload: the loader
+// drops its own references before the reference scan, so without this pin a
+// GC during the scan can free a module's moduledata and leave a dangling
+// pointer in the chain (observed as a crash in MyOSModuleInUse).
+var myosPinnedModules []*moduledata
+
+func myosPinModule(md *moduledata) {
+	for _, m := range myosPinnedModules {
+		if m == md {
+			return
+		}
+	}
+	myosPinnedModules = append(myosPinnedModules, md)
+	if MyOSUnloadDebug {
+		println("myosPin md", uintptr(unsafe.Pointer(md)), "pinned", len(myosPinnedModules))
+	}
+}
+
+func myosUnpinModule(md *moduledata) {
+	for i, m := range myosPinnedModules {
+		if m == md {
+			copy(myosPinnedModules[i:], myosPinnedModules[i+1:])
+			myosPinnedModules[len(myosPinnedModules)-1] = nil
+			myosPinnedModules = myosPinnedModules[:len(myosPinnedModules)-1]
+			return
+		}
+	}
+}
+
 // MyOSUnloadDebug enables diagnostic output for physical-unload reference scans.
 var MyOSUnloadDebug bool
 
@@ -25,6 +56,10 @@ func MyOSSetDebugItab(v bool) { MyOSDebugItab = v }
 func MyOSRegisterModule(p unsafe.Pointer) {
 	w := stopTheWorld(stwUnknown)
 	md := (*moduledata)(p)
+	if MyOSUnloadDebug {
+		println("myosRegister md", uintptr(unsafe.Pointer(md)), "last", uintptr(unsafe.Pointer(lastmoduledatap)))
+	}
+	myosPinModule(md)
 	md.next = nil
 	lastmoduledatap.next = md
 	lastmoduledatap = md
@@ -117,11 +152,27 @@ func myosIsRuntimeObject(obj, objEnd uintptr) bool {
 
 func myosHeapHasRef(targetLo, targetHi, skipLo, skipHi uintptr, skips []uintptr) bool {
 	ptrSize := unsafe.Sizeof(uintptr(0))
+	found := false
+	check := func(obj, addr, elemsize uintptr, noscan bool) bool {
+		v := *(*uintptr)(unsafe.Pointer(addr))
+		if !myosWordInRange(v, targetLo, targetHi) {
+			return false
+		}
+		if MyOSUnloadDebug {
+			println("myosUnload: heap obj", obj, "size", elemsize, "off", addr-obj, "val", v, "targetLo", targetLo, "targetHi", targetHi, "noscan", noscan)
+			for k := uintptr(0); k < elemsize && k < 128; k += ptrSize {
+				println("  word", k, *(*uintptr)(unsafe.Pointer(obj+k)))
+			}
+			return true
+		}
+		return true
+	}
 	for _, s := range mheap_.allspans {
 		if s == nil || s.state.get() != mSpanInUse || s.allocBits == nil || s.elemsize == 0 || s.nelems == 0 {
 			continue
 		}
 		base := s.base()
+		noscan := s.spanclass.noscan()
 		for i := uintptr(0); i < uintptr(s.nelems); i++ {
 			if s.isFree(i) {
 				continue
@@ -144,21 +195,47 @@ func myosHeapHasRef(targetLo, targetHi, skipLo, skipHi uintptr, skips []uintptr)
 			if skip {
 				continue
 			}
-			for addr := obj; addr+ptrSize <= objEnd; addr += ptrSize {
-				v := *(*uintptr)(unsafe.Pointer(addr))
-				if myosWordInRange(v, targetLo, targetHi) {
-					if MyOSUnloadDebug {
-						println("myosUnload: heap obj", obj, "size", s.elemsize, "off", addr-obj, "val", v, "targetLo", targetLo, "targetHi", targetHi)
-						for k := uintptr(0); k < s.elemsize && k < 128; k += ptrSize {
-							println("  word", k, *(*uintptr)(unsafe.Pointer(obj+k)))
+			if noscan {
+				// Scan non-pointer objects conservatively, but never the last
+				// word. For a noscan object whose requested size is smaller
+				// than its size class, the trailing padding word can retain a
+				// stale module address from a previous occupant of the slot;
+				// that word is not a live reference. (A one-word slot has no
+				// padding and is still scanned.)
+				limit := objEnd
+				if s.elemsize > ptrSize {
+					limit = objEnd - ptrSize
+				}
+				for addr := obj; addr < limit; addr += ptrSize {
+					if check(obj, addr, s.elemsize, true) {
+						if !MyOSUnloadDebug {
+							return true
 						}
+						found = true
 					}
-					return true
+				}
+				continue
+			}
+			// Pointer-containing object: scan exactly the GC pointer slots
+			// from the object's type bitmap, so padding is never inspected.
+			tp := s.typePointersOfUnchecked(obj)
+			for {
+				var addr uintptr
+				if tp, addr = tp.nextFast(); addr == 0 {
+					if tp, addr = tp.next(objEnd); addr == 0 {
+						break
+					}
+				}
+				if check(obj, addr, s.elemsize, false) {
+					if !MyOSUnloadDebug {
+						return true
+					}
+					found = true
 				}
 			}
 		}
 	}
-	return false
+	return found
 }
 
 func MyOSModuleInUse(p unsafe.Pointer, base, size uintptr, skips []uintptr) bool {
@@ -204,11 +281,18 @@ func MyOSModuleInUse(p unsafe.Pointer, base, size uintptr, skips []uintptr) bool
 		}
 	}
 	if !inUse {
+		if MyOSUnloadDebug {
+			println("myosPinned len", len(myosPinnedModules), "target", uintptr(unsafe.Pointer(md)))
+			for _, pm := range myosPinnedModules {
+				println("  pinned", uintptr(unsafe.Pointer(pm)))
+			}
+		}
 		m0Lo := uintptr(unsafe.Pointer(&m0))
 		m0Hi := m0Lo + unsafe.Sizeof(m{})
 		for md2 := &firstmoduledata; md2 != nil; md2 = md2.next {
 			if MyOSUnloadDebug {
 				println("myosUnload: chain md2", uintptr(unsafe.Pointer(md2)))
+				println("myosUnload: chain next", uintptr(unsafe.Pointer(md2.next)))
 			}
 			if md2 == md {
 				continue
@@ -280,8 +364,14 @@ func myosUnlinkModuleLocked(md *moduledata) (*moduledata, *moduledata) {
 	for prev.next != nil && prev.next != md {
 		prev = prev.next
 	}
-	if prev.next != md { return nil, nil }
+	if prev.next != md {
+		if MyOSUnloadDebug { println("myosUnlink: not in chain md", uintptr(unsafe.Pointer(md))) }
+		return nil, nil
+	}
 	next := md.next
+	if MyOSUnloadDebug {
+		println("myosUnlink md", uintptr(unsafe.Pointer(md)), "prev", uintptr(unsafe.Pointer(prev)), "next", uintptr(unsafe.Pointer(next)))
+	}
 	prev.next = next
 	if lastmoduledatap == md { lastmoduledatap = prev }
 	md.next = nil
@@ -290,6 +380,9 @@ func myosUnlinkModuleLocked(md *moduledata) (*moduledata, *moduledata) {
 }
 
 func myosRelinkModuleLocked(md *moduledata, prev, next *moduledata) {
+	if MyOSUnloadDebug {
+		println("myosRelink md", uintptr(unsafe.Pointer(md)), "prev", uintptr(unsafe.Pointer(prev)), "next", uintptr(unsafe.Pointer(next)))
+	}
 	if prev == nil { return }
 	md.next = next
 	prev.next = md
@@ -443,6 +536,7 @@ func MyOSUnregisterModule(p unsafe.Pointer) {
 	md := (*moduledata)(p)
 	myosDropTypemap(md)
 	myosUnlinkModuleLocked(md)
+	myosUnpinModule(md)
 	startTheWorld(w)
 }
 
