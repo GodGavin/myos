@@ -2,7 +2,8 @@
 
 本文档列出仓库中已构建并验证的可移植 `.myx` 镜像及逐项验证点；README 只保留摘要与入口。
 
-- 镜像目录：`research/proto/build/`
+- 镜像目录：`research/proto/build/`；**示例模块源码**：`research/proto/prog*`（90+ 模块，293 个 `.go`/`go.mod`；`progN` 对应 `modN`）
+- 从源码重建全部镜像：[research/verify/rebuild-portable-images.py](<research/verify/rebuild-portable-images.py>)；重建 demo 4 镜像：[research/verify/build-demo-modules.sh](<research/verify/build-demo-modules.sh>)
 - 哈希清单：[research/verify/portable-image-hashes.txt](<research/verify/portable-image-hashes.txt>)（62 个镜像；`bash research/verify/check-image-hashes.sh` 校验）
 - 逐项验证脚本：[research/verify/run-linux-native.sh](<research/verify/run-linux-native.sh>)、[research/verify/run-windows-native.ps1](<research/verify/run-windows-native.ps1>)
 - 完整验证记录：[MyOS原生模块原型验证报告.md](<MyOS原生模块原型验证报告.md>)
