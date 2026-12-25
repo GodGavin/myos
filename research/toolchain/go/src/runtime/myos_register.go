@@ -64,6 +64,33 @@ func myosScanWords(lo, hi, targetLo, targetHi uintptr) bool {
 	return false
 }
 
+func myosIsRuntimeObject(obj, objEnd uintptr) bool {
+	for _, gp := range allgs {
+		if gp == nil { continue }
+		lo := uintptr(unsafe.Pointer(gp))
+		if obj < lo+unsafe.Sizeof(g{}) && objEnd > lo { return true }
+	}
+	for mp := allm; mp != nil; mp = mp.alllink {
+		lo := uintptr(unsafe.Pointer(mp))
+		if obj < lo+unsafe.Sizeof(m{}) && objEnd > lo { return true }
+	}
+	for _, pp := range allp {
+		if pp == nil { continue }
+		lo := uintptr(unsafe.Pointer(pp))
+		if obj < lo+unsafe.Sizeof(p{}) && objEnd > lo { return true }
+		if pp.mcache != nil {
+			lo = uintptr(unsafe.Pointer(pp.mcache))
+			if obj < lo+unsafe.Sizeof(mcache{}) && objEnd > lo { return true }
+		}
+	}
+	for _, sp := range mheap_.allspans {
+		if sp == nil { continue }
+		lo := uintptr(unsafe.Pointer(sp))
+		if obj < lo+unsafe.Sizeof(mspan{}) && objEnd > lo { return true }
+	}
+	return false
+}
+
 func myosHeapHasRef(targetLo, targetHi, skipLo, skipHi uintptr, skips []uintptr) bool {
 	ptrSize := unsafe.Sizeof(uintptr(0))
 	for _, s := range mheap_.allspans {
@@ -75,12 +102,12 @@ func myosHeapHasRef(targetLo, targetHi, skipLo, skipHi uintptr, skips []uintptr)
 			if s.isFree(i) {
 				continue
 			}
-			if !s.markBitsForIndex(i).isMarked() {
-				continue
-			}
 			obj := base + i*s.elemsize
 			objEnd := obj + s.elemsize
 			if obj < skipHi && objEnd > skipLo {
+				continue
+			}
+			if myosIsRuntimeObject(obj, objEnd) {
 				continue
 			}
 			skip := false
@@ -191,6 +218,7 @@ func myosDropTypemap(md *moduledata) {
 		oldMaps[i] = nil
 		oldOwners[i] = nil
 	}
+	clear(md.typemap)
 	md.typemap = nil
 }
 
