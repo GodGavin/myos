@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Apply the MyOS Go fork files to a fresh Go source tree.
-# Usage: apply-fork.sh <go-root> <linux|windows|darwin>
+# Usage: apply-fork.sh <go-root> <linux|windows>
 set -euo pipefail
 
 if [ "$#" -lt 2 ]; then
-  echo "usage: $0 <go-root> <linux|windows|darwin>" >&2
+  echo "usage: $0 <go-root> <linux|windows>" >&2
   exit 2
 fi
 
 GO_ROOT=$1
 MODE=$2
 case "$MODE" in
-  linux|windows|darwin) ;;
+  linux|windows) ;;
   *) echo "unsupported mode: $MODE" >&2; exit 2 ;;
 esac
 
@@ -81,7 +81,7 @@ if ! grep -q 'Record the function.s Go signature type for MyOS ABI manifests' "$
   (cd "$GO_ROOT" && patch -p1 < "$REPO_ROOT/research/proto/runtime_patch/compile_gotype.patch")
 fi
 
-if [ "$MODE" = "linux" ] || [ "$MODE" = "darwin" ]; then
+if [ "$MODE" = "linux" ]; then
   for f in \
     internal/poll/fd_unix.go \
     internal/poll/uring_linux.go \
