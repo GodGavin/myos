@@ -660,6 +660,10 @@ UnloadModule(handle) -> status
 
 168. **跨代类型与 itab 身份**：运行时 `myosTypelinksInitModule` 对 `myos/` 类型执行跨模块 `typesEqual` 规范化（`MyOSHostTypes` 仍排除 `myos/`）；loader 在注册后运行 `PatchCanonicalTypeRefs`/`PatchCanonicalItabRefs`，只对不在 `state.Exports` 中的模块本地类型重写静态类型引用（R_ADDR、PC 相对；规范描述符超 32 位范围时 LEA→类型槽 MOV；宿主类型已由 `Relocate` 处理，重复补丁曾导致 mod36 panic），并重写 `go:itab.*` 静态引用（运行时新增 `MyOSGetItab` 取规范 itab）。mod85a/b（`I`/`T`/`M`，`Run`/`Type` 返回类型指针，`Itab` 返回 itab 指针）用 `-myosout` 重建并加入 hash 清单；Windows 本地与 QEMU Linux 均 `hot-gen1-type=hot-gen2-type`、`hot-gen1-itab=hot-gen2-itab`；双端脚本新增 `cross-gen-type-itab` 检查。语义按原生 Go/plugin：首个加载代的描述符/itab 为规范对象，方法表指向该代；修改类型名或结构得到不同类型。CI Linux [51767699082](https://github.com/GodGavin/myos/actions/runs/51767699082)、Windows [51767717563](https://github.com/GodGavin/myos/actions/runs/51767717563)。
 
+169. **应用模块管理命令**：双端宿主新增 `ctl <script>` 单进程命令模式（`cmd/myoscore/ctl.go` + loader `CtlHost` 适配）；命令覆盖 load/update/activate/switch/rollback/run/acquire/release/drain/retire/hold/drop/unload/list/status/route list|set|switch|rollback|acquire|release|run/call/echo/sleep/help；[module-ctl-demo.txt](<research/verify/module-ctl-demo.txt>) 15 步完整 demo 覆盖热更新、回滚、Busy 退役、排空、物理卸载拒绝与成功、命名路由、引用计数、跨代 Type/Itab 相等；Windows 本地与 QEMU Linux 均通过；双端脚本新增 `module-ctl-demo` 检查（`module-ctl-demo-ok`）。CI Linux CI_LINUX、Windows CI_WINDOWS。
+
+170. **G7 比例口径修正**：G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例；原 `bench.go` 用 `module ns/op ÷ native ns/op` 并检查 `>=`，方向反了（模块更快时失败、更慢时通过）。现改为 `native ns/op ÷ module ns/op` 并保持 `>= 0.97/0.90`；基准改为 5 轮交替、每轮比值取中位数（mod88 ops=100）；本地连续 3 次 mod86 1.013/0.982/1.015、mod88 1.024/1.007/1.000 均通过。CI Linux CI_LINUX、Windows CI_WINDOWS。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
