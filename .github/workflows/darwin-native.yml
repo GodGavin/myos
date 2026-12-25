@@ -1,0 +1,55 @@
+name: darwin-native
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  darwin-native:
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup bootstrap Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Prepare patched Go source
+        run: |
+          set -eux
+          cd "$RUNNER_TEMP"
+          curl -fsSLO https://go.dev/dl/go1.26.0.src.tar.gz
+          tar -xzf go1.26.0.src.tar.gz
+          bash "$GITHUB_WORKSPACE/research/toolchain/apply-fork.sh" "$RUNNER_TEMP/go" darwin
+
+      - name: Build patched Go toolchain
+        run: |
+          cd "$RUNNER_TEMP/go/src"
+          GOROOT_BOOTSTRAP="$(go env GOROOT)" ./make.bash
+
+      - name: Build Darwin host loader
+        run: |
+          set -eux
+          ROOT="$GITHUB_WORKSPACE"
+          export GOROOT="$RUNNER_TEMP/go"
+          export GOTOOLCHAIN=local
+          export GO111MODULE=off
+          export GOPROXY=off
+          export CGO_ENABLED=0
+          export GOOS=darwin
+          export GOARCH=amd64
+          mkdir -p "$ROOT/research/verify/bin"
+          GO="$GOROOT/bin/go" bash "$ROOT/research/verify/gen-stdlib-imports.sh" darwin amd64 "$GOROOT/src/cmd/myosmetadarwin/stdlib_all.go" main
+          "$GOROOT/bin/go" build -trimpath \
+            -ldflags="-myoskeepall -myosmanifest=$ROOT/research/verify/bin/myosmetadarwin.myosmanifest" \
+            -o "$ROOT/research/verify/bin/myosmetadarwin" cmd/myosmetadarwin
+
+      - name: Verify portable image hashes
+        run: bash research/verify/check-image-hashes.sh
+
+      - name: Run .myx tests natively on macOS
+        run: bash research/verify/run-darwin-native.sh
