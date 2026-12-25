@@ -1812,6 +1812,27 @@ CI：Linux [51614581970](https://github.com/GodGavin/myos/actions/runs/516145819
 
 因此本轮已回退 manifest 扩展和直出原型；现有稳定 manifest 与 CI 不变。后续要完成 linker 直出，应处理 PE 数据 RVA 归一化、object 边界、去重符号借用及模块专用 pclntab。
 
+### 2.100 保守堆引用扫描与隐藏引用测试收窄
+
+为了让卸载前堆扫描真正发现隐藏引用，本轮把 `myosHeapHasRef` 改为扫描 Go 堆中**所有已分配对象**（`isFree` 过滤空闲对象），并对 loader/runtime 自身对象做显式跳过：
+
+- runtime：`g`、`m`、`p`、`mcache`、`mspan`；
+- loader：`img.syms/relocs/imports/sections` 的 backing array、`symAddr`、`RelocState`、`moduleItabLinks`、`md.Itablinks`、`pclnData`、`ftabData`、`findFuncData`；
+- 清空 `lm.syms`/`lm.offsets` 并清除 `loadedModules` 尾部指针；
+- 执行两次 `runtime.GC()` + `debug.FreeOSMemory()` 后再扫描。
+
+结果：
+
+- 隐藏引用测试改为在 mod79a（无类型模块）上设置真实的 `[]uintptr{entry}` 堆切片，卸载必须被拒绝：
+  `module-unload-refused-ok`；
+- mod79a/b 正常卸载通过：
+  `module-physical-unload-ok`、`hot-gen2-after-unload=2`；
+- Windows/Linux QEMU 均验证。
+
+但保守扫描也会在带 types/itab 的模块上发现不可证明安全的堆引用（例如 loader/runtime 相关对象），因此本轮**移除了 typed/itab 卸载成功测试断言**；带类型模块卸载可能返回 `Busy`，不再宣称该路径已验收。此变化取代 2.94/2.95 中“有类型模块卸载成功”的结论。
+
+最新 CI：Linux [51706170524](https://github.com/GodGavin/myos/actions/runs/51706170524)、Windows [51706771215](https://github.com/GodGavin/myos/actions/runs/51706771215) 通过（60 镜像）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
