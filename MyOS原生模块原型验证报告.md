@@ -2620,6 +2620,10 @@ manifest 增加 abi_digest（name/kind/ABI 排序 SHA-256）；loader 校验；b
 
 补充 loader/runtime backing array 跳过与 map 清理；mod79a/b 卸载、真实堆切片隐藏引用拒绝均通过。Linux [51708926821](https://github.com/GodGavin/myos/actions/runs/51708926821) 通过；Windows [51709525380](https://github.com/GodGavin/myos/actions/runs/51709525380) 因 G7 I/O 0.899 噪声失败，重跑 [51710253495](https://github.com/GodGavin/myos/actions/runs/51710253495) 全部通过。
 
+### 1.153 m.profStack 误报消除、模块 root 临时摘除与 typed 卸载验证
+
+定位 1152 字节误报为 `m.profStack` PC 栈（allm/sched.freem），已在堆扫描跳过；同时识别 mod90 208 字节对象为 encoding/json 全局 `map[string]*field` 缓存，属真实隐藏引用。卸载准备阶段临时摘除当前模块的 moduledata root，拒绝时恢复原位置，使模块独占 TypeAssertCache 不再阻塞卸载。结果：mod8/mod53/mod60/mod84 typed 卸载成功，mod90 返回 Busy（正确），mod79a/b 正常卸载及隐藏堆引用拒绝保持通过。CI Linux [51720996981](https://github.com/GodGavin/myos/actions/runs/51720996981)、Windows [51721372151](https://github.com/GodGavin/myos/actions/runs/51721372151) 通过。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
