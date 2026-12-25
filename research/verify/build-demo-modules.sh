@@ -17,6 +17,9 @@ if [ ! -x "$GO" ]; then
 fi
 export GOTOOLCHAIN=local GOPROXY=off GO111MODULE=on GOOS=linux GOARCH=amd64 CGO_ENABLED=0
 mkdir -p "$ROOT/research/proto/build" "$ROOT/research/verify/bin" "$ROOT/research/verify/tmp/direct"
+export GOTMPDIR="${GOTMPDIR:-$ROOT/research/verify/.tmp}"
+export GOCACHE="${GOCACHE:-$ROOT/research/verify/.cache}"
+mkdir -p "$GOTMPDIR" "$GOCACHE"
 
 build() {
   local name=$1 prog=$2 pkg=$3 entry=$4
