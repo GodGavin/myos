@@ -664,6 +664,18 @@ func main() {
 			}
 		}
 		fmt.Printf("hot-modules=%d\n", len(loaded))
+		if len(loaded) >= 2 {
+			for gi := 0; gi < 2; gi++ {
+				lm := loaded[gi]
+				pkg := lm.entryName[:strings.LastIndex(lm.entryName, ".")+1]
+				if t, ok := lm.syms[pkg+"Type"]; ok && t != 0 {
+					fmt.Printf("hot-gen%d-type=%d\n", gi+1, callAdd(t, 0, 0))
+				}
+				if it, ok := lm.syms[pkg+"Itab"]; ok && it != 0 {
+					fmt.Printf("hot-gen%d-itab=%d\n", gi+1, callAdd(it, 0, 0))
+				}
+			}
+		}
 		mgr := myoscore.NewGenerationManager()
 		var gens []*myoscore.Generation
 		modsByGen := map[uint64]*loadedModule{}
@@ -981,6 +993,8 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 		CanonicalOffs: canonicalOffs, GcDataMask: buildDataGCMask(img, len(data)),
 		ItabLinks: moduleItabLinks, PluginPath: pluginPath, ModuleName: modName,
 	})
+	myoscore.PatchCanonicalTypeRefs(state, unsafe.Pointer(md), typeMin)
+	myoscore.PatchCanonicalItabRefs(state, unsafe.Pointer(md))
 	// Run every module package init task in dependency order before the entry point.
 	{
 		initSyms := make([]myoscore.InitSymbol, len(img.syms))
