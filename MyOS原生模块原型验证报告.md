@@ -2668,6 +2668,13 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - **macOS 暂缓**：远程 macOS 二进制/workflow/脚本/宿主源码已删除，`apply-fork.sh` 回退 `linux|windows`；文档改为“暂缓”，不宣称已验证。
 - **验证**：Windows 本机完整套件（bash 复现 PowerShell 脚本全部步骤）通过；62 镜像 `meta-image-ok`；`live 100 8` 通过。
 
+### 1.163 `typed-unload mod84` 死锁修复（`readWriteLock` 引用泄漏）与 CI 重复检查
+
+- **根因**：Windows `internal/poll.(*FD).readWriteLock` 在 `rwlock(true)` 成功后、`rwlock(false)` 因并发 `Close` 失败时，未释放读锁/引用；`Close` 等 `csema` 永不返回，Pread goroutine 已退出，运行时判死锁。
+- **修复**：失败路径 `rwunlock(true)`，若返回 true（最后引用）则 `destroy()`；`apply-fork.sh` 复制 `internal/poll/fd_mutex.go`。
+- **验证**：`mod84` typed-unload 修复前 1/100 失败 → 修复后 **150/150** 通过；原生对照 100/100；`module-ctl-demo` 修复后 40/40，CI 脚本对 demo 重复 5 次；Windows 完整套件（bash 复现）通过。
+- **边界**：物理卸载引用扫描为受限能力（指针对象按 GC 位图精确扫描、noscan 对象保守扫描去尾字、`hold` 用指针槽）；隐藏原始 `uintptr` 不在可证明范围。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
