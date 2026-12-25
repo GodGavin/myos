@@ -2660,6 +2660,14 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - macOS（G8）：**暂缓**。本轮不提交 macOS 宿主二进制/源码/workflow；待 Linux/Windows 测试稳定后再实现与验证（未验证的能力不宣称完成）。
 - 验证：Windows 本地 `live 100 8` 与完整脚本通过；Linux 由 `linux-native` CI 验证。
 
+### 1.162 物理卸载稳定性修复（GC 根 + 精确堆扫描）与 OS-targeted 镜像去路径
+
+- **崩溃修复**：`moduledata` 在 unlink/relink 窗口不是可靠 GC 根；`unloadModule` 扫描期间保留 `lm` 在 `loadedModules`、运行时 `myosPinnedModules` pin 住 `md`；拒绝卸载后恢复 `lm` 字段并重建 `syms`/`offsets`，被拒模块可继续调用和重试卸载；修复 Windows 成功卸载后未 `UnmapViewOfFile` 的问题。
+- **误拒修复**：堆扫描对指针对象改用 GC 指针位图（只扫真实指针槽），noscan 对象保守扫描但跳过末字 padding；`hold`/`unloadTestSlice` 改用 `[]unsafe.Pointer`；`loadModule` 末尾清零残留模块地址。`module-ctl-demo` 连续 40 次 40/40 通过。
+- **OS-targeted 镜像**：修复 targeted 命名（`mod14-win`/`mod82-win-target`/`mod82-linux-target`），重建后 3 个镜像均无本地路径/用户名；62 个可移植镜像此前已清理。
+- **macOS 暂缓**：远程 macOS 二进制/workflow/脚本/宿主源码已删除，`apply-fork.sh` 回退 `linux|windows`；文档改为“暂缓”，不宣称已验证。
+- **验证**：Windows 本机完整套件（bash 复现 PowerShell 脚本全部步骤）通过；62 镜像 `meta-image-ok`；`live 100 8` 通过。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
