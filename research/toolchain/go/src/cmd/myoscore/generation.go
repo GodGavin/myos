@@ -237,6 +237,48 @@ func (m *GenerationManager) Acquire() (*Generation, error) {
 	return g, nil
 }
 
+// AcquireID resolves a specific generation and increments its caller count.
+// The generation must still be Active or Draining.
+func (m *GenerationManager) AcquireID(id uint64) (*Generation, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	g := m.gens[id]
+	if g == nil {
+		return nil, ErrGenNotFound
+	}
+	st := g.State()
+	if st != GenActive && st != GenDraining {
+		return nil, ErrGenBusy
+	}
+	g.refs.Add(1)
+	return g, nil
+}
+
+// Gen returns the generation registered under id, or nil.
+func (m *GenerationManager) Gen(id uint64) *Generation {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.gens[id]
+}
+
+// Previous returns the generation that was active before the last switch.
+func (m *GenerationManager) Previous() uint64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.previous
+}
+
+// Routes returns a snapshot of the named route table.
+func (m *GenerationManager) Routes() map[string]uint64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make(map[string]uint64, len(m.routes))
+	for k, v := range m.routes {
+		out[k] = v
+	}
+	return out
+}
+
 // Release decrements a generation's caller count.
 func (m *GenerationManager) Release(g *Generation) {
 	if g == nil {
