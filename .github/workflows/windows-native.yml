@@ -61,15 +61,13 @@ jobs:
           set GO111MODULE=off
           set GOPROXY=off
           if not exist research\verify\bin mkdir research\verify\bin
-          "%GOROOT%\bin\go.exe" build -o research\verify\bin\myosimage2.exe cmd\myosimage2
           set GO111MODULE=on
           set GOPROXY=off
           set GOOS=windows
           set GOARCH=amd64
           set CGO_ENABLED=0
           "%GOROOT%\bin\go.exe" build -C research\proto\prog14 -gcflags=all=-l -o "%CD%\research\proto\build\mod14-win.o" myos/mod14
-          "%GOROOT%\bin\go.exe" build -C research\proto\prog14 -gcflags=all=-l -ldflags=-myosmanifest=%CD%\research\verify\bin\prog14-win.exe.myosmanifest -o "%CD%\research\verify\bin\prog14-win.exe" .\main
-          research\verify\bin\myosimage2.exe research\proto\build\mod14-win.o myos/mod14.MaxInt research\proto\build\mod14-win-meta.myx windows/amd64 research\verify\bin\prog14-win.exe
+          "%GOROOT%\bin\go.exe" build -C research\proto\prog14 -gcflags=all=-l -ldflags="-myosout=%CD%\research\proto\build\mod14-win-meta.myx -myosmoduleobjs=%CD%\research\proto\build\mod14-win.o -myosentry=myos/mod14.MaxInt -myostarget=windows/amd64" -o "%CD%\research\verify\bin\prog14-win.exe" .\main
           set MYOS_TEST=1
           research\verify\bin\myosmeta.exe research\proto\build\mod14-win-meta.myx
 
