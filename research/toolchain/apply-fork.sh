@@ -70,10 +70,24 @@ done
 
 LINK_MAIN="$DST/cmd/link/internal/ld/main.go"
 if ! grep -q 'flagMyOSKeepAll' "$LINK_MAIN"; then
-  sed -i '/flagPruneWeakMap  = flag.Bool/a\    flagMyOSKeepAll = flag.Bool("myoskeepall", false, "keep all defined symbols for MyOS host export")' "$LINK_MAIN"
-  sed -i '/flagMyOSKeepAll/a\    flagMyOSManifest = flag.String("myosmanifest", "", "write MyOS host export manifest to `file`")' "$LINK_MAIN"
-  sed -i '/ctxt.Out.Close()/a\    myosWriteManifest(ctxt)' "$LINK_MAIN"
-  sed -i '/myosWriteManifest(ctxt)/a\    myosWriteImage(ctxt)' "$LINK_MAIN"
+  # Portable insertion (BSD sed on macOS does not accept `sed -i` without a
+  # backup suffix and its `a\` syntax differs from GNU sed).
+  awk '
+    /flagPruneWeakMap  = flag\.Bool/ {
+      print
+      print "    flagMyOSKeepAll = flag.Bool(\"myoskeepall\", false, \"keep all defined symbols for MyOS host export\")"
+      print "    flagMyOSManifest = flag.String(\"myosmanifest\", \"\", \"write MyOS host export manifest to `file`\")"
+      next
+    }
+    /ctxt\.Out\.Close\(\)/ {
+      print
+      print "    myosWriteManifest(ctxt)"
+      print "    myosWriteImage(ctxt)"
+      next
+    }
+    { print }
+  ' "$LINK_MAIN" > "$LINK_MAIN.tmp"
+  mv "$LINK_MAIN.tmp" "$LINK_MAIN"
 fi
 
 # Record each compiled function's Go signature type in the object file so the
