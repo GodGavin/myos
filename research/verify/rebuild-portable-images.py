@@ -130,7 +130,13 @@ def build(name, prog, obj, entry, target, goos):
             pkg = '.'
         else:
             raise RuntimeError('cannot derive package for %s in %s (pkgs=%s)' % (o, prog, pmap))
-        run([GO, 'build', '-trimpath', '-gcflags=all=-l', '-o', '../build/' + o, pkg], env, cwd=src)
+        if pkg == '.':
+            # prog44's module is the root main package: `go build -o` would
+            # produce an executable, so compile the Go object directly.
+            gofiles = sorted(f for f in os.listdir(src) if f.endswith('.go') and not f.endswith('_test.go'))
+            run([GO, 'tool', 'compile', '-p', 'main', '-trimpath', ROOT, '-l', '-pack', '-o', '../build/' + o] + gofiles, env, cwd=src)
+        else:
+            run([GO, 'build', '-trimpath', '-gcflags=all=-l', '-o', '../build/' + o, pkg], env, cwd=src)
     # 2) link metadata exe and emit .myx in the same link.
     # `-myosmoduleobjs` files are opaque to the go build cache, so derive a
     # deterministic link build ID from the objects/entry/target; this both
