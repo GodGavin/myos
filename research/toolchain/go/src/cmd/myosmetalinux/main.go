@@ -25,6 +25,8 @@ import (
 
 func callAdd(fn uintptr, a, b int) int
 
+var hostSigs map[string]string
+
 func hostManifestPath() string {
 	if p := os.Getenv("MYOS_MANIFEST"); p != "" {
 		return p
@@ -314,6 +316,7 @@ type imgSymbol struct {
 type imgImport struct {
 	name string
 	abi  uint32
+	sig  string
 }
 type imgReloc struct {
 	section            uint32
@@ -327,6 +330,7 @@ type myImage struct {
 	syms        []imgSymbol
 	imports     []imgImport
 	relocs      []imgReloc
+	sigAware    bool
 	target      string
 	abi         string
 	pclntab     []byte
@@ -360,6 +364,15 @@ func (b *imageBuilder) AddSymbol(name string, section uint32, offset, size uint6
 }
 func (b *imageBuilder) AddImport(name string, abi uint32) {
 	b.img.imports = append(b.img.imports, imgImport{name: name, abi: abi})
+}
+func (b *imageBuilder) AddImportSig(name, sig string) {
+	b.img.sigAware = true
+	for i := range b.img.imports {
+		if b.img.imports[i].name == name {
+			b.img.imports[i].sig = sig
+			return
+		}
+	}
 }
 func (b *imageBuilder) AddReloc(section uint32, offset uint64, typ uint32, symIndex, importIdx uint32, addend int64) {
 	b.img.relocs = append(b.img.relocs, imgReloc{section: section, offset: offset, typ: typ, symIndex: symIndex, importIdx: importIdx, addend: addend})
@@ -557,6 +570,13 @@ func main() {
 		panic(err)
 	}
 	exports := hostExports(syms, hostBase, manifest)
+	hostSigs = myoscore.ManifestSigs(manifest)
+	if bad := os.Getenv("MYOS_BAD_SIG"); bad != "" {
+		if hostSigs == nil {
+			hostSigs = map[string]string{}
+		}
+		hostSigs[bad] = "type:func(myos-invalid-signature)"
+	}
 	if strings.ToUpper("x") != "X" {
 		panic("strings.ToUpper sanity check")
 	}
@@ -906,6 +926,7 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 		TextSize: uintptr(textSize), DataSize: uintptr(len(data)),
 		SymAddr: symAddr,
 		Exports: exports,
+		HostSigs: hostSigs, SigAware: img.sigAware,
 		TypesBase: typesBase, TypesLimit: typesLimit,
 		NextTypeSlot: nextTypeSlot, NextTramp: nextTramp,
 	}
@@ -915,7 +936,7 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 	}
 	state.Imports = make([]myoscore.RelocImport, len(img.imports))
 	for i, imp := range img.imports {
-		state.Imports[i] = myoscore.RelocImport{Name: imp.name, ABI: imp.abi}
+		state.Imports[i] = myoscore.RelocImport{Name: imp.name, ABI: imp.abi, Sig: imp.sig}
 	}
 	state.Relocs = make([]myoscore.Reloc, len(img.relocs))
 	for i, r := range img.relocs {
