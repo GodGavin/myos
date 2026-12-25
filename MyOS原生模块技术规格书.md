@@ -654,6 +654,8 @@ UnloadModule(handle) -> status
 
 165. **完整 Go 类型签名 ABI 校验**：编译器 `prepareFunc` 记录函数 Go 类型签名符号（方法类型按 receiver 首参转换），manifest 输出 `sig` 并纳入 `abi_digest`；`myosimage2` 从 metadata manifest 写入 `.myx` 记录 9（import 签名）；`myoscore.Relocate` 对 host manifest 有签名的 import 要求模块签名存在且相等，否则 `ABI signature mismatch`/`missing ABI signature` 拒绝；双端 loader 增加 `MYOS_BAD_SIG` 测试钩子，双端脚本新增 `bad-abi-sig` 负向测试；60 个可移植镜像重建为签名感知版本。Windows 本地 60 镜像、QEMU Linux mod8/31/90/78 通过；CI Linux [51746084674](https://github.com/GodGavin/myos/actions/runs/51746084674)、Windows [51746143138](https://github.com/GodGavin/myos/actions/runs/51746143138)。
 
+166. **链接器直接输出 `.myx`**：新增 `cmd/internal/myosimg` 共享镜像构建器与 linker `-myosout`/`-myosmoduleobjs`/`-myosentry`/`-myostarget`（linker 内联同一构建逻辑，避免 bootstrap 新 `cmd/internal` 包依赖）；`myosWriteImage` 在 manifest 之后运行，模块对象提供 text/data/relocs，同一次链接的输出提供 pclntab/rodata，loader `SymGoType` 提供 import 签名/ABI（ABI1 优先，ABI0 回退，morestack ABI0）；`myosimage2` 改为共享构建器薄封装。60 个可移植镜像与 mod14-win/mod82-linux-target/mod82-win-target 用 `-myosout` 重建并更新 hash；Windows 60 镜像、QEMU Linux mod8/31/90/78/mod82-linux-target、Windows mod14-win/mod82-win-target 通过。CI Linux [51756912169](https://github.com/GodGavin/myos/actions/runs/51756912169)、Windows [51756943554](https://github.com/GodGavin/myos/actions/runs/51756943554)。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
