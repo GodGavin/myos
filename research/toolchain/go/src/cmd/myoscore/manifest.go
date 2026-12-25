@@ -18,6 +18,7 @@ type ManifestEntry struct {
 	Size int64  `json:"size"`
 	Kind uint8  `json:"kind"`
 	ABI  uint32 `json:"abi"`
+	Sig  string `json:"sig,omitempty"`
 }
 
 // Manifest is the build-time host export manifest emitted by the patched Go
@@ -52,6 +53,8 @@ func ManifestABIDigest(entries []ManifestEntry) string {
 		binary.LittleEndian.PutUint32(b[1:5], e.ABI)
 		b[5] = 0
 		h.Write(b[:])
+		h.Write([]byte(e.Sig))
+		h.Write([]byte{0})
 	}
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
@@ -115,6 +118,25 @@ func LoadManifestChecked(path string) (*Manifest, error) {
 		return nil, fmt.Errorf("manifest ABI digest mismatch")
 	}
 	return &m, nil
+}
+
+// ManifestSigs returns the Go type-signature identity for manifest entries
+// (for functions this is the compiler's canonical type:func(...) symbol name).
+// Duplicate ABI versions share the same signature; any non-empty value wins.
+func ManifestSigs(m *Manifest) map[string]string {
+	if m == nil {
+		return nil
+	}
+	out := make(map[string]string, len(m.Entries))
+	for _, e := range m.Entries {
+		if e.Sig == "" {
+			continue
+		}
+		if cur, ok := out[e.Name]; !ok || cur == "" {
+			out[e.Name] = e.Sig
+		}
+	}
+	return out
 }
 
 // Exports converts type entries in the manifest into loader exports. Addr in
