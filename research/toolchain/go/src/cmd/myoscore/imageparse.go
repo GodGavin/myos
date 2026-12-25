@@ -12,6 +12,7 @@ type ImageBuilder interface {
 	AddSection(data []byte)
 	AddSymbol(name string, section uint32, offset, size uint64, kind, abi uint32)
 	AddImport(name string, abi uint32)
+	AddImportSig(name, sig string)
 	AddReloc(section uint32, offset uint64, typ uint32, symIndex, importIdx uint32, addend int64)
 	SetTarget(target string)
 	SetPclntab(data []byte)
@@ -120,6 +121,18 @@ func ParseImage(b []byte, hostTarget string, bld ImageBuilder) error {
 			po := 0
 			abi := ReadString(p, &po)
 			bld.SetABI(abi)
+		case 9:
+			po := 0
+			if len(p) < 4 {
+				return fmt.Errorf("bad import signature record")
+			}
+			count := int(binary.LittleEndian.Uint32(p[po:]))
+			po += 4
+			for i := 0; i < count; i++ {
+				name := ReadString(p, &po)
+				sig := ReadString(p, &po)
+				bld.AddImportSig(name, sig)
+			}
 		}
 	}
 	if sections != sectionCount || symbols != symbolCount || imports != importCount || relocs != relocCount {
