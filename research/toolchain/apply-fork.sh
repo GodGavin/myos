@@ -57,13 +57,25 @@ for f in \
   reflect/myos_alias.go \
   sync/atomic/myos_alias.go \
   cmd/link/internal/ld/deadcode.go \
-  cmd/link/internal/ld/main.go \
   cmd/link/internal/ld/myosmanifest.go \
   encoding/json/myos_cache.go \
   reflect/myos_cache.go
 do
   copyfile "$f"
 done
+
+LINK_MAIN="$DST/cmd/link/internal/ld/main.go"
+if ! grep -q 'flagMyOSKeepAll' "$LINK_MAIN"; then
+  sed -i '/flagPruneWeakMap  = flag.Bool/a\tflagMyOSKeepAll = flag.Bool("myoskeepall", false, "keep all defined symbols for MyOS host export")' "$LINK_MAIN"
+  sed -i '/flagMyOSKeepAll/a\tflagMyOSManifest = flag.String("myosmanifest", "", "write MyOS host export manifest to `file`")' "$LINK_MAIN"
+  sed -i '/ctxt.Out.Close()/a\tmyosWriteManifest(ctxt)' "$LINK_MAIN"
+fi
+
+# Record each compiled function's Go signature type in the object file so the
+# linker manifest can expose a full type-signature ABI identity.
+if ! grep -q 'Record the function.s Go signature type for MyOS ABI manifests' "$GO_ROOT/src/cmd/compile/internal/gc/compile.go"; then
+  (cd "$GO_ROOT" && patch -p1 < "$REPO_ROOT/research/proto/runtime_patch/compile_gotype.patch")
+fi
 
 if [ "$MODE" = "linux" ]; then
   for f in \
