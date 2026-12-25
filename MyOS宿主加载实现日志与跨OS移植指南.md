@@ -1965,6 +1965,43 @@ CI：Linux [51761316825](https://github.com/GodGavin/myos/actions/runs/517613168
 
 CI：Linux [51767699082](https://github.com/GodGavin/myos/actions/runs/51767699082)、Windows [51767717563](https://github.com/GodGavin/myos/actions/runs/51767717563)。
 
+### 2.109 应用模块管理命令（`ctl` 模式与完整 demo）
+
+双端宿主新增单进程命令模式：`myosmeta.exe ctl <script>` / `myosmetalinux ctl <script>`（脚本为 `-` 时读 stdin）。解释器在 [ctl.go](<research/toolchain/go/src/cmd/myoscore/ctl.go>)，loader 通过 `CtlHost` 适配 `Load`/`Call`/`Sym`/`Unload`/`Hold`/`Drop`/`Out`；代际与路由仍由 `GenerationManager` 管理，所有命令在**同一进程、同一 Runtime** 内执行。
+
+**命令全集**
+
+| 命令 | 作用 |
+|---|---|
+| `load <image>` | 加载镜像并注册为一代（Ready） |
+| `update <image>` | 加载新代并切换默认路由 |
+| `activate <id>` / `switch <id>` | 切换默认路由到指定代 |
+| `rollback` | 默认路由回滚到上一代 |
+| `run [id]` | 调用当前/指定代的入口 |
+| `acquire [id]` / `release [id]` | 增加/释放调用者引用计数 |
+| `drain <id>` | 等待该代引用归零 |
+| `retire <id>` | 退役（有引用或仍被 current/route 使用时返回 Busy） |
+| `hold <id>` / `drop <id>` | 注册/移除宿主侧隐藏 `uintptr` 引用（演示保守卸载拒绝） |
+| `unload <id>` | 物理卸载（要求已 Retired；存在 goroutine/heap/global 引用时拒绝） |
+| `list` / `status` | 列出代际状态、引用、路由、current/previous、held |
+| `route list` | 列出命名路由 |
+| `route set/switch <name> <id>` | 绑定/切换命名路由 |
+| `route rollback <name>` | 命名路由回滚 |
+| `route acquire/release <name>` | 通过路由获取/释放调用者引用 |
+| `route run <name>` | 调用路由目标代的入口 |
+| `call <id> <symbol> [a] [b]` | 调用模块符号（如 `myos/mod85.Type`/`Itab`） |
+| `echo` / `sleep` / `help` | 脚本辅助 |
+
+**完整 demo**：[module-ctl-demo.txt](<research/verify/module-ctl-demo.txt>) 共 15 步，覆盖：load/activate/run；update 热更新与 rollback/switch；acquire 后 retire 返回 Busy；release/drain/retire；hold 后 unload 被拒（安全退役、映射保留、仍可 `run`）；drop 后对干净代 gen2 的物理卸载成功；命名路由 set/run/switch/rollback/acquire/release；跨代 `Type`/`Itab` 指针相等；最终 `list`/`status`。
+
+双端脚本（[run-linux-native.sh](<research/verify/run-linux-native.sh>)、[run-windows-native.ps1](<research/verify/run-windows-native.ps1>)）均新增 `module-ctl-demo` 步骤，检查关键输出并输出 `module-ctl-demo-ok`。语义边界：物理卸载被拒绝后映射与运行时注册保留、模块仍可调用（安全退役），但 loader 句柄在准备阶段已清空，同一句柄不支持重复 unload；成功卸载演示使用另一代干净模块 gen2。
+
+CI：Linux CI_LINUX、Windows CI_WINDOWS。
+
+### 2.110 G7 比例口径修正
+
+G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97、I/O 类 0.90。原 [bench.go](<research/toolchain/go/src/cmd/myoscore/bench.go>) 计算 `module ns/op ÷ native ns/op` 并检查 `>= 0.97/0.90`，方向反了：模块比原生快时比例小于 1 反而失败（Windows CI 曾出现 `g7-io-fail ratio=0.864`），模块比原生慢时反而通过。现改为 `native ns/op ÷ module ns/op`（模块吞吐/原生吞吐，即 `module/native`），`>= 0.97/0.90` 才通过；模块更快时比例 > 1 自然通过。基准改为 5 轮交替 native/module、每轮计算 `native ns/op ÷ module ns/op` 后取中位数（mod88 I/O ops=100），避免 I/O 噪声导致单次比值抖动；本地连续 3 次：mod86 1.013/0.982/1.015、mod88 1.024/1.007/1.000，均通过（Windows CI 单次 0.896 的抖动由中位数法消除）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
