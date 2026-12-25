@@ -2002,6 +2002,15 @@ CI：Linux CI_LINUX、Windows CI_WINDOWS。
 
 G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97、I/O 类 0.90。原 [bench.go](<research/toolchain/go/src/cmd/myoscore/bench.go>) 计算 `module ns/op ÷ native ns/op` 并检查 `>= 0.97/0.90`，方向反了：模块比原生快时比例小于 1 反而失败（Windows CI 曾出现 `g7-io-fail ratio=0.864`），模块比原生慢时反而通过。现改为 `native ns/op ÷ module ns/op`（模块吞吐/原生吞吐，即 `module/native`），`>= 0.97/0.90` 才通过；模块更快时比例 > 1 自然通过。基准改为 7 轮交替 native/module、每轮计算 `native ns/op ÷ module ns/op` 后取中位数（mod86 ops=50、mod88 I/O ops=300），避免共享 runner 调度/缓存噪声导致单次比值抖动；本地连续 3 次：mod86 1.005/1.005/1.005、mod88 1.014/0.971/0.986，均通过（Windows CI 曾出现 0.896 I/O、0.959 计算的单次抖动，已由 7 轮中位数与更大工作量消除）。
 
+### 2.111 持续运行 demo（`live`）与模块示例源码
+
+1. **`live` 命令**（[ctl.go](<research/toolchain/go/src/cmd/myoscore/ctl.go>)）：在 `ctl` 解释器中新增 `live [interval-ms] [cycles] [pathA] [pathB]`；三端 loader 增加直接入口 `myosmeta live ...`（`RunCtlString` 转发）。行为：加载 `mod79a` 为 current+`admin`、`mod79b` 为 `api`；每 tick 调用默认/`api`/`admin` 并打印带时间戳结果；每 4 tick 完整热更新（加载新代 → `route switch api` → 调用 → `route rollback api` 调用旧代 → 再切回新代 → `drain`/`retire`/`unload` 上一代 api）；每 7 tick 演示持有引用时 `retire` 返回 `generation busy`。`cycles=0`（默认）无限循环直到 Ctrl+C；`cycles=N` 跑完输出 `live-demo-ok ticks=N` 退出（CI 用 `live 100 8`）。`live` 交替使用 `mod79a`（`Run()=1`）与 `mod79b`（`Run()=2`），rollback 输出可区分新旧值。
+2. **交互式 `ctl`**：`ctl` 无脚本参数（或 `-`）且 stdin 为终端时输出 `myos> ` 提示符并持续读取，直到 `quit`/`exit` 或 EOF；脚本/管道模式仍回显 `myos> <命令>`。新增 `quit`/`exit` 命令。
+3. **持续 demo 脚本**：[module-ctl-live.txt](<research/verify/module-ctl-live.txt>)（`live 1000 0`）；三端测试脚本新增 `live-demo` 步骤检查 `hot-update`、`unload gen 2: ok`、`retire gen 1 while refs=1 -> generation busy`、`live-demo-ok ticks=8`。
+4. **模块示例源码**：全部 90+ 示例模块源码（`research/proto/prog*`，293 个 `.go`/`go.mod`）已提交；新增 [build-demo-modules.sh](<research/verify/build-demo-modules.sh>) 从源码重建 demo 的 4 个镜像（`mod79a/b`、`mod85a/b`）。指南新增 3.3.1 节列出 demo 模块完整源码与构建方式。**重建模块镜像不需要重建宿主**：宿主按 OS 各一份，只有宿主侧代码变化才重建。
+5. **镜像去本地路径**：新增 [rebuild-portable-images.py](<research/verify/rebuild-portable-images.py>)，用 `-trimpath` + 仓库相对 `-ldflags` 路径 + 由对象内容派生的 `-buildid`（`-myosmoduleobjs` 对 go build 缓存不可见，需以此强制重链接）重建全部 62 个可移植镜像与 3 个 targeted 镜像；新镜像不再嵌入构建机绝对路径/用户名，哈希清单同步更新。
+6. **macOS（G8）**：新增 `cmd/myosmetadarwin`（Mach-O 符号解析、`mmap`/`munmap`、无 io_uring 的 `UringStats`）、`apply-fork.sh darwin` 模式、[darwin-native.yml](<.github/workflows/darwin-native.yml>)、[run-darwin-native.sh](<research/verify/run-darwin-native.sh>)；`check-image-hashes.sh` 支持 macOS 的 `shasum`。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
