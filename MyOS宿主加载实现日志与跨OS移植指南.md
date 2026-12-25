@@ -1902,6 +1902,18 @@ CI：Linux [51729081415](https://github.com/GodGavin/myos/actions/runs/517290814
 
 因此 G9 仍未完成，不宣称新 Go 版本可用。
 
+### 2.105 完整 Go 类型签名 ABI 校验
+
+此前 manifest 的 `abi_digest` 只覆盖 `{name,kind,ABI}`，不是完整 Go 函数参数/返回值类型签名。本轮实现完整类型签名 ABI 校验：
+
+1. **编译器**：[compile.go](<research/toolchain/go/src/cmd/compile/internal/gc/compile.go>) 的 `prepareFunc` 为每个函数记录 `fn.LSym.Gotype = reflectdata.TypeLinksym(ft)`；方法类型转换为“receiver 作为第一个参数”的函数类型并 `CalcSize`，避免 `TypeSym` 的 method type 限制。补丁 [compile_gotype.patch](<research/proto/runtime_patch/compile_gotype.patch>) 由 `apply-fork.sh` 应用到上游 Go 1.26.0。
+2. **链接器 manifest**：[myosmanifest.go](<research/toolchain/go/src/cmd/link/internal/ld/myosmanifest.go>) 为每个条目输出 `sig`（编译器生成的规范类型符号名，如 `type:func(string) string`、`type:func(string) ([]uint8, error)`）；`abi_digest` 纳入 `sig`。
+3. **镜像**：`myosimage2` 读取 `<metadataExe>.myosmanifest`，按 import 名写入 `.myx` 记录 9（import 名 → 签名），并按 metadata manifest 设置 import ABI（morestack 保持 ABI0）。旧镜像无记录 9 时 `sigAware=false`，保持兼容。
+4. **加载器**：`myoscore.RelocImport.Sig` / `RelocState.HostSigs` / `SigAware`；`Relocate` 在 host manifest 有条目签名时要求模块 import 签名存在且相等，否则 `ABI signature mismatch` / `missing ABI signature` 拒绝；host 无签名而模块有签名也拒绝。`ManifestSigs` 构建 host 映射。双端 loader 增加 `MYOS_BAD_SIG` 测试钩子。
+5. **测试**：双端脚本新增 `bad-abi-sig` 负向测试（`MYOS_BAD_SIG=runtime.makeslice`，期望 `ABI signature mismatch for runtime.makeslice`）；60 个可移植镜像全部重建为带记录 9 的版本并更新 [portable-image-hashes.txt](<research/verify/portable-image-hashes.txt>)。
+
+验证：Windows 本地 60 镜像全部 `meta-image-ok`；QEMU Linux mod8/mod31/mod90/mod78 通过；Linux `MYOS_BAD_SIG` 拒绝 `ABI signature mismatch`；Windows `MYOS_BAD_SIG` 同样拒绝。CI：Linux [51746084674](https://github.com/GodGavin/myos/actions/runs/51746084674)、Windows [51746143138](https://github.com/GodGavin/myos/actions/runs/51746143138)。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
