@@ -668,6 +668,8 @@ UnloadModule(handle) -> status
 
 172. **物理卸载稳定性**：`unloadModule` 扫描期间保留 loader 引用并在拒绝后恢复 `lm` 字段/重建符号表；运行时 `myosPinnedModules` pin 住 `moduledata`；堆扫描对指针对象使用 GC 指针位图、对 noscan 对象保守扫描但跳过末字 padding；`hold`/`unloadTestSlice` 使用 `[]unsafe.Pointer` 指针槽。`module-ctl-demo` 连续 40 次通过；Windows 完整套件通过；OS-targeted 镜像（`mod14-win-meta`/`mod82-win-target-meta`/`mod82-linux-target-meta`）重建后无本地路径/用户名；macOS 宿主暂缓（远程二进制/workflow/源码已删除，`apply-fork.sh` 仅 `linux|windows`）。
 
+173. **`readWriteLock` 引用泄漏修复**：`internal/poll.(*FD).readWriteLock` 在第二次 `rwlock(false)` 失败（并发 `Close`）时释放已取得的读锁/引用，必要时 `destroy()`；修复 `typed-unload mod84` 偶发死锁（修复前 1/100，修复后 150/150；原生对照 100/100）；`apply-fork.sh` 复制 `internal/poll/fd_mutex.go`；`module-ctl-demo` 在 CI 中重复 5 次。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
