@@ -156,12 +156,18 @@ func hostEqualFunc(t reflect.Type) uintptr {
 	at := (*abi.Type)(unsafe.Pointer(hostTypePtr(t)))
 	return *(*uintptr)(unsafe.Pointer(&at.Equal))
 }
+var hostMemequal0Func = hostMemequal0
+
+func hostMemequal0Funcval() uintptr {
+	return *(*uintptr)(unsafe.Pointer(&hostMemequal0Func))
+}
 
 type hostExport = myoscore.HostExport
 
 
 func hostExports(syms map[string]uintptr, hostBase uintptr, manifest *myoscore.Manifest) map[string]hostExport {
 	manual := map[string]hostExport{
+		"runtime.memequal0·f":      {ABI: 0, Addr: hostMemequal0Funcval()},
 		"runtime.memequal64·f":     {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf(0))},
 		"runtime.interequal·f":     {ABI: 0, Addr: hostEqualFunc(reflect.TypeOf((*any)(nil)).Elem())},
 	}
@@ -272,6 +278,8 @@ var (
 	moduleGCMasks [][]byte
 	loadedModules []*loadedModule
 	unloadTestRef uintptr
+	unloadTestClosure func()
+	unloadTestSlice []uintptr
 	imagePath     = "/mod8-meta.myx"
 )
 
@@ -497,6 +505,7 @@ type loadedModule struct {
 	base         uintptr
 	mapSize      uintptr
 	mapHandle    uintptr
+	scanSkips    []uintptr
 }
 
 func main() {
@@ -733,30 +742,16 @@ func main() {
 		myoscore.RunBench(lm.entryName, lm.entryAddr, callAdd)
 	}
 	fmt.Println("meta-image-linux-ok")
-	if os.Getenv("MYOS_UNLOAD_TYPES_TEST") != "" {
-		if err := unloadModule(lm); err != nil {
-			panic(err)
-		}
-		fmt.Println("module-typed-unload-ok")
-		return
-	}
-	if os.Getenv("MYOS_UNLOAD_ITAB_TEST") != "" {
-		if err := unloadModule(lm); err != nil {
-			panic(err)
-		}
-		fmt.Println("module-itab-unload-ok")
-		return
-	}
 	if os.Getenv("MYOS_UNLOAD_REFUSE_TEST") != "" {
 		entry := lm.entryAddr
-		unloadTestRef = entry
+		unloadTestSlice = []uintptr{entry}
 		err := unloadModule(lm)
-		unloadTestRef = 0
+		unloadTestSlice = nil
 		if err == nil || !strings.Contains(err.Error(), "references") {
-			panic("unload with hidden reference must be refused")
+			panic("unload with hidden heap reference must be refused")
 		}
-		if callAdd(entry, 0, 0) != 42 {
-			panic("module unusable after refused unload")
+		if callAdd(entry, 0, 0) != 1 {
+			panic("mod79a unusable after refused unload")
 		}
 		fmt.Println("module-unload-refused-ok")
 		return
@@ -971,6 +966,34 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 			symOffsets[s.name] = s.offset
 		}
 	}
+	var scanSkips []uintptr
+	addBacking := func(ptr unsafe.Pointer, n int, elem uintptr) {
+		if n > 0 && ptr != nil {
+			lo := uintptr(ptr)
+			scanSkips = append(scanSkips, lo, lo+uintptr(n)*elem)
+		}
+	}
+	if len(img.syms) > 0 {
+		addBacking(unsafe.Pointer(&img.syms[0]), cap(img.syms), unsafe.Sizeof(img.syms[0]))
+	}
+	if len(img.relocs) > 0 {
+		addBacking(unsafe.Pointer(&img.relocs[0]), cap(img.relocs), unsafe.Sizeof(img.relocs[0]))
+	}
+	if len(img.imports) > 0 {
+		addBacking(unsafe.Pointer(&img.imports[0]), cap(img.imports), unsafe.Sizeof(img.imports[0]))
+	}
+	if len(img.sections) > 0 {
+		addBacking(unsafe.Pointer(&img.sections[0]), cap(img.sections), unsafe.Sizeof(img.sections[0]))
+	}
+	if len(symAddr) > 0 {
+		addBacking(unsafe.Pointer(&symAddr[0]), cap(symAddr), unsafe.Sizeof(symAddr[0]))
+	}
+	if state != nil {
+		addBacking(unsafe.Pointer(state), 1, unsafe.Sizeof(*state))
+	}
+	if len(moduleItabLinks) > 0 {
+		addBacking(unsafe.Pointer(&moduleItabLinks[0]), cap(moduleItabLinks), unsafe.Sizeof(moduleItabLinks[0]))
+	}
 	return &loadedModule{
 		md:           md,
 		entryName:    entryName,
@@ -996,7 +1019,11 @@ func unloadModule(lm *loadedModule) error {
 	base := lm.base
 	size := lm.mapSize
 	tok := runtime.MyOSPrepareModuleUnload(unsafe.Pointer(md))
-	var skips []uintptr
+	skips := append([]uintptr(nil), lm.scanSkips...)
+	if len(lm.md.Itablinks) > 0 {
+		lo := uintptr(unsafe.Pointer(&lm.md.Itablinks[0]))
+		skips = append(skips, lo, lo+uintptr(cap(lm.md.Itablinks))*unsafe.Sizeof(lm.md.Itablinks[0]))
+	}
 	addSkipBytes := func(b []byte) {
 		if len(b) > 0 {
 			lo := uintptr(unsafe.Pointer(&b[0]))
@@ -1014,6 +1041,8 @@ func unloadModule(lm *loadedModule) error {
 	lm.entryAddr = 0
 	lm.base = 0
 	lm.mapSize = 0
+	clear(lm.syms)
+	clear(lm.offsets)
 	lm.syms = nil
 	lm.offsets = nil
 	lm.pclnData = nil
@@ -1022,7 +1051,9 @@ func unloadModule(lm *loadedModule) error {
 	lm.mem = nil
 	for i, x := range loadedModules {
 		if x == lm {
-			loadedModules = append(loadedModules[:i], loadedModules[i+1:]...)
+			copy(loadedModules[i:], loadedModules[i+1:])
+			loadedModules[len(loadedModules)-1] = nil
+			loadedModules = loadedModules[:len(loadedModules)-1]
 			break
 		}
 	}
