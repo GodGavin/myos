@@ -1,0 +1,22 @@
+# MyOS 持续运行模块管理 demo（live）
+#
+# 用途：演示宿主在同一进程内持续服务两个命名路由，并周期性执行完整热更新：
+#   1) 加载新代（mod79a / mod79b 交替）
+#   2) 切换 api 路由到新代并调用
+#   3) 回滚 api 路由，验证旧代仍可调用
+#   4) 再切回新代
+#   5) 排空、退役并物理卸载上一代 api
+# 每 7 个 tick 还会演示“持有引用时 retire 返回 generation busy”。
+#
+# 运行（在仓库根目录）：
+#   Windows: research\verify\bin\myosmeta.exe ctl research\verify\module-ctl-live.txt
+#   Linux:   research/verify/bin/myosmetalinux ctl research/verify/module-ctl-live.txt
+#   macOS:   research/verify/bin/myosmetadarwin ctl research/verify/module-ctl-live.txt
+# 也可以直接：
+#   research\verify\bin\myosmeta.exe live            # 1000ms 间隔，持续运行
+#   research\verify\bin\myosmeta.exe live 500 20     # 500ms 间隔，运行 20 个 tick 后退出
+#
+# 持续运行直到 Ctrl+C（进程按原生 Go 语义退出）。
+
+echo === MyOS live module-management demo: continuous serving + hot update (Ctrl+C to stop) ===
+live 1000 0
