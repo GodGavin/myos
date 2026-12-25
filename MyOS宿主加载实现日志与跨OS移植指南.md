@@ -2009,7 +2009,7 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 3. **持续 demo 脚本**：[module-ctl-live.txt](<research/verify/module-ctl-live.txt>)（`live 1000 0`）；三端测试脚本新增 `live-demo` 步骤检查 `hot-update`、`unload gen 2: ok`、`retire gen 1 while refs=1 -> generation busy`、`live-demo-ok ticks=8`。
 4. **模块示例源码**：全部 90+ 示例模块源码（`research/proto/prog*`，293 个 `.go`/`go.mod`）已提交；新增 [build-demo-modules.sh](<research/verify/build-demo-modules.sh>) 从源码重建 demo 的 4 个镜像（`mod79a/b`、`mod85a/b`）。指南新增 3.3.1 节列出 demo 模块完整源码与构建方式。**重建模块镜像不需要重建宿主**：宿主按 OS 各一份，只有宿主侧代码变化才重建。
 5. **镜像去本地路径**：新增 [rebuild-portable-images.py](<research/verify/rebuild-portable-images.py>)，用 `-trimpath` + 仓库相对 `-ldflags` 路径 + 由对象内容派生的 `-buildid`（`-myosmoduleobjs` 对 go build 缓存不可见，需以此强制重链接）重建全部 62 个可移植镜像与 3 个 targeted 镜像；新镜像不再嵌入构建机绝对路径/用户名，哈希清单同步更新。
-6. **macOS（G8）**：新增 `cmd/myosmetadarwin`（Mach-O 符号解析、`mmap`/`munmap`、无 io_uring 的 `UringStats`）、`apply-fork.sh darwin` 模式、[darwin-native.yml](<.github/workflows/darwin-native.yml>)、[run-darwin-native.sh](<research/verify/run-darwin-native.sh>)；`check-image-hashes.sh` 支持 macOS 的 `shasum`。
+6. **macOS（G8）暂缓**：本轮不提交 macOS 宿主二进制/源码/workflow；待 Linux/Windows 测试稳定后再实现与验证（未验证的能力不宣称完成）。`check-image-hashes.sh` 已支持 macOS 的 `shasum` 回退。
 
 ## 3. 关键设计判断（给未来 OS 移植）
 
