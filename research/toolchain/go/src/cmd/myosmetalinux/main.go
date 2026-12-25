@@ -543,6 +543,17 @@ func main() {
 		}
 		fmt.Println("myos-uring-read-cancel-ok")
 	}
+	if os.Getenv("MYOS_URING_FILE_CANCEL_TEST") != "" {
+		ok, err := poll.MyOSUringFileCancelSelfTest()
+		if err != nil {
+			panic(err)
+		}
+		if !ok {
+			fmt.Println("myos-uring-file-cancel-skip")
+		} else {
+			fmt.Println("myos-uring-file-cancel-ok")
+		}
+	}
 
 	if p := os.Getenv("MYOS_IMAGE"); p != "" {
 		imagePath = p
