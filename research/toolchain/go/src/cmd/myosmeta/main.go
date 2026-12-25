@@ -9,7 +9,7 @@ import (
 	_ "crypto/sha256"
 	_ "encoding/base64"
 	_ "encoding/hex"
-	_ "encoding/json"
+	"encoding/json"
 	_ "io"
 	_ "net"
 	_ "regexp"
@@ -770,21 +770,10 @@ func main() {
 	})
 	fmt.Println("meta-image-ok")
 	if os.Getenv("MYOS_UNLOAD_TYPED_TEST") != "" {
-		err := unloadModule(lm)
-		if os.Getenv("MYOS_UNLOAD_TYPED_BUSY") != "" {
-			if err == nil || !strings.Contains(err.Error(), "references") {
-				panic("typed unload with hidden host cache must be refused")
-			}
-			if callAdd(entryAddr, 0, 0) != 42 {
-				panic("module unusable after typed unload refusal")
-			}
-			fmt.Println("module-typed-unload-busy-ok")
-		} else {
-			if err != nil {
-				panic(err)
-			}
-			fmt.Println("module-typed-unload-ok")
+		if err := unloadModule(lm); err != nil {
+			panic(err)
 		}
+		fmt.Println("module-typed-unload-ok")
 		return
 	}
 	if os.Getenv("MYOS_UNLOAD_REFUSE_TEST") != "" {
@@ -1056,6 +1045,8 @@ func unloadModule(lm *loadedModule) error {
 		return fmt.Errorf("nil module")
 	}
 	md := lm.md
+	json.MyOSPurgeModuleCaches(md.Types, md.Etypes)
+	reflect.MyOSPurgeModuleCaches(md.Types, md.Etypes)
 	base := lm.base
 	size := lm.mapSize
 	tok := runtime.MyOSPrepareModuleUnload(unsafe.Pointer(md))
