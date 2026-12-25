@@ -1,0 +1,28 @@
+--- a/src/cmd/compile/internal/gc/compile.go
++++ b/src/cmd/compile/internal/gc/compile.go
+@@ -16,6 +16,7 @@
+ 	"cmd/compile/internal/liveness"
+ 	"cmd/compile/internal/objw"
+ 	"cmd/compile/internal/pgoir"
++	"cmd/compile/internal/reflectdata"
+ 	"cmd/compile/internal/ssagen"
+ 	"cmd/compile/internal/staticinit"
+ 	"cmd/compile/internal/types"
+@@ -114,6 +115,17 @@
+ 	// Calculate parameter offsets.
+ 	types.CalcSize(fn.Type())
+ 
++	// Record the function's Go signature type for MyOS ABI manifests.
++	if fn.LSym != nil {
++		ft := fn.Type()
++		if ft.Recv() != nil {
++			params := append([]*types.Field{ft.Recv()}, ft.Params()...)
++			ft = types.NewSignature(nil, params, ft.Results())
++			types.CalcSize(ft)
++		}
++		fn.LSym.Gotype = reflectdata.TypeLinksym(ft)
++	}
++
+ 	// Generate wrappers between Go ABI and Wasm ABI, for a wasmexport
+ 	// function.
+ 	// Must be done after InitLSym and CalcSize.
