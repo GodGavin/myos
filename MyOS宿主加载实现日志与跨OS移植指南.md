@@ -1850,6 +1850,27 @@ CI 结果：
 
 带 types/itab 模块的卸载仍可能返回 Busy；不把保守拒绝说成完整卸载。
 
+### 2.102 m.profStack 误报消除与模块自身 root 临时摘除
+
+本轮真正定位并修复了 typed 模块卸载的假阳性：
+
+1. 1152 字节假阳性对象是 `m.profStack` 的 backing array（`runtime` profiler 保存的 PC 栈，默认 144 个 uintptr），其中含 14 个 host PC 和 1 个 module PC；
+   - `myosIsRuntimeObject` 现在跳过 `allm` 与 `sched.freem` 中所有 `m.profStack` backing array；
+2. mod90 的 208 字节假阳性对象是 `encoding/json` 的 `map[string]*field` 缓存组，key 指向模块 rodata 中的 `"a"`/`"b"` 字符串，属于 host 全局缓存的真实隐藏引用，必须拒绝卸载；
+3. 模块自身静态数据（如 `abi.TypeAssert.Cache`）可达的堆对象不属于 host 隐藏引用：
+   - `MyOSPrepareModuleUnload` 在停止世界时把当前模块从 `firstmoduledata` 链和 `modulesSlice` 临时摘除；
+   - GC 和堆扫描不再把模块自身 data 当作 root；模块独占的 TypeAssertCache 会被回收；
+   - 拒绝卸载时 `MyOSRestoreModuleUnload` 将模块按原 prev/next 位置重新链接并恢复 itab/typemap。
+
+验收结果：
+
+- typed 卸载成功：mod8、mod53、mod60、mod84（Linux/Windows 双端）；
+- typed 卸载拒绝：mod90（`module-typed-unload-busy-ok`，host encoding/json 缓存仍持有模块字符串/类型）；
+- 隐藏堆切片拒绝 mod79a、正常 mod79a/b 卸载继续通过；
+- QEMU Linux mod60：`module-typed-unload-ok`。
+
+CI：Linux [51720996981](https://github.com/GodGavin/myos/actions/runs/51720996981)、Windows [51721372151](https://github.com/GodGavin/myos/actions/runs/51721372151) 通过（60 镜像 + typed 卸载测试）。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
