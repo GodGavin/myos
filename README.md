@@ -60,7 +60,7 @@ research/verify/bin/myosmetalinux live
 - 已实现：完整 Go 类型签名 ABI 校验、链接器直出 `.myx`（`-myosout`）、普通文件 pending 取消（Linux io_uring 确定性自测；Windows 本地 NTFS 读不可由 `CancelIoEx` 取消，已记录平台边界）、跨代类型/itab 身份、`ctl` 模块管理命令、G7 吞吐比（`native ns/op ÷ module ns/op`，7 轮中位数；目标计算 0.97 / I/O 0.90）。
 - 未完成：**G8 新 OS 宿主（后续）**、**G9 Go 版本升级（最后处理）**。
 - 已知问题（收尾中）：受限物理卸载的引用扫描在少数场景偶发误判或异常——「先拒绝一次卸载、再卸载另一代」时约 1/8 概率 `unload` 误拒（保守堆扫描读到 `fmt` 缓冲复用尾部的旧地址，可用 `MYOS_UNLOAD_DEBUG=1` 诊断）；`typed-unload mod84`（文件并发读 + Close）偶发死锁。命令语义与成功路径已通过，健壮性修复仍在进行。
-- 最近一次全绿 CI（commit `02924616`）：Linux [51789210128](https://github.com/GodGavin/myos/actions/runs/51789210128)、Windows [51789233497](https://github.com/GodGavin/myos/actions/runs/51789233497)。
+- 最近一次全绿 CI（commit `f76a83ee`）：Linux [51823747526](https://github.com/GodGavin/myos/actions/runs/51823747526)、Windows [51823747518](https://github.com/GodGavin/myos/actions/runs/51823747518)；同一代码的 `42fc8c78` 也全绿（Linux [51823603782](https://github.com/GodGavin/myos/actions/runs/51823603782)、Windows [51823603755](https://github.com/GodGavin/myos/actions/runs/51823603755)）。
 
 ### 文档
 
@@ -130,7 +130,7 @@ Command set: `load`, `update`, `activate`, `switch`, `rollback`, `run`, `acquire
 - Implemented: full Go type-signature ABI verification, linker-direct `.myx` output (`-myosout`), ordinary-file pending I/O cancellation (deterministic Linux io_uring self-test; Windows local NTFS reads are not cancellable via `CancelIoEx` — documented platform boundary), cross-generation type/itab identity, `ctl` module-management commands, G7 throughput ratios (`native ns/op ÷ module ns/op`, 7-trial median; targets 0.97 compute / 0.90 I/O).
 - Not yet complete: **G8 new-OS host (later)**, **G9 Go-version upgrade (last)**.
 - Known issues (being closed out): the conservative reference scan for restricted physical unload is occasionally wrong — after a refused unload, a later `unload` of another generation is falsely refused about 1/8 of the time (the heap scan sees stale bytes in a reused `fmt` buffer tail; diagnose with `MYOS_UNLOAD_DEBUG=1`); `typed-unload mod84` (concurrent file reads + Close) occasionally deadlocks. Command semantics and the success path pass; robustness fixes are in progress.
-- Latest green CI (commit `02924616`): Linux [51789210128](https://github.com/GodGavin/myos/actions/runs/51789210128), Windows [51789233497](https://github.com/GodGavin/myos/actions/runs/51789233497).
+- Latest green CI (commit `f76a83ee`): Linux [51823747526](https://github.com/GodGavin/myos/actions/runs/51823747526), Windows [51823747518](https://github.com/GodGavin/myos/actions/runs/51823747518); the same code at `42fc8c78` is green too (Linux [51823603782](https://github.com/GodGavin/myos/actions/runs/51823603782), Windows [51823603755](https://github.com/GodGavin/myos/actions/runs/51823603755)).
 
 ### Documents
 
