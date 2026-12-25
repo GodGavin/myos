@@ -2652,6 +2652,14 @@ Linux 新增 io_uring O_DIRECT + IOSQE_ASYNC 普通文件 pending 读取消自�
 
 G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go` 用 `module ns/op ÷ native ns/op` 并检查 `>=`，方向反了：模块更快时反而失败（Windows CI `g7-io-fail ratio=0.864`），模块更慢时反而通过。现改为 `native ns/op ÷ module ns/op` 并保持 `>= 0.97/0.90`；基准改为 7 轮交替、每轮比值取中位数（mod86 ops=50、mod88 ops=300）；本地连续 3 次 mod86 1.005/1.005/1.005、mod88 1.014/0.971/0.986 均通过，消除了 Windows CI 单次 0.896 I/O 与 0.959 计算的抖动。CI：Linux CI_LINUX、Windows CI_WINDOWS。
 
+### 1.161 持续运行 demo（`live`）、模块示例源码与 macOS 宿主
+
+- `live`：`ctl` 解释器与三端 loader 新增持续运行服务 demo（每 tick 服务 `api`/`admin`，每 4 tick 完整热更新/回滚/排空/退役/卸载，每 7 tick 演示引用保护），`cycles=0` 无限运行直到 Ctrl+C；CI 用 `live 100 8` 检查 `live-demo-ok ticks=8`。交互式 `ctl` 支持 `myos> ` 提示符与 `quit`/`exit`。
+- 模块示例源码：`research/proto/prog*` 全部 90+ 示例（293 个 `.go`/`go.mod`）已提交；`build-demo-modules.sh` 可从源码重建 demo 4 镜像；指南 3.3.1 列出完整源码。重建模块镜像无需重建宿主。
+- 镜像去本地路径：`rebuild-portable-images.py` 以 `-trimpath`、相对 `-ldflags`、对象哈希派生 `-buildid` 重建 62+3 镜像，镜像内不再含构建机路径/用户名，哈希清单更新。
+- macOS（G8）：`cmd/myosmetadarwin`、`apply-fork.sh darwin`、`darwin-native.yml`、`run-darwin-native.sh`；Mach-O 符号解析与 manifest 地址经离线工具核对一致。
+- 验证：Windows 本地 `live 100 8` 通过；QEMU Linux 待/已由 CI 验证；macOS 由 `darwin-native` CI 验证。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
