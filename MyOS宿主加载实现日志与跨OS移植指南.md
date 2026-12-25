@@ -1833,6 +1833,23 @@ CI：Linux [51614581970](https://github.com/GodGavin/myos/actions/runs/516145819
 
 最新 CI：Linux [51706170524](https://github.com/GodGavin/myos/actions/runs/51706170524)、Windows [51706771215](https://github.com/GodGavin/myos/actions/runs/51706771215) 通过（60 镜像）。
 
+### 2.101 loader backing 跳过与会话记录
+
+在 2.100 基础上补充：
+
+- `loadedModule.scanSkips` 记录 `img.syms/relocs/imports/sections`、`symAddr`、`RelocState`、`moduleItabLinks`、`md.Itablinks`、pclntab/ftab/findFunc 的 backing array；
+- 卸载前清理 `lm.syms`/`lm.offsets` 并清除尾指针；
+- 堆扫描跳过 runtime 的 `g`、`m`、`p`、`mcache`、`mspan` 对象；
+- 保留 mod79a 真实堆切片隐藏引用拒绝，mod79a/b 正常卸载通过。
+
+CI 结果：
+
+- Linux [51708926821](https://github.com/GodGavin/myos/actions/runs/51708926821) 通过；
+- Windows [51709525380](https://github.com/GodGavin/myos/actions/runs/51709525380) 的 `Run module benchmarks` 因 G7 I/O 比例 0.899 对 0.900 噪声失败，非功能回归；
+- Windows 重跑 [51710253495](https://github.com/GodGavin/myos/actions/runs/51710253495) 全部通过。
+
+带 types/itab 模块的卸载仍可能返回 Busy；不把保守拒绝说成完整卸载。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
