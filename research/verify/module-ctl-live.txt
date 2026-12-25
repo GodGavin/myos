@@ -11,7 +11,6 @@
 # 运行（在仓库根目录）：
 #   Windows: research\verify\bin\myosmeta.exe ctl research\verify\module-ctl-live.txt
 #   Linux:   research/verify/bin/myosmetalinux ctl research/verify/module-ctl-live.txt
-#   macOS:   research/verify/bin/myosmetadarwin ctl research/verify/module-ctl-live.txt
 # 也可以直接：
 #   research\verify\bin\myosmeta.exe live            # 1000ms 间隔，持续运行
 #   research\verify\bin\myosmeta.exe live 500 20     # 500ms 间隔，运行 20 个 tick 后退出
