@@ -2640,6 +2640,10 @@ manifest 增加 abi_digest（name/kind/ABI 排序 SHA-256）；loader 校验；b
 
 Linux 新增 io_uring O_DIRECT + IOSQE_ASYNC 普通文件 pending 读取消自测（64MB/256MB，要求 ECANCELED；O_DIRECT 不支持时 skip），QEMU 输出 `myos-uring-file-cancel-ok`。Windows 本地 NTFS 普通文件实验：`ReadFile` 返回 `ERROR_IO_PENDING`、`CancelIoEx` 返回成功但 `GetOverlappedResult` 仍成功读满（64MB–512MB，多线程/事件/`CancelIo` 变体相同）；`CancelSynchronousIo` 返回 `ERROR_NOT_FOUND`，本地文件读 IRP 不可在 pending 期取消。Windows 确定性取消由命名管道 IOCP 测试覆盖；普通文件 close/error/短读由 mod84/mod87 覆盖。CI：Linux [51761316825](https://github.com/GodGavin/myos/actions/runs/51761316825)、Windows [51762049836](https://github.com/GodGavin/myos/actions/runs/51762049836)。
 
+### 1.158 跨代类型与 itab 身份
+
+运行时对 `myos/` 类型执行跨模块 `typesEqual` 规范化；loader 在注册后只对不在 `state.Exports` 中的模块本地类型重写静态类型引用（R_ADDR/PC 相对；超 2GB 时 LEA→类型槽 MOV；宿主类型已由 `Relocate` 处理，重复补丁会破坏类型槽引用并导致 mod36 panic），并重写 `go:itab.*` 静态引用（`MyOSGetItab` 取规范 itab）。mod85a/b（`I`/`T`/`M`，`Run`/`Type` 返回类型指针，`Itab` 返回接口 itab 指针）用 `-myosout` 重建并加入 hash 清单。Windows 本地与 QEMU Linux 均显示 `hot-gen1-type=hot-gen2-type`、`hot-gen1-itab=hot-gen2-itab`；双端脚本新增 `cross-gen-type-itab` 检查。语义与原生 Go/plugin 一致：首个加载代的描述符/itab 为规范对象，方法表指向该代；修改类型名/结构则不同类型。CI：Linux CI_LINUX、Windows CI_WINDOWS。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
