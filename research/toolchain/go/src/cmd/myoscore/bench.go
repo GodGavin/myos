@@ -118,6 +118,26 @@ func benchMedian3(a, b, c int64) int64 {
 	return b
 }
 
+func benchMedianInt64(v []int64) int64 {
+	s := append([]int64(nil), v...)
+	for i := 1; i < len(s); i++ {
+		for j := i; j > 0 && s[j] < s[j-1]; j-- {
+			s[j], s[j-1] = s[j-1], s[j]
+		}
+	}
+	return s[len(s)/2]
+}
+
+func benchMedianFloat64(v []float64) float64 {
+	s := append([]float64(nil), v...)
+	for i := 1; i < len(s); i++ {
+		for j := i; j > 0 && s[j] < s[j-1]; j-- {
+			s[j], s[j-1] = s[j-1], s[j]
+		}
+	}
+	return s[len(s)/2]
+}
+
 func benchPair(name string, ops int, nativeFn, moduleFn func() int) float64 {
 	if nv, mv := nativeFn(), moduleFn(); nv != mv {
 		panic(fmt.Sprintf("benchmark result mismatch for %s: native=%d module=%d", name, nv, mv))
@@ -130,8 +150,14 @@ func benchPair(name string, ops int, nativeFn, moduleFn func() int) float64 {
 		nativeFn()
 		moduleFn()
 	}
-	var ns, ms [3]int64
-	for trial := 0; trial < 3; trial++ {
+	// Alternate native/module trials and take the median of the per-trial
+	// throughput ratios. The I/O benchmark is sensitive to cache/scheduling
+	// noise; a median of ratios is far more stable than dividing medians of
+	// separately collected samples.
+	const trials = 5
+	var ns, ms [trials]int64
+	var ratios [trials]float64
+	for trial := 0; trial < trials; trial++ {
 		runtime.GC()
 		start := time.Now()
 		checksum := 0
@@ -148,16 +174,19 @@ func benchPair(name string, ops int, nativeFn, moduleFn func() int) float64 {
 		}
 		ms[trial] = time.Since(start).Nanoseconds() / int64(ops)
 		_ = checksum
+		if ns[trial] > 0 && ms[trial] > 0 {
+			ratios[trial] = float64(ns[trial]) / float64(ms[trial])
+		}
 	}
-	nn := benchMedian3(ns[0], ns[1], ns[2])
-	mn := benchMedian3(ms[0], ms[1], ms[2])
+	nn := benchMedianInt64(ns[:])
+	mn := benchMedianInt64(ms[:])
+	ratio := benchMedianFloat64(ratios[:])
 	fmt.Printf("bench kind=native name=%s ops=%d ns/op=%d\n", name, ops, nn)
 	fmt.Printf("bench kind=module name=%s ops=%d ns/op=%d\n", name, ops, mn)
 	// G7 compares module performance against native Go: the target 0.97/0.90 is
 	// a throughput ratio (module throughput / native throughput), so compute it
 	// as native ns/op divided by module ns/op. A ratio >= target means the module
 	// is within the allowed overhead (a module that is faster yields ratio > 1).
-	ratio := float64(nn) / float64(mn)
 	fmt.Printf("bench-ratio name=%s module/native=%.3f\n", name, ratio)
 	return ratio
 }
@@ -186,7 +215,7 @@ func RunBench(entryName string, entryAddr uintptr, call func(uintptr, int, int) 
 			fmt.Printf("g7-compute-fail ratio=%.3f target=0.970\n", ratio)
 		}
 	case "myos/mod88.Run":
-		ratio := benchPair("mod88.Run", 50, benchNativeMod88, func() int { return call(entryAddr, 0, 0) })
+		ratio := benchPair("mod88.Run", 100, benchNativeMod88, func() int { return call(entryAddr, 0, 0) })
 		if ratio >= 0.90 {
 			fmt.Printf("g7-io-ok ratio=%.3f target=0.900\n", ratio)
 		} else {
