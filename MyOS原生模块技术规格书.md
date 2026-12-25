@@ -656,6 +656,8 @@ UnloadModule(handle) -> status
 
 166. **链接器直接输出 `.myx`**：新增 `cmd/internal/myosimg` 共享镜像构建器与 linker `-myosout`/`-myosmoduleobjs`/`-myosentry`/`-myostarget`（linker 内联同一构建逻辑，避免 bootstrap 新 `cmd/internal` 包依赖）；`myosWriteImage` 在 manifest 之后运行，模块对象提供 text/data/relocs，同一次链接的输出提供 pclntab/rodata，loader `SymGoType` 提供 import 签名/ABI（ABI1 优先，ABI0 回退，morestack ABI0）；`myosimage2` 改为共享构建器薄封装。60 个可移植镜像与 mod14-win/mod82-linux-target/mod82-win-target 用 `-myosout` 重建并更新 hash；Windows 60 镜像、QEMU Linux mod8/31/90/78/mod82-linux-target、Windows mod14-win/mod82-win-target 通过。CI Linux [51756912169](https://github.com/GodGavin/myos/actions/runs/51756912169)、Windows [51756943554](https://github.com/GodGavin/myos/actions/runs/51756943554)。
 
+167. **普通文件 pending I/O 取消**：Linux 新增 `MyOSUringFileCancelSelfTest`（64MB/256MB 普通文件、O_DIRECT、`IOSQE_ASYNC` 强制 io-wq 异步读、立即 `ASYNC_CANCEL`，要求 `-ECANCELED`；O_DIRECT 不支持则 skip），QEMU `myos-uring-file-cancel-ok`；`run-linux-native.sh` 新增 `uring-file-cancel-selftest` 要求 ok。Windows 本地 NTFS 普通文件实验：`ReadFile` 返回 `ERROR_IO_PENDING`、`CancelIoEx` 返回成功但 `GetOverlappedResult` 仍成功读满 64MB–512MB（`CancelIo`、事件对象、异线程延迟 cancel 同样），`CancelSynchronousIo` 返回 `ERROR_NOT_FOUND`，本地磁盘读 IRP 无法在 pending 期取消；Windows 确定性取消由命名管道 IOCP 测试覆盖，普通文件 close/error/短读由 mod84/mod87 覆盖。CI Linux [51761316825](https://github.com/GodGavin/myos/actions/runs/51761316825)、Windows [51762049836](https://github.com/GodGavin/myos/actions/runs/51762049836)。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
