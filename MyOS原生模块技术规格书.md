@@ -646,6 +646,8 @@ UnloadModule(handle) -> status
 
 161. **保守堆引用扫描**：`myosHeapHasRef` 扫描所有已分配堆对象并跳过 loader/runtime 元数据；隐藏引用测试改为 mod79a 的真实 `[]uintptr` 堆切片，卸载拒绝；正常 mod79a/b 卸载通过；带 types/itab 模块可能因不可证明的堆引用返回 Busy，2.94/2.95 结果被取代；CI Linux [51706170524](https://github.com/GodGavin/myos/actions/runs/51706170524)、Windows [51706771215](https://github.com/GodGavin/myos/actions/runs/51706771215) 通过（60 镜像）。
 
+162. **loader backing 跳过与 G7 噪声重跑**：补充 `scanSkips`、map 清理、runtime 对象跳过；mod79a/b 卸载和隐藏堆引用拒绝通过；Linux [51708926821](https://github.com/GodGavin/myos/actions/runs/51708926821) 通过；Windows [51709525380](https://github.com/GodGavin/myos/actions/runs/51709525380) 因 G7 I/O 0.899 噪声失败，重跑 [51710253495](https://github.com/GodGavin/myos/actions/runs/51710253495) 全部通过。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
