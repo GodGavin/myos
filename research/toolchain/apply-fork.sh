@@ -55,6 +55,7 @@ for f in \
   os/file_windows.go \
   os/myos_alias.go \
   internal/poll/fd_windows.go \
+  internal/poll/fd_mutex.go \
   reflect/myos_alias.go \
   sync/atomic/myos_alias.go \
   cmd/link/internal/ld/deadcode.go \
