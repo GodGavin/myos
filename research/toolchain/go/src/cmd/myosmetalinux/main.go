@@ -743,6 +743,7 @@ func main() {
 	}
 	fmt.Println("meta-image-linux-ok")
 	if os.Getenv("MYOS_UNLOAD_TYPED_TEST") != "" {
+		entryAddr := lm.entryAddr
 		err := unloadModule(lm)
 		if os.Getenv("MYOS_UNLOAD_TYPED_BUSY") != "" {
 			if err == nil || !strings.Contains(err.Error(), "references") {
