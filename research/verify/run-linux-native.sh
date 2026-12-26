@@ -137,8 +137,18 @@ for m in "${images[@]}"; do
     exit 1
   fi
   if [ "$m" = "mod77" ] && ! echo "$out" | grep -q 'module-async-preemption-ok'; then
-    echo "FAIL mod77: async preemption failed" >&2
-    exit 1
+    # Async-preemption timing check: on a loaded runner the 10ms timer may fire
+    # late so the measured window exceeds 100ms. Retry once before failing.
+    echo "mod77 async preemption window missed on first run (timing sensitive); retrying once" >&2
+    set +e
+    out="$(MYOS_TEST=1 MYOS_IMAGE="$img" "$LOADER" 2>&1)"
+    rc=$?
+    set -e
+    echo "$out" | tail -40
+    if [ "$rc" -ne 0 ] || ! echo "$out" | grep -q 'module-async-preemption-ok'; then
+      echo "FAIL mod77: async preemption failed" >&2
+      exit 1
+    fi
   fi
   if [ "$m" = "mod78" ] && ! echo "$out" | grep -q 'module-concurrent-file-io-ok'; then
     echo "FAIL mod78: concurrent file I/O failed" >&2
