@@ -67,7 +67,8 @@ for f in \
   cmd/link/internal/ld/myosmanifest.go \
   cmd/link/internal/ld/myosimage.go \
   encoding/json/myos_cache.go \
-  reflect/myos_cache.go
+  reflect/myos_cache.go \
+  net/smtp/smtp_test.go
 do
   copyfile "$f"
 done
