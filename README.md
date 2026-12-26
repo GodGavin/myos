@@ -13,6 +13,17 @@
 - 宿主与 loader 按 OS 构建；模块 import 是「符号名 + ABI + Go 类型签名」，加载时绑定到宿主导出表，缺失或不匹配即拒绝加载。
 - 宿主提供单进程模块管理命令（`ctl <script>`）：加载、热更新、切换、回滚、命名路由、引用计数、排空、退役、受限物理卸载。
 
+### 分支与 Go 版本
+
+MyOS 按 Go 版本维护独立分支，便于跟踪 Go 升级并保留旧版本可复现环境：
+
+| 分支 | Go 版本 | 说明 |
+|---|---|---|
+| `go1.26.0` | Go 1.26.0 | 1.26.0 维护分支：1.26 工具链/宿主/镜像/CI（含 macOS G8 宿主）；分支 CI 全绿 commit `54f21f09`（Linux [51929537322](https://github.com/GodGavin/myos/actions/runs/51929537322)、Windows [51929537304](https://github.com/GodGavin/myos/actions/runs/51929537304)、macOS [51929537294](https://github.com/GodGavin/myos/actions/runs/51929537294)） |
+| `main` | Go 1.27.5（G9） | 跟踪最新已验证 Go 版本；当前三端 CI 全绿（见下方“当前状态与限制”） |
+
+约定：升级 Go 前先从 `main` 切出当前版本分支（例如未来的 `go1.27.5`），再在 `main` 上升级；每个版本分支只构建/验证自己的 Go 版本（fork 源码、宿主、镜像与 CI 下载的 Go 源码版本一一对应），1.26 与 1.27 的镜像/宿主 ABI 互不通用（`go1.26.0/amd64` vs `go1.27.5/amd64`）。旧版本分支保留其 README 与验证记录，不回填新版本内容。
+
 ### 开始使用
 
 **完整 demo 使用说明（从编译到 CLI 命令）：[MyOS模块管理Demo使用指南.md](<MyOS模块管理Demo使用指南.md>)**
@@ -90,6 +101,17 @@ research/verify/bin/myosmetadarwin live
 - The host owns the single Go runtime, scheduler, GC, heap, netpoll, standard library and OS platform; there is no per-module process/thread/runtime.
 - Hosts and loaders are built per OS; module imports are `symbol name + ABI + Go type signature` and are bound to the host export table at load time; missing or mismatched entries are rejected.
 - The host exposes a single-process module-management command mode (`ctl <script>`): load, hot update, switch, rollback, named routes, caller refs, drain, retire and restricted physical unload.
+
+### Branches and Go versions
+
+MyOS keeps one branch per Go version so upgrades can be tracked while older versions stay reproducible:
+
+| Branch | Go version | Notes |
+|---|---|---|
+| `go1.26.0` | Go 1.26.0 | 1.26.0 maintenance line: 1.26 toolchain/hosts/images/CI (including the macOS G8 host); branch CI green at commit `54f21f09` (Linux [51929537322](https://github.com/GodGavin/myos/actions/runs/51929537322), Windows [51929537304](https://github.com/GodGavin/myos/actions/runs/51929537304), macOS [51929537294](https://github.com/GodGavin/myos/actions/runs/51929537294)) |
+| `main` | Go 1.27.5 (G9) | Tracks the latest verified Go version; all three CI workflows green (see "Current Status and Limits" below) |
+
+Convention: before upgrading Go, cut a branch for the current version from `main` (for example `go1.27.5` in the future), then upgrade on `main`. Each version branch builds and verifies only its own Go version (fork source, hosts, images and the Go source downloaded by CI match that version); 1.26 and 1.27 hosts/images are not ABI-compatible (`go1.26.0/amd64` vs `go1.27.5/amd64`). Old version branches keep their own README and verification records and are not retrofitted with newer-version content.
 
 ### Getting Started
 
