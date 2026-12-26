@@ -2,7 +2,7 @@ name: windows-native
 
 on:
   push:
-    branches: [main]
+    branches: [main, go1.26.0]
   pull_request:
   workflow_dispatch:
 
