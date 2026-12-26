@@ -566,6 +566,9 @@ func (ctlHost) Drop(addr uintptr) {
 func (ctlHost) Out(format string, args ...any) { fmt.Printf(format, args...) }
 
 func main() {
+	// Module file I/O calls the host standard library; enable the
+	// asynchronous regular-file backend (io_uring / IOCP) for this process.
+	poll.MyOSAsyncFiles = true
 	if os.Getenv("MYOS_URING_CANCEL_TEST") != "" {
 		ok, err := poll.MyOSUringCancelSelfTest()
 		if err != nil {

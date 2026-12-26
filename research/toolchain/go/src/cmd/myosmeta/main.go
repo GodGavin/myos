@@ -27,6 +27,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"internal/abi"
+	"internal/poll"
 	"os"
 	"reflect"
 	"runtime"
@@ -618,6 +619,9 @@ func (ctlHost) Drop(addr uintptr) {
 func (ctlHost) Out(format string, args ...any) { fmt.Printf(format, args...) }
 
 func main() {
+	// Module file I/O calls the host standard library; enable the
+	// asynchronous regular-file backend (io_uring / IOCP) for this process.
+	poll.MyOSAsyncFiles = true
 	if os.Getenv("MYOS_WINDOWS_CANCEL_TEST") != "" {
 		if err := windowsIOCPCancelSelfTest(); err != nil {
 			panic(err)

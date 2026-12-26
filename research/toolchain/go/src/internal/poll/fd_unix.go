@@ -62,7 +62,7 @@ func (fd *FD) Init(net string, pollable bool) error {
 	// We don't actually care about the various network types.
 	if net == "file" {
 		fd.isFile = true
-		if !fd.uring {
+		if !fd.uring && MyOSAsyncFiles {
 			fd.uring = uringFileCandidate(fd.Sysfd)
 		}
 	}
