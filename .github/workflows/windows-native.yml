@@ -79,6 +79,20 @@ jobs:
           export GOTOOLCHAIN=local GO111MODULE=off GOPROXY=off GOOS=windows GOARCH=amd64 CGO_ENABLED=0
           "$GOROOT/bin/go.exe" run cmd/myosgencheck
 
+
+      - name: Debug host manifest signatures
+        shell: bash
+        run: |
+          set -x
+          ls -l research/verify/bin/
+          if [ -f research/verify/bin/myosmeta.exe.myosmanifest ]; then
+            wc -c research/verify/bin/myosmeta.exe.myosmanifest
+            grep -o '"name":"runtime.mapassign_fast64"[^}]*}' research/verify/bin/myosmeta.exe.myosmanifest | head -2 || true
+            grep -o '"name":"runtime.makeslice"[^}]*}' research/verify/bin/myosmeta.exe.myosmanifest | head -1 || true
+          else
+            echo "manifest missing"
+          fi
+
       - name: Verify portable image hashes
         shell: bash
         run: bash research/verify/check-image-hashes.sh
