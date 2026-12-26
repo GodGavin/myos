@@ -9,9 +9,19 @@
 # Usage: run-go-tests.sh [args passed to `go tool dist test`]
 #   e.g. run-go-tests.sh -run '^runtime$'
 #   With no arguments, everything runs except the two upstream API-freeze
-#   checks (cmd/api -check, cmd/relnote -check): the fork intentionally adds
-#   exported MyOS* hooks to runtime/os/reflect/sync/atomic/encoding/json, which
-#   those checks would report as added API against api/go1.*.txt.
+#   checks (test names `cmd/api:check` and `cmd/relnote:check`): the fork
+#   intentionally adds exported MyOS* hooks to runtime/os/reflect/sync/atomic/
+#   encoding/json, which those checks would report as added API against
+#   api/go1.*.txt. The ordinary `cmd/api` / `cmd/relnote` package tests still
+#   run as part of the std test pass (their -check tests skip without the flag).
+#
+# Flake handling: `crypto/internal/fips140test.TestEntropySamples` is an
+# SP 800-90B CPU-jitter entropy health test whose own source notes the health
+# tests "have a non-negligible chance of failing". Upstream retries 10 times
+# per sample set; on a virtualized CI runner all 10 can fail (observed once on
+# a Windows runner). When that is the ONLY failing package/test, this script
+# retries that one test (up to 3 more times) and records the retry in the log.
+# Any other failure fails the job as usual.
 #
 # Environment:
 #   GOROOT   fork toolchain root. If unset, tries <repo>/research/toolchain/go,
@@ -68,12 +78,45 @@ if [ "$host_os" != "windows" ]; then
 fi
 
 if [ "$#" -eq 0 ]; then
-  set -- -run '!API (check|release note check)'
+  # Test names are `<pkg>:<variant>` for the two API-freeze checks.
+  set -- -run '!^(cmd/api|cmd/relnote):check$'
 fi
+
+GOBIN="$GOROOT/bin/go"
+[ -x "$GOBIN" ] || GOBIN="$GOROOT/bin/go.exe"
+log="$work/go-self-tests.log"
 
 cd "$GOROOT/src"
 echo "=== Go self-tests: go tool dist test $*"
 echo "GOROOT=$GOROOT GOOS=$GOOS GOARCH=$GOARCH GO111MODULE=$GO111MODULE CGO_ENABLED=$CGO_ENABLED TMP=$TMP"
-"$GOROOT/bin/go" version
-"$GOROOT/bin/go" tool dist test "$@"
+"$GOBIN" version
+
+rc=0
+"$GOBIN" tool dist test "$@" 2>&1 | tee "$log" || rc=${PIPESTATUS[0]}
+
+if [ "$rc" -ne 0 ]; then
+  # Narrow retry for the CPU-jitter entropy health test flake (see header).
+  failpkgs="$(grep -c '^FAIL[[:space:]]' "$log" || true)"
+  if [ "$failpkgs" -eq 1 ] \
+     && grep -q 'FAIL[[:space:]]crypto/internal/fips140test' "$log" \
+     && grep -q 'TestEntropySamples' "$log"; then
+    echo "=== retrying flaky TestEntropySamples (crypto/internal/fips140test), the only failure ==="
+    ok=0
+    for attempt in 1 2 3; do
+      echo "--- entropy retry $attempt/3"
+      if "$GOBIN" test -count=1 -run '^TestEntropySamples$' crypto/internal/fips140test; then
+        ok=1
+        break
+      fi
+    done
+    if [ "$ok" -eq 1 ]; then
+      echo "go-self-tests-flake-retried-ok (TestEntropySamples passed on retry; all other tests passed in the main run)"
+      rc=0
+    fi
+  fi
+fi
+
+if [ "$rc" -ne 0 ]; then
+  exit "$rc"
+fi
 echo "go-self-tests-ok"
