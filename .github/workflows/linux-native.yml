@@ -2,7 +2,7 @@ name: linux-native
 
 on:
   push:
-    branches: [main, go1.26.0]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -22,8 +22,8 @@ jobs:
         run: |
           set -eux
           cd /tmp
-          curl -fsSLO https://go.dev/dl/go1.26.0.src.tar.gz
-          tar -xzf go1.26.0.src.tar.gz
+          curl -fsSLO https://go.dev/dl/go1.27.5.src.tar.gz
+          tar -xzf go1.27.5.src.tar.gz
           bash "$GITHUB_WORKSPACE/research/toolchain/apply-fork.sh" /tmp/go linux
 
       - name: Build patched Go toolchain
@@ -44,7 +44,7 @@ jobs:
           export GOARCH=amd64
           mkdir -p "$ROOT/research/verify/bin"
           GO="$GOROOT/bin/go" bash "$ROOT/research/verify/gen-stdlib-imports.sh" linux amd64 "$GOROOT/src/cmd/myosmetalinux/stdlib_all.go" main
-          "$GOROOT/bin/go" build -ldflags="-myoskeepall -myosmanifest=$ROOT/research/verify/bin/myosmetalinux.myosmanifest" -o "$ROOT/research/verify/bin/myosmetalinux" cmd/myosmetalinux
+          "$GOROOT/bin/go" build -trimpath -ldflags="-myoskeepall -myosmanifest=$ROOT/research/verify/bin/myosmetalinux.myosmanifest" -o "$ROOT/research/verify/bin/myosmetalinux" cmd/myosmetalinux
 
       - name: Test shared core
         run: |
@@ -57,6 +57,7 @@ jobs:
           export GOOS=linux
           export GOARCH=amd64
           "$GOROOT/bin/go" run cmd/myosgencheck
+
 
       - name: Verify portable image hashes
         run: bash research/verify/check-image-hashes.sh

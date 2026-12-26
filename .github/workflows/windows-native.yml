@@ -2,7 +2,7 @@ name: windows-native
 
 on:
   push:
-    branches: [main, go1.26.0]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -23,8 +23,8 @@ jobs:
         run: |
           set -eux
           cd "$RUNNER_TEMP"
-          curl -fsSLO https://go.dev/dl/go1.26.0.src.tar.gz
-          tar -xzf go1.26.0.src.tar.gz
+          curl -fsSLO https://go.dev/dl/go1.27.5.src.tar.gz
+          tar -xzf go1.27.5.src.tar.gz
           bash "$GITHUB_WORKSPACE/research/toolchain/apply-fork.sh" "$RUNNER_TEMP/go" windows
 
       - name: Build patched Go toolchain
@@ -51,7 +51,7 @@ jobs:
           set GOPROXY=off
           if not exist research\verify\bin mkdir research\verify\bin
           set LDFLAGS=-myoskeepall -myosmanifest=research\verify\bin\myosmeta.exe.myosmanifest
-          "%GOROOT%\bin\go.exe" build -ldflags="%LDFLAGS%" -o research\verify\bin\myosmeta.exe cmd\myosmeta
+          "%GOROOT%\bin\go.exe" build -trimpath -ldflags="%LDFLAGS%" -o research\verify\bin\myosmeta.exe cmd\myosmeta
 
       - name: Build and run Windows-targeted module
         shell: cmd
@@ -78,6 +78,7 @@ jobs:
           export GOROOT="$RUNNER_TEMP/go"
           export GOTOOLCHAIN=local GO111MODULE=off GOPROXY=off GOOS=windows GOARCH=amd64 CGO_ENABLED=0
           "$GOROOT/bin/go.exe" run cmd/myosgencheck
+
 
       - name: Verify portable image hashes
         shell: bash

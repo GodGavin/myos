@@ -2,7 +2,7 @@ name: darwin-native
 
 on:
   push:
-    branches: [main, go1.26.0]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -22,8 +22,8 @@ jobs:
         run: |
           set -eux
           cd "$RUNNER_TEMP"
-          curl -fsSLO https://go.dev/dl/go1.26.0.src.tar.gz
-          tar -xzf go1.26.0.src.tar.gz
+          curl -fsSLO https://go.dev/dl/go1.27.5.src.tar.gz
+          tar -xzf go1.27.5.src.tar.gz
           bash "$GITHUB_WORKSPACE/research/toolchain/apply-fork.sh" "$RUNNER_TEMP/go" darwin
 
       - name: Build patched Go toolchain
@@ -47,6 +47,7 @@ jobs:
           "$GOROOT/bin/go" build -trimpath \
             -ldflags="-myoskeepall -myosmanifest=$ROOT/research/verify/bin/myosmetadarwin.myosmanifest" \
             -o "$ROOT/research/verify/bin/myosmetadarwin" cmd/myosmetadarwin
+
 
       - name: Verify portable image hashes
         run: bash research/verify/check-image-hashes.sh

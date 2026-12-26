@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Apply the MyOS Go fork files to a fresh Go source tree.
+# Apply the MyOS Go fork files to a fresh Go 1.27.5 source tree.
 # Usage: apply-fork.sh <go-root> <linux|windows|darwin>
 set -euo pipefail
 
@@ -51,27 +51,40 @@ do
   copydir "$d"
 done
 
+# Runtime, standard library and linker fork files. The 1.27 fork keeps Go's
+# own Windows poll files (1.27 already fixes the readWriteLock leak), ports
+# only the os.Open FILE_FLAG_OVERLAPPED change, and adds the io_uring backend
+# plus the MyOS runtime hooks and host loader support.
 for f in \
   runtime/myos_register.go \
+  runtime/debug/stack.go \
+  runtime/debug/stack_windows.go \
+  runtime/debug/stack_other.go \
+  runtime/iface.go \
   os/file_windows.go \
   os/myos_alias.go \
   internal/poll/fd_windows.go \
   internal/poll/fd_mutex.go \
+  internal/poll/fd_unix.go \
+  internal/poll/uring_linux.go \
+  internal/poll/uring_stub.go \
   reflect/myos_alias.go \
   sync/atomic/myos_alias.go \
   cmd/link/internal/ld/deadcode.go \
   cmd/link/internal/ld/myosmanifest.go \
   cmd/link/internal/ld/myosimage.go \
   encoding/json/myos_cache.go \
+  encoding/json/myos_cache_v2.go \
+  encoding/json/v2/myos_cache.go \
   reflect/myos_cache.go
 do
   copyfile "$f"
 done
 
+# -myoskeepall / -myosmanifest / -myosout linker flags and their call sites.
 LINK_MAIN="$DST/cmd/link/internal/ld/main.go"
 if ! grep -q 'flagMyOSKeepAll' "$LINK_MAIN"; then
-  # Portable insertion (BSD sed on macOS does not accept `sed -i` without a
-  # backup suffix and its `a\` syntax differs from GNU sed).
+  # Portable insertion (BSD awk on macOS; no GNU-only sed -i).
   awk '
     /flagPruneWeakMap  = flag\.Bool/ {
       print
@@ -94,19 +107,6 @@ fi
 # linker manifest can expose a full type-signature ABI identity.
 if ! grep -q 'Record the function.s Go signature type for MyOS ABI manifests' "$GO_ROOT/src/cmd/compile/internal/gc/compile.go"; then
   (cd "$GO_ROOT" && patch -p1 < "$REPO_ROOT/research/proto/runtime_patch/compile_gotype.patch")
-fi
-
-if [ "$MODE" = "linux" ] || [ "$MODE" = "darwin" ]; then
-  for f in \
-    internal/poll/fd_unix.go \
-    internal/poll/uring_linux.go \
-    internal/poll/uring_stub.go
-  do
-    copyfile "$f"
-  done
-  if ! grep -q 'MyOSDebugItab' "$GO_ROOT/src/runtime/iface.go"; then
-    (cd "$GO_ROOT" && patch -p1 < "$REPO_ROOT/research/proto/runtime_patch/iface_debug.patch")
-  fi
 fi
 
 echo "applied MyOS Go fork files to $GO_ROOT ($MODE)"
