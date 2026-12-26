@@ -58,6 +58,7 @@ for f in \
   runtime/debug/stack_other.go \
   os/file_windows.go \
   os/myos_alias.go \
+  internal/poll/myos_async.go \
   internal/poll/fd_windows.go \
   internal/poll/fd_mutex.go \
   reflect/myos_alias.go \
