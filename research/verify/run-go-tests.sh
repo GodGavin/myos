@@ -64,7 +64,13 @@ export GOOS="$host_os" GOARCH=amd64
 tmpbase="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 work="$tmpbase/myos-go-tests-$$"
 mkdir -p "$work"
-trap 'rm -rf "$work"' EXIT
+# Some Go tests (the GOFIPS140 module-cache variants) leave read-only files
+# behind; make the cleanup best-effort so it never masks a test result.
+cleanup() {
+  chmod -R u+w "$work" 2>/dev/null || true
+  rm -rf "$work" 2>/dev/null || true
+}
+trap cleanup EXIT
 if [ "$host_os" = "windows" ]; then
   if command -v cygpath >/dev/null 2>&1; then
     work="$(cygpath -w "$work")"
