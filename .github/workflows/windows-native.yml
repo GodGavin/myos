@@ -9,7 +9,7 @@ on:
 jobs:
   windows-native:
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
 
@@ -103,3 +103,7 @@ jobs:
       - name: Run .myx tests natively
         shell: pwsh
         run: pwsh -File research/verify/run-windows-native.ps1
+
+      - name: Run Go self-tests (std + runtime + toolchain)
+        shell: bash
+        run: bash research/verify/run-go-tests.sh

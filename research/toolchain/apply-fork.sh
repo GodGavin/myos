@@ -57,6 +57,9 @@ done
 # plus the MyOS runtime hooks and host loader support.
 for f in \
   runtime/myos_register.go \
+  runtime/debug/stack.go \
+  runtime/debug/stack_windows.go \
+  runtime/debug/stack_other.go \
   runtime/iface.go \
   os/file_windows.go \
   os/myos_alias.go \

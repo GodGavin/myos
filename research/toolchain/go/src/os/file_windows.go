@@ -11,7 +11,6 @@ import (
 	"internal/poll"
 	"internal/syscall/windows"
 	"runtime"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -179,20 +178,26 @@ func shouldUseOverlapped(path string, flag int) bool {
 	if flag&windows.O_DIRECTORY != 0 {
 		return false
 	}
-	if strings.HasPrefix(path, `\.\`) {
+	if len(path) >= 4 && path[0] == '\\' && path[1] == '\\' && path[2] == '.' && path[3] == '\\' {
 		return false
 	}
 	base := path
-	if i := strings.LastIndexAny(base, `\/`); i >= 0 {
-		base = base[i+1:]
+	for i := len(base) - 1; i >= 0; i-- {
+		if base[i] == '\\' || base[i] == '/' {
+			base = base[i+1:]
+			break
+		}
 	}
-	if dot := strings.IndexByte(base, '.'); dot >= 0 {
-		base = base[:dot]
+	for i := 0; i < len(base); i++ {
+		if base[i] == '.' {
+			base = base[:i]
+			break
+		}
 	}
-	switch strings.ToUpper(base) {
-	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
-		"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
+	// Reserved DOS device names (CON, NUL, COM1, LPT1, ...) must stay on the
+	// synchronous path. package os may not import strings (go/build deps
+	// policy), so compare ASCII case-insensitively by hand.
+	if isReservedDeviceName(base) {
 		return false
 	}
 	p, err := syscall.UTF16PtrFromString(path)
@@ -207,6 +212,29 @@ func shouldUseOverlapped(path string, flag int) bool {
 		return false
 	}
 	return true
+}
+
+// isReservedDeviceName reports whether base is a reserved Windows device name.
+func isReservedDeviceName(base string) bool {
+	if len(base) < 3 || len(base) > 5 {
+		return false
+	}
+	var up [5]byte
+	for i := 0; i < len(base); i++ {
+		c := base[i]
+		if c >= 'a' && c <= 'z' {
+			c -= 'a' - 'A'
+		}
+		up[i] = c
+	}
+	switch string(up[:len(base)]) {
+	case "CON", "PRN", "AUX", "NUL":
+		return true
+	case "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
+		return true
+	}
+	return false
 }
 
 func openDirNolog(name string) (*File, error) {

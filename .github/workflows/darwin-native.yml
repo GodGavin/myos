@@ -9,7 +9,7 @@ on:
 jobs:
   darwin-native:
     runs-on: macos-15-intel
-    timeout-minutes: 90
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
 
@@ -53,4 +53,7 @@ jobs:
         run: bash research/verify/check-image-hashes.sh
 
       - name: Run .myx tests natively on macOS
+
+      - name: Run Go self-tests (std + runtime + toolchain)
+        run: bash research/verify/run-go-tests.sh
         run: bash research/verify/run-darwin-native.sh

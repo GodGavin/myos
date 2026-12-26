@@ -9,7 +9,7 @@ on:
 jobs:
   linux-native:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
 
@@ -79,9 +79,8 @@ jobs:
           done
 
       - name: Run .myx tests natively
+
+      - name: Run Go self-tests (std + runtime + toolchain)
+        run: bash research/verify/run-go-tests.sh
         run: bash research/verify/run-linux-native.sh
 
-      - name: Debug module interface itab
-        run: |
-          ROOT="$GITHUB_WORKSPACE"
-          MYOS_DEBUG_ITAB=1 MYOS_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/mod46-meta.myx" "$ROOT/research/verify/bin/myosmetalinux" 2>&1 | tail -160
