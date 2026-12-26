@@ -684,6 +684,9 @@ UnloadModule(handle) -> status
 
 177. **G9 构建缓存陷阱与修复**：Go 发布版按版本号（`go1.27.5`）生成编译缓存键，fork 工具链的 bootstrap 阶段由上游 go1.27.5 编译器先写入 `runtime`/`internal/runtime/maps`/`internal/bytealg` 等无 MyOS `Gotype` 签名的归档；宿主构建不带 `-trimpath` 时会命中这些归档，导致 manifest 缺少 `runtime.mapassign_fast64`、`runtime.memequal`、`runtime.memequal_varlen` 等签名并在加载模块时报 `host has no ABI signature`。修复：Linux/Windows/Darwin 宿主构建统一使用 `-trimpath`（或独立 `GOCACHE`）；指南与验证报告记录复现与证据；commit `ecab8aae` 三端 CI 全绿（Linux [51915841230](https://github.com/GodGavin/myos/actions/runs/51915841230)、Windows [51915841100](https://github.com/GodGavin/myos/actions/runs/51915841100)、macOS [51915841101](https://github.com/GodGavin/myos/actions/runs/51915841101)）。
 
+
+178. **Go 自带测试套件接入 CI**：`research/verify/run-go-tests.sh` 运行 `go tool dist test`（std + runtime + cmd + 特殊测试），三端 workflow 在 `.myx` 测试后执行（`timeout-minutes: 240`），`main` 与 `go1.26.0` 两分支都跑；默认仅排除 `cmd/api:check`、`cmd/relnote:check`（fork 新增导出 `MyOS*` 钩子）。修复：新增 fork 文件/生成文件版权头；`go/build` 依赖策略（`internal/strconv`、去掉 `os` 的 `strings`）；Windows `debug.SetCrashOutput`（`runtime/debug/stack_windows.go` 同步重开）；**`MyOSAsyncFiles` 开关**（io_uring/`FILE_FLAG_OVERLAPPED` 仅宿主 loader 启用，Go 工具与测试保持上游同步文件语义）；`encoding/json/v2` 缓存钩子加 `goexperiment.jsonv2` 标签。窄范围重试（不影响判据）：`TestEntropySamples`（≤3 次）、G7 基准与 `mod77` 各 1 次、`typed-unload` ≤3 次。CI main commit `76e55c3e3fc5345e60a05d4887a0d55cbc3c5d2e`：Linux [51967706779](https://github.com/GodGavin/myos/actions/runs/51967706779)、Windows [51967706795](https://github.com/GodGavin/myos/actions/runs/51967706795)、macOS [51967706775](https://github.com/GodGavin/myos/actions/runs/51967706775) 全绿。边界：模块代码把宿主进程中自身打开的 `*os.File` 作为 `os/exec` 子进程 stdio 或裸 `syscall` 用 `Fd()` 时看到重叠句柄。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。

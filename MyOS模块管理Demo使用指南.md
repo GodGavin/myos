@@ -330,6 +330,25 @@ bash research/verify/build-demo-modules.sh
 >
 > 所有 90+ 示例模块的源码与构建方式相同（`progN` → `modN`；多包示例见 `prog67`：`mod67` 与 `mod67/sub`，构建时对象列表为 `mod67-linux.o,mod67sub-linux.o`）。全量重建脚本见 [research/verify/rebuild-portable-images.py](<research/verify/rebuild-portable-images.py>)。
 
+### 3.3.2 运行 Go 自带测试（上游测试套件）
+
+除 MyOS 模块语料外，CI 还会运行 Go 自带测试套件（`go tool dist test`：标准库 + runtime + cmd 工具链 + 特殊测试）：
+
+```bash
+# 在仓库根目录；脚本自动找 fork 工具链（GOROOT / $RUNNER_TEMP/go / /tmp/go）
+bash research/verify/run-go-tests.sh
+# 只跑指定测试（例：runtime 包）
+bash research/verify/run-go-tests.sh -run '^runtime$'
+```
+
+说明：
+
+- 测试以 **module 模式**（`GO111MODULE=on`）、`CGO_ENABLED=0` 运行，临时目录放 `$RUNNER_TEMP`（或 `TMPDIR`）下（不在仓库内）；这是必须的：GOPATH 模式会把 GODEBUG 默认值强制成 go1.20 导致 `crypto/rsa`/`crypto/tls` 失败，仓库内的 `research/verify/go.mod` 会让 `go/build` 的 `TestImportPackageOutsideModule` 失败。
+- 默认只排除 `cmd/api:check` 与 `cmd/relnote:check`（上游 API 冻结检查）：fork 在 `runtime`/`os`/`reflect`/`sync/atomic`/`encoding/json` 增加了导出 `MyOS*` 钩子；其余全部真实运行。
+- 宿主 loader 启动时设置 `poll.MyOSAsyncFiles = true` 才启用 io_uring（Linux）/`FILE_FLAG_OVERLAPPED`+IOCP（Windows）；`go` 工具与 Go 自带测试不设该开关，保持上游同步文件语义。
+- 稳定性：`run-go-tests.sh` 仅当唯一失败为 `TestEntropySamples`（CPU 抖动熵健康测试）时重试该测试；CI 的 G7 基准与 `mod77` 计时检查各重试 1 次。
+- 已知边界：模块代码把宿主进程中自身打开的 `*os.File` 作为 `os/exec` 子进程 stdio 或对 `Fd()` 做裸 `syscall.Write` 时，子进程/裸调用看到的是重叠句柄（宿主自身与 Go 自带测试路径不受影响）。
+
 ### 3.4 准备 demo 脚本
 
 - 直接使用仓库自带 [research/verify/module-ctl-demo.txt](<research/verify/module-ctl-demo.txt>)，或复制为 `my-demo.txt` 修改；

@@ -2709,6 +2709,23 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - 本地确定性复现：plain 1.27.5 先污染空 `GOCACHE` 再以 patched 工具链无 `-trimpath` 构建 → manifest 136,786 条、三个函数无 `sig`；同一缓存加 `-trimpath` → 137,065 条、签名齐全。
 - 修复：Linux/Windows workflow 宿主构建加 `-trimpath`（Darwin 已有）；指南宿主构建命令同步加分；说明与 FAQ 记录该陷阱与“独立 GOCACHE”备选；删除临时诊断步骤。
 - 结果：修复后三端 CI 全绿（commit `ecab8aae`：Linux [51915841230](https://github.com/GodGavin/myos/actions/runs/51915841230)、Windows [51915841100](https://github.com/GodGavin/myos/actions/runs/51915841100)、macOS [51915841101](https://github.com/GodGavin/myos/actions/runs/51915841101)），1.27.5 全套测试与 G7 基准通过。
+
+### 1.168 Go 自带测试套件接入 CI（main 1.27.5）
+
+- **测试方式**：新增 `research/verify/run-go-tests.sh`，用 fork 工具链运行 `go tool dist test`（标准库 + runtime + cmd 工具链 + 特殊测试）；三端 workflow 在 `.myx` 测试之后执行，`timeout-minutes: 240`（Linux 60→240、Windows/Darwin 90→240）。脚本自动定位工具链（`GOROOT` / `$RUNNER_TEMP/go` / `/tmp/go`），强制 `GO111MODULE=on`（module 模式）、`CGO_ENABLED=0`，临时目录放 `$RUNNER_TEMP`（仓库外，避免 `research/verify/go.mod` 干扰 `go/build` 测试，Windows 用反斜杠路径）。默认 `-run '!^(cmd/api|cmd/relnote):check$'`：只排除 `cmd/api:check`、`cmd/relnote:check` 两项上游 API 冻结检查（fork 有意新增导出的 `MyOS*` 钩子；`cmd/api`/`cmd/relnote` 常规包测试仍作为 std 测试运行）；其余 602 项全部真实运行。
+- **首次运行暴露并修复的 fork 问题**：
+  1. `internal/copyright`：所有新增 fork 文件（含 `.s`）缺 BSD 版权头 → 补齐；`gen-stdlib-imports.sh` 生成 `stdlib_all.go` 时输出版权头。
+  2. `go/build` `TestDependencies`：`internal/poll/uring_linux.go` 导入 `strconv` → 改 `internal/strconv`；`os/file_windows.go` 导入 `strings` → 手写 ASCII 比较（`shouldUseOverlapped`/`isReservedDeviceName`）。
+  3. `runtime/debug.TestSetCrashOutput`（Windows）：fork 默认给普通文件加 `FILE_FLAG_OVERLAPPED`，runtime 崩溃输出用同步 `WriteFile` 写 crash 文件为空 → 新增 `runtime/debug/stack_windows.go`（普通文件按路径同步重开，追加模式）与 `stack_other.go`，`stack.go` 调 `dupCrashFD`；本地 `go test runtime/debug` 通过。
+  4. Windows `os` 测试：强制重叠句柄使 `TestOpenFileFlags`（缺 `FILE_SYNCHRONOUS_IO_NONALERT` 位）、`TestNonpollableDeadline`（普通文件变成可设 deadline）、`TestReaddirOfFile`（9m21s 超时）失败；Linux `go tool dist test` 在首次构建并执行 `cmd/dist` 时报 `fork/exec .../exe/dist: text file busy`（io_uring 写后立即 exec）。修复：**`MyOSAsyncFiles` 开关**（`internal/poll/myos_async.go`）——`FD.Init` 仅在开关打开时启用 io_uring，`os/file_windows.go` 仅在开关打开时强制 `FILE_FLAG_OVERLAPPED`；三端 loader 在 `main()` 开头设 `poll.MyOSAsyncFiles = true`。宿主 loader（模块文件 I/O）仍走 io_uring/IOCP（mod75/78/80/84/88 本地复验通过），Go 自带工具与测试保持上游同步文件语义。
+  5. `GOEXPERIMENT=nojsonv2 go test encoding/json/...`：`encoding/json/v2/myos_cache.go` 缺 `goexperiment.jsonv2` 构建标签（`undefined: lookupArshalerCache`）→ 加标签。
+  6. 测试须在 module 模式：GOPATH 模式（`GO111MODULE=off`）下 `defaultGODEBUGGoVersion` 返回 1.20，`crypto/rsa`、`crypto/tls` 等按旧 GODEBUG 默认值失败（非 fork 问题）。
+- **CI 编排问题与修复**：① 首轮排除正则误写为 `API (check|release note check)`（那是 heading 文本，不是测试名），导致 `cmd/api:check` 仍运行并按 fork 新增的 `MyOS*` 导出判失败 → 改为按真实测试名 `^(cmd/api|cmd/relnote):check$` 排除；② 自测通过后，脚本 `EXIT` trap 执行 `rm -rf "$work"` 被 FIPS 模块缓存测试留下的只读文件阻止（`rm: cannot remove ... Permission denied`），在 `ALL TESTS PASSED` + `go-self-tests-ok` 后仍以退出码 1 结束 → 清理改为 best-effort（`chmod -R u+w` + `rm -rf` 且忽略失败）。
+- **稳定性处理（窄范围重试，不放宽判据）**：① `go1.26.0` Windows 上 `crypto/internal/fips140test` 的 `TestEntropySamples`（SP 800-90B CPU 抖动熵健康测试；上游注释即说明健康测试有不可忽略失败概率，VM runner 上 10 次重试全部失败）——`run-go-tests.sh` 仅当它是唯一失败时重试该测试最多 3 次；② 共享 runner 上 G7 I/O 基准偶发低于目标（`mod88` 一次 `ratio=0.874 target=0.900`，7 轮中位数噪声）以及 `mod77` 异步抢占计时检查在负载高时可能错过窗口（一次 macOS `Run()=0`）——CI 对两者各重试 1 次，仍不达标则失败；③ `typed-unload` 一次在 macOS 上 `mod84` 被拒（`module still has references`）：`mod84` 的 8 个 goroutine 在 `defer wg.Done()` 后、`goexit` 前短暂仍持有模块 PC，`wg.Wait()` 返回时参考扫描可能判为仍被引用——脚本对 typed-unload 增加最多 3 次重试（每次间隔 0.2s）并增大失败输出（`tail -8`）。
+- **本地验证（Windows/amd64，1.27.5 fork）**：修复后 `go test go/build`（`TestDependencies`/`TestStdlibLowercase`/`TestImportPackageOutsideModule`）、`internal/copyright`、`runtime/debug`、`os` 的 `TestOpenFileFlags`/`TestNonpollableDeadline`/`TestReaddirOfFile` 均通过；`go test -short os` 其余失败仅为本机沙箱环境限制（无 symlink 权限的 `TestRoot*`/`TestReadlink`、无注册表权限、缺 `powershell` 的 `net` netsh 测试、`hostname` 子进程受限的 `TestHostname`）。新宿主（开关打开）下 `mod8/75/78/80/84/88` 全部通过。
+- **CI 结果**：main commit `76e55c3e3fc5345e60a05d4887a0d55cbc3c5d2e`：Linux [51967706779](https://github.com/GodGavin/myos/actions/runs/51967706779)、Windows [51967706795](https://github.com/GodGavin/myos/actions/runs/51967706795)、macOS [51967706775](https://github.com/GodGavin/myos/actions/runs/51967706775) 全绿（含 Go 自带测试）。
+- **已知边界**：模块代码把宿主进程中自身打开的 `*os.File` 作为 `os/exec` 子进程 stdio 或对 `Fd()` 做裸 `syscall.Write` 时，子进程/裸调用看到重叠句柄（宿主与 Go 自带测试不受影响）；`go1.26.0` 分支另刷新了过期的 `net/smtp` 测试证书（见该分支文档）。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码
