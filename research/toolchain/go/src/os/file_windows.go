@@ -160,7 +160,7 @@ func openFileNolog(name string, flag int, perm FileMode) (*File, error) {
 	}
 	path := fixLongPath(name)
 	overlapped := flag&windows.O_FILE_FLAG_OVERLAPPED != 0
-	if !overlapped && shouldUseOverlapped(path, flag) {
+	if !overlapped && poll.MyOSAsyncFiles && shouldUseOverlapped(path, flag) {
 		flag |= windows.O_FILE_FLAG_OVERLAPPED
 		overlapped = true
 	}
