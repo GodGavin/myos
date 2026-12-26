@@ -63,6 +63,7 @@ for f in \
   runtime/iface.go \
   os/file_windows.go \
   os/myos_alias.go \
+  internal/poll/myos_async.go \
   internal/poll/fd_windows.go \
   internal/poll/fd_mutex.go \
   internal/poll/fd_unix.go \
