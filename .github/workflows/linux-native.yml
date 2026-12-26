@@ -44,7 +44,7 @@ jobs:
           export GOARCH=amd64
           mkdir -p "$ROOT/research/verify/bin"
           GO="$GOROOT/bin/go" bash "$ROOT/research/verify/gen-stdlib-imports.sh" linux amd64 "$GOROOT/src/cmd/myosmetalinux/stdlib_all.go" main
-          "$GOROOT/bin/go" build -ldflags="-myoskeepall -myosmanifest=$ROOT/research/verify/bin/myosmetalinux.myosmanifest" -o "$ROOT/research/verify/bin/myosmetalinux" cmd/myosmetalinux
+          "$GOROOT/bin/go" build -trimpath -ldflags="-myoskeepall -myosmanifest=$ROOT/research/verify/bin/myosmetalinux.myosmanifest" -o "$ROOT/research/verify/bin/myosmetalinux" cmd/myosmetalinux
 
       - name: Test shared core
         run: |
@@ -58,19 +58,6 @@ jobs:
           export GOARCH=amd64
           "$GOROOT/bin/go" run cmd/myosgencheck
 
-
-      - name: Debug host manifest signatures
-        shell: bash
-        run: |
-          set -x
-          ls -l research/verify/bin/
-          if [ -f research/verify/bin/myosmetalinux.myosmanifest ]; then
-            wc -c research/verify/bin/myosmetalinux.myosmanifest
-            grep -o '"name":"runtime.mapassign_fast64"[^}]*}' research/verify/bin/myosmetalinux.myosmanifest | head -2 || true
-            grep -o '"name":"runtime.makeslice"[^}]*}' research/verify/bin/myosmetalinux.myosmanifest | head -1 || true
-          else
-            echo "manifest missing"
-          fi
 
       - name: Verify portable image hashes
         run: bash research/verify/check-image-hashes.sh

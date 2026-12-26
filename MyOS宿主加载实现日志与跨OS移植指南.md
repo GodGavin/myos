@@ -2069,6 +2069,15 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
    - 新增 `encoding/json/v2/myos_cache.go`：`MyOSPurgeModuleCaches` 清 `lookupArshalerCache`（1.27 默认启用 `goexperiment.jsonv2`）；三端 loader 卸载时同时清理 `encoding/json`、`encoding/json/v2`、`reflect` 缓存。
 4. **1.27 stdlib 差异**：`os/file_windows.go` 以 1.27 为底移植 `shouldUseOverlapped`；`internal/poll/fd_windows.go` 与 `fd_mutex.go` 用 1.27 原版（1.27 的 `readWriteLock` 已含读锁释放修复，1.26 fork 版本 `rwlock(read,wait)` API 不同，不可覆盖）；`deadcode.go` 用 1.27 原版仅加 `-myoskeepall`（1.26 的 deadcode 与 1.27 方法重定位解码不兼容）；`encoding/json` 缓存清理按 `goexperiment.jsonv2` 提供两个文件；`apply-fork.sh` 通过可移植 `awk` 插入 link 旗标（macOS BSD sed 兼容），并复制上述 1.27 fork 文件。
 5. **验证**：Windows 1.27.5 全套（bash 复现 `run-windows-native.ps1`：hot-update、route table、typed-unload mod8/53/60/84/90、unload-refuse、cross-gen-type-itab、dynamic-load、targeted/mismatch、负向 manifest/ABI、ctl demo、live demo）通过；稳定性循环 ctl-demo 20/20、typed-unload 75/75、hot-update 10/10；`rebuild-portable-images.py` 以 1.27.5 重建 66 镜像并更新 62 项哈希；三端 CI（`go1.27.5.src.tar.gz`）全绿。
+
+### 2.116 G9 CI 首轮失败根因：Go 发布版缓存键与上游 bootstrap 的 MyOS Gotype 缓存污染
+
+1. **现象**：三端 CI 首轮（commit `3c3c41e7`）中 macOS 全绿，Linux/Windows 在 mod36 等模块失败：`panic: host has no ABI signature for runtime.mapassign_fast64 (image "type:func(*internal/abi.MapType, *internal/runtime/maps.Map, uint64) unsafe.Pointer")`（Windows 还有 `runtime.memequal`、`runtime.memequal_varlen`）；本地同一份源码/宿主/镜像全绿。
+2. **定位**：在 CI 增加诊断步骤（临时）打印宿主 manifest，确认 Linux CI 生成的 `myosmetalinux.myosmanifest` 中 `runtime.mapassign_fast64` 两条 ABI 记录均**没有 `sig` 字段**，而 `runtime.makeslice` 有 `sig`；CI manifest 17,172,602 字节，本地 17,295,767 字节。本地用全新 1.27.5 源码 + `apply-fork.sh` 重新构建工具链（分别以 fork bootstrap 与未打补丁的 plain 1.27.5 bootstrap）后再构建宿主，manifest 均含完整签名（137,065 条），故不是源码/补丁/编译器逻辑问题。
+3. **根因**：Go **发布版**（`VERSION=go1.27.5`）的 `go` 命令按**版本号**而非构建 ID 计算编译缓存键。CI 的 `make.bat`/`make.bash` 先由**上游 go1.27.5 bootstrap** 编译 `bootstrap/...` 与标准库（`cmd/dist` 的 bootstrap 阶段），这些归档进入 `GOCACHE`；上游编译器没有 `compile_gotype.patch`，归档不含 `Gotype` aux。随后安装好的 fork 编译器版本号同样是 `go1.27.5`，宿主 `go build` 的编译动作键与 bootstrap 阶段相同，于是**命中未打补丁编译器生成的 `runtime`/`internal/runtime/maps`/`internal/bytealg` 缓存归档**；链接器 `myosmanifest.go` 从 `SymGoType` 取签名时这些函数为空。本地因 `GOCACHE` 先被 fork 编译器产物占据（或构建带 `-trimpath`）未触发；macOS workflow 恰好带 `-trimpath`（缓存键不同）所以通过。
+4. **本地复现**：用未打补丁的 plain go1.27.5 先 `go build internal/runtime/maps internal/bytealg runtime` 污染空 `GOCACHE`，再用 patched 工具链不带 `-trimpath` 构建 `cmd/myosmeta` → manifest 仅 136,786 条，`mapassign_fast64`/`memequal`/`memequal_varlen` 的 `sig` 全为空（与 CI 完全一致）；在同一污染缓存上改用 `-trimpath` → 137,065 条、签名齐全。
+5. **修复**：Linux/Windows workflow 的宿主构建命令加 `-trimpath`（Darwin 原本已有）；删除临时诊断步骤；指南 3.2 的 Linux/Windows 宿主构建命令加 `-trimpath`，并在 manifest 说明中补充该缓存键陷阱与独立 `GOCACHE` 备选。`-trimpath` 同时去除构建路径/用户名，符合隐私要求。
+6. **验证**：修复后三端 CI 全绿（run 编号见 README）；Linux 的 G7 基准（mod86 `g7-compute-ok`、mod88 `g7-io-ok`）、portable 哈希、共享核心自检、module-ctl/live demo 与 typed-unload 均通过。
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。

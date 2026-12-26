@@ -147,7 +147,7 @@ export GOARCH=amd64
    ```bash
    export GOROOT=/tmp/go GOTOOLCHAIN=local GO111MODULE=off GOPROXY=off CGO_ENABLED=0 GOOS=linux GOARCH=amd64
    mkdir -p research/verify/bin
-   "$GOROOT/bin/go" build \
+   "$GOROOT/bin/go" build -trimpath \
      -ldflags="-myoskeepall -myosmanifest=$PWD/research/verify/bin/myosmetalinux.myosmanifest" \
      -o research/verify/bin/myosmetalinux cmd/myosmetalinux
    ```
@@ -161,7 +161,7 @@ export GOARCH=amd64
    set GOPROXY=off
    if not exist research\verify\bin mkdir research\verify\bin
    set LDFLAGS=-myoskeepall -myosmanifest=research\verify\bin\myosmeta.exe.myosmanifest
-   "%GOROOT%\bin\go.exe" build -ldflags="%LDFLAGS%" -o research\verify\bin\myosmeta.exe cmd\myosmeta
+   "%GOROOT%\bin\go.exe" build -trimpath -ldflags="%LDFLAGS%" -o research\verify\bin\myosmeta.exe cmd\myosmeta
    ```
 
    **macOS（darwin/amd64；先按 3.1 用 `apply-fork.sh <go-root> darwin` 构建 fork）**
@@ -181,6 +181,7 @@ export GOARCH=amd64
    - `-myoskeepall` 保留全部符号，供宿主导出表使用；
    - `-myosmanifest=<path>` 由 fork 链接器在链接时写出 `<path>`，包含所有 text/data 符号、ABI、`sig`（Go 类型签名）和 `abi_digest`；loader 启动时读取 `<exe>.myosmanifest` 并校验 build ID / ABI digest；
    - **manifest 是链接副作用**：Go build cache 命中时链接器不会运行，旧 manifest 不会更新。构建时请使用**新的/绝对路径**的 `-myosmanifest`，或先删除旧文件；构建完成后确保 manifest 与 exe 同名（如 `myosmeta.exe` → `myosmeta.exe.myosmanifest`）；
+   - **构建宿主必须加 `-trimpath`（或使用独立 `GOCACHE`）**：Go 发布版按版本号（`go1.27.5`）而非构建 ID 作为缓存键。构建 fork 工具链时，上游 `go1.27.5` bootstrap 会先把 `runtime`、`internal/runtime/maps`、`internal/bytealg` 等标准库归档以不带 MyOS `Gotype` 签名的形式写入同一个 `GOCACHE`；若随后宿主构建不带 `-trimpath`，会命中这些缓存归档，导致链接出的 manifest 缺少 `runtime.mapassign_fast64`、`runtime.memequal`、`runtime.memequal_varlen` 等函数签名，加载模块时报 `host has no ABI signature for ...`。`-trimpath` 既改变缓存键、强制由已安装的 fork 编译器重新编译标准库，又移除本地用户名/路径；CI 与仓库宿主均以此方式构建；
    - 产物：`research/verify/bin/myosmetalinux` + `.myosmanifest`、`research/verify/bin/myosmeta.exe` + `.myosmanifest`，或 `research/verify/bin/myosmetadarwin` + `.myosmanifest`。
 
 3. 可选自检：`"$GOROOT/bin/go" run cmd/myosgencheck`（共享核心解析/重定位/manifest 校验自检）。
