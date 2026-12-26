@@ -225,11 +225,23 @@ Write-Host "=== typed-unload"
 $env:MYOS_TEST = '1'
 $env:MYOS_UNLOAD_TYPED_TEST = '1'
 foreach ($m in @('mod8','mod53','mod60','mod84','mod90')) {
-  $typedOut = & $loader (Join-Path $root "research/proto/build/$m-meta.myx") 2>&1
-  $typedRc = $LASTEXITCODE
-  $typedText = ($typedOut | Out-String)
-  Write-Host ($typedText.Trim())
-  if ($typedRc -ne 0 -or $typedText -notmatch 'module-typed-unload-ok') {
+  $typedOk = $false
+  foreach ($typedAttempt in 1..3) {
+    $typedOut = & $loader (Join-Path $root "research/proto/build/$m-meta.myx") 2>&1
+    $typedRc = $LASTEXITCODE
+    $typedText = ($typedOut | Out-String)
+    Write-Host ($typedText.Trim())
+    if ($typedRc -eq 0 -and $typedText -match 'module-typed-unload-ok') {
+      $typedOk = $true
+      break
+    }
+    # Transient refusal: a module-created goroutine can still be exiting
+    # between wg.Done() and goexit, so its stack still holds module PCs for a
+    # moment. Retry a couple of times before failing.
+    Write-Host "typed-unload $m did not complete on attempt $typedAttempt (rc=$typedRc); retrying"
+    Start-Sleep -Milliseconds 200
+  }
+  if (-not $typedOk) {
     Write-Host "FAIL typed-unload $m"
     exit 1
   }
