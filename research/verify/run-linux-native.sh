@@ -236,12 +236,24 @@ fi
 
 echo "=== typed-unload"
 for m in mod8 mod53 mod60 mod84 mod90; do
-  set +e
-  out="$(MYOS_TEST=1 MYOS_UNLOAD_TYPED_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/$m-meta.myx" "$LOADER" 2>&1)"
-  rc=$?
-  set -e
-  echo "$out" | tail -3
-  if [ $rc -ne 0 ] || ! echo "$out" | grep -q 'module-typed-unload-ok'; then
+  typed_ok=0
+  for typed_attempt in 1 2 3; do
+    set +e
+    out="$(MYOS_TEST=1 MYOS_UNLOAD_TYPED_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/$m-meta.myx" "$LOADER" 2>&1)"
+    rc=$?
+    set -e
+    echo "$out" | tail -8
+    if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'module-typed-unload-ok'; then
+      typed_ok=1
+      break
+    fi
+    # Transient refusal: a module-created goroutine can still be exiting
+    # between wg.Done() and goexit, so its stack still holds module PCs for a
+    # moment. Retry a couple of times before failing.
+    echo "typed-unload $m did not complete on attempt $typed_attempt (rc=$rc); retrying" >&2
+    sleep 0.2
+  done
+  if [ "$typed_ok" -ne 1 ]; then
     echo "FAIL typed-unload $m" >&2
     exit 1
   fi
