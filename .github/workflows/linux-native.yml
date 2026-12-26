@@ -79,8 +79,8 @@ jobs:
           done
 
       - name: Run .myx tests natively
+        run: bash research/verify/run-linux-native.sh
 
       - name: Run Go self-tests (std + runtime + toolchain)
         run: bash research/verify/run-go-tests.sh
-        run: bash research/verify/run-linux-native.sh
 

@@ -53,7 +53,7 @@ jobs:
         run: bash research/verify/check-image-hashes.sh
 
       - name: Run .myx tests natively on macOS
+        run: bash research/verify/run-darwin-native.sh
 
       - name: Run Go self-tests (std + runtime + toolchain)
         run: bash research/verify/run-go-tests.sh
-        run: bash research/verify/run-darwin-native.sh
