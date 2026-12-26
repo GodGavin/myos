@@ -2712,7 +2712,7 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 
 ### 1.168 Go 自带测试套件接入 CI（main 1.27.5）
 
-- **测试方式**：新增 `research/verify/run-go-tests.sh`，用 fork 工具链运行 `go tool dist test`（标准库 + runtime + cmd 工具链 + 特殊测试）；三端 workflow 在 `.myx` 测试之后执行，`timeout-minutes: 240`（Linux 60→240、Windows/Darwin 90→240）。脚本自动定位工具链（`GOROOT` / `$RUNNER_TEMP/go` / `/tmp/go`），强制 `GO111MODULE=on`（module 模式）、`CGO_ENABLED=0`，临时目录放 `$RUNNER_TEMP`（仓库外，避免 `research/verify/go.mod` 干扰 `go/build` 测试，Windows 用反斜杠路径）。默认 `-run '!^(cmd/api|cmd/relnote):check$'`：只排除 `cmd/api:check`、`cmd/relnote:check` 两项上游 API 冻结检查（fork 有意新增导出的 `MyOS*` 钩子；`cmd/api`/`cmd/relnote` 常规包测试仍作为 std 测试运行）；其余 602 项全部真实运行。
+- **测试方式**：新增 `research/verify/run-go-tests.sh`，用 fork 工具链运行 `go tool dist test`（标准库 + runtime + cmd 工具链 + 特殊测试）；三端 workflow 在 `.myx` 测试之后执行，`timeout-minutes: 240`（Linux 60→240、Windows/Darwin 90→240）。脚本自动定位工具链（`GOROOT` / `$RUNNER_TEMP/go` / `/tmp/go`），强制 `GO111MODULE=on`（module 模式）、`CGO_ENABLED=0`，临时目录放 `$RUNNER_TEMP`（仓库外，避免 `research/verify/go.mod` 干扰 `go/build` 测试，Windows 用反斜杠路径）。默认 `-run '!^(cmd/api|cmd/relnote):check$'`：只排除 `cmd/api:check`、`cmd/relnote:check` 两项上游 API 冻结检查（fork 有意新增导出的 `MyOS*` 钩子；`cmd/api`/`cmd/relnote` 常规包测试仍作为 std 测试运行）；其余 606 项全部真实运行（`go tool dist test -list` 共 608 项，排除上述 2 项；计数以 1.27.5 为准，1.26.0 略有差异）。
 - **首次运行暴露并修复的 fork 问题**：
   1. `internal/copyright`：所有新增 fork 文件（含 `.s`）缺 BSD 版权头 → 补齐；`gen-stdlib-imports.sh` 生成 `stdlib_all.go` 时输出版权头。
   2. `go/build` `TestDependencies`：`internal/poll/uring_linux.go` 导入 `strconv` → 改 `internal/strconv`；`os/file_windows.go` 导入 `strings` → 手写 ASCII 比较（`shouldUseOverlapped`/`isReservedDeviceName`）。
