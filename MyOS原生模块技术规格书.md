@@ -682,7 +682,7 @@ UnloadModule(handle) -> status
    - **1.27 stdlib 适配**：`os/file_windows.go` 移植 `shouldUseOverlapped`；`internal/poll/fd_windows.go`、`fd_mutex.go` 用 1.27 原版（1.27 已含 `readWriteLock` 修复）；`deadcode.go` 用 1.27 原版 + `-myoskeepall` 块；`encoding/json` 缓存清理按 `goexperiment.jsonv2` 提供 v1/v2 两个实现；`apply-fork.sh` 精简为 1.27.5 fork 文件集（不再覆盖 1.27 的 poll/os 版本）。
    - **验证**：Windows 本机 1.27.5 全套（hot-update、route table、typed-unload mod8/53/60/84/90、unload-refuse、cross-gen-type-itab、dynamic-load、targeted/mismatch、负向 manifest/ABI、ctl demo、live demo）全过；稳定性循环 ctl-demo 20/20、typed-unload 75/75、hot-update 10/10；官方 `rebuild-portable-images.py` 重建 66 个镜像与哈希；三端 CI 全绿（run 编号见 README）。
 
-177. **G9 构建缓存陷阱与修复**：Go 发布版按版本号（`go1.27.5`）生成编译缓存键，fork 工具链的 bootstrap 阶段由上游 go1.27.5 编译器先写入 `runtime`/`internal/runtime/maps`/`internal/bytealg` 等无 MyOS `Gotype` 签名的归档；宿主构建不带 `-trimpath` 时会命中这些归档，导致 manifest 缺少 `runtime.mapassign_fast64`、`runtime.memequal`、`runtime.memequal_varlen` 等签名并在加载模块时报 `host has no ABI signature`。修复：Linux/Windows/Darwin 宿主构建统一使用 `-trimpath`（或独立 `GOCACHE`）；指南与验证报告记录复现与证据。
+177. **G9 构建缓存陷阱与修复**：Go 发布版按版本号（`go1.27.5`）生成编译缓存键，fork 工具链的 bootstrap 阶段由上游 go1.27.5 编译器先写入 `runtime`/`internal/runtime/maps`/`internal/bytealg` 等无 MyOS `Gotype` 签名的归档；宿主构建不带 `-trimpath` 时会命中这些归档，导致 manifest 缺少 `runtime.mapassign_fast64`、`runtime.memequal`、`runtime.memequal_varlen` 等签名并在加载模块时报 `host has no ABI signature`。修复：Linux/Windows/Darwin 宿主构建统一使用 `-trimpath`（或独立 `GOCACHE`）；指南与验证报告记录复现与证据；commit `ecab8aae` 三端 CI 全绿（Linux [51915841230](https://github.com/GodGavin/myos/actions/runs/51915841230)、Windows [51915841100](https://github.com/GodGavin/myos/actions/runs/51915841100)、macOS [51915841101](https://github.com/GodGavin/myos/actions/runs/51915841101)）。
 
 ### 7.2 尚未验证/下一步门禁
 

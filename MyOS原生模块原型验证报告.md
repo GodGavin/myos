@@ -2708,7 +2708,7 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - 根因：Go 发布版（`VERSION=go1.27.5`）按版本号做编译缓存键；`make` 的 bootstrap 阶段用**上游 go1.27.5** 编译器（无 `compile_gotype.patch`）把 `runtime`、`internal/runtime/maps`、`internal/bytealg` 等归档写入 `GOCACHE`；宿主构建（不带 `-trimpath`，缓存键相同）复用了这些无 `Gotype` 的归档，导致 manifest 丢签名。macOS workflow 自带 `-trimpath`，故不受影响。
 - 本地确定性复现：plain 1.27.5 先污染空 `GOCACHE` 再以 patched 工具链无 `-trimpath` 构建 → manifest 136,786 条、三个函数无 `sig`；同一缓存加 `-trimpath` → 137,065 条、签名齐全。
 - 修复：Linux/Windows workflow 宿主构建加 `-trimpath`（Darwin 已有）；指南宿主构建命令同步加分；说明与 FAQ 记录该陷阱与“独立 GOCACHE”备选；删除临时诊断步骤。
-- 结果：修复后三端 CI 全绿（Linux/Windows/macOS；run 编号见 README），1.27.5 全套测试与 G7 基准通过。
+- 结果：修复后三端 CI 全绿（commit `ecab8aae`：Linux [51915841230](https://github.com/GodGavin/myos/actions/runs/51915841230)、Windows [51915841100](https://github.com/GodGavin/myos/actions/runs/51915841100)、macOS [51915841101](https://github.com/GodGavin/myos/actions/runs/51915841101)），1.27.5 全套测试与 G7 基准通过。
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码

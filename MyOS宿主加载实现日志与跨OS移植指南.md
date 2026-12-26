@@ -2077,7 +2077,7 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 3. **根因**：Go **发布版**（`VERSION=go1.27.5`）的 `go` 命令按**版本号**而非构建 ID 计算编译缓存键。CI 的 `make.bat`/`make.bash` 先由**上游 go1.27.5 bootstrap** 编译 `bootstrap/...` 与标准库（`cmd/dist` 的 bootstrap 阶段），这些归档进入 `GOCACHE`；上游编译器没有 `compile_gotype.patch`，归档不含 `Gotype` aux。随后安装好的 fork 编译器版本号同样是 `go1.27.5`，宿主 `go build` 的编译动作键与 bootstrap 阶段相同，于是**命中未打补丁编译器生成的 `runtime`/`internal/runtime/maps`/`internal/bytealg` 缓存归档**；链接器 `myosmanifest.go` 从 `SymGoType` 取签名时这些函数为空。本地因 `GOCACHE` 先被 fork 编译器产物占据（或构建带 `-trimpath`）未触发；macOS workflow 恰好带 `-trimpath`（缓存键不同）所以通过。
 4. **本地复现**：用未打补丁的 plain go1.27.5 先 `go build internal/runtime/maps internal/bytealg runtime` 污染空 `GOCACHE`，再用 patched 工具链不带 `-trimpath` 构建 `cmd/myosmeta` → manifest 仅 136,786 条，`mapassign_fast64`/`memequal`/`memequal_varlen` 的 `sig` 全为空（与 CI 完全一致）；在同一污染缓存上改用 `-trimpath` → 137,065 条、签名齐全。
 5. **修复**：Linux/Windows workflow 的宿主构建命令加 `-trimpath`（Darwin 原本已有）；删除临时诊断步骤；指南 3.2 的 Linux/Windows 宿主构建命令加 `-trimpath`，并在 manifest 说明中补充该缓存键陷阱与独立 `GOCACHE` 备选。`-trimpath` 同时去除构建路径/用户名，符合隐私要求。
-6. **验证**：修复后三端 CI 全绿（run 编号见 README）；Linux 的 G7 基准（mod86 `g7-compute-ok`、mod88 `g7-io-ok`）、portable 哈希、共享核心自检、module-ctl/live demo 与 typed-unload 均通过。
+6. **验证**：修复后三端 CI 全绿（commit `ecab8aae`）：Linux [51915841230](https://github.com/GodGavin/myos/actions/runs/51915841230)、Windows [51915841100](https://github.com/GodGavin/myos/actions/runs/51915841100)、macOS [51915841101](https://github.com/GodGavin/myos/actions/runs/51915841101)；Linux 的 G7 基准（mod86 `g7-compute-ok`、mod88 `g7-io-ok`）、portable 哈希、共享核心自检、module-ctl/live demo 与 typed-unload 均通过。
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。
