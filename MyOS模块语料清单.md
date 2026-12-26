@@ -7,6 +7,7 @@
 - 哈希清单：[research/verify/portable-image-hashes.txt](<research/verify/portable-image-hashes.txt>)（62 个镜像；`bash research/verify/check-image-hashes.sh` 校验）
 - 逐项验证脚本：[research/verify/run-linux-native.sh](<research/verify/run-linux-native.sh>)、[research/verify/run-windows-native.ps1](<research/verify/run-windows-native.ps1>)
 - 完整验证记录：[MyOS原生模块原型验证报告.md](<MyOS原生模块原型验证报告.md>)
+- Go 自带测试套件（与上面的 `.myx` 语料是两套测试）：由 [research/verify/run-go-tests.sh](<research/verify/run-go-tests.sh>) 运行 `go tool dist test`（std + runtime + cmd + 特殊测试），三端 CI 在 `.myx` 测试后执行；见 README “Go 自带测试（上游测试套件）” 与验证报告 1.166。
 
 ## 镜像列表
 

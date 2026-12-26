@@ -2692,6 +2692,22 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - 当前剩余阻塞：loader 的 `ModuleData` 镜像仍是 1.26 布局（1.27 `moduledata` 新增 `typedesclen`/`itaboffset`/`itabsize` 并改变字段偏移；宿主加载 1.27 镜像在 `modulesinit` 崩溃）；需按 1.27 `STYPE` 连续布局重建模块 types 区域并适配 `Relocate`/`typecanon`/`PatchCanonical*`。
 - 结论：Go 1.26 主线保持全绿；Go 1.27.5 升级未完成，不宣称可用。
 
+
+### 1.166 Go 自带测试套件接入 CI（go1.26.0 分支）
+
+- **测试方式**：新增 `research/verify/run-go-tests.sh`（与 main 同一脚本），用 1.26.0 fork 工具链运行 `go tool dist test`；三端 workflow 在 `.myx` 测试后执行，`timeout-minutes: 240`。脚本强制 `GO111MODULE=on`、`CGO_ENABLED=0`，临时目录在 `$RUNNER_TEMP`（仓库外）；默认 `-run '!^(cmd/api|cmd/relnote):check$'`，只排除两项上游 API 冻结检查（测试名 `cmd/api:check`、`cmd/relnote:check`；fork 新增导出 `MyOS*` 钩子），其余全部真实运行。
+- **本分支为通过 Go 自带测试修复的 fork 问题**：
+  1. 新增 fork 文件（含 `.s`）补 BSD 版权头；`gen-stdlib-imports.sh` 生成 `stdlib_all.go` 带版权头（`internal/copyright`）。
+  2. `go/build` `TestDependencies`：`internal/poll/uring_linux.go` 用 `internal/strconv`；`os/file_windows.go` 去掉 `strings` 导入（手写 ASCII 比较）。
+  3. `runtime/debug.TestSetCrashOutput`（Windows）：新增 `runtime/debug/stack_windows.go` / `stack_other.go`，普通文件按路径同步重开（追加模式）作为 crash fd。
+  4. Windows `os` 测试失败（`TestOpenFileFlags`/`TestNonpollableDeadline`/`TestReaddirOfFile` 超时）与 Linux `go tool dist test` 的 `ETXTBSY`：新增 **`MyOSAsyncFiles` 开关**（`internal/poll/myos_async.go`）——`FD.Init` 仅在开关为真时启用 io_uring，`os/file_windows.go` 仅在开关为真时强制 `FILE_FLAG_OVERLAPPED`；三端 loader 在 `main()` 开头设 `poll.MyOSAsyncFiles = true`。宿主进程（模块文件 I/O）保持 io_uring/IOCP 真异步，Go 工具与测试保持上游同步文件语义。
+  5. `GOEXPERIMENT=jsonv2 go test encoding/json/...`：`encoding/json/myos_cache.go` 加 `//go:build !goexperiment.jsonv2`，新增 `encoding/json/myos_cache_v2.go`（`goexperiment.jsonv2` 下 no-op）；`apply-fork.sh` 复制新文件。
+  6. `net/smtp` 测试证书原有效期至 2026-03-18，在 2026-12-26 的测试环境已过期（`x509: certificate has expired`）→ 用 `crypto/tls/generate_cert.go` 以相同主机（`127.0.0.1,::1,example.com`、CA、RSA 2048）重新生成，有效期 2020-01-01 至 2042-10-25；`net/smtp/smtp_test.go` 随 fork 复制（仅测试夹具）。
+  7. Go 自带测试须在 module 模式运行（GOPATH 模式强制 GODEBUG=go1.20，`crypto/rsa`/`crypto/tls` 失败）。
+- **CI 编排与稳定性**：排除正则按真实测试名 `^(cmd/api|cmd/relnote):check$`；`EXIT` trap 清理改 best-effort（FIPS 模块缓存只读文件）；`TestEntropySamples`（CPU 抖动熵健康测试，Windows runner 一次 10 次重试全失败）仅在是唯一失败时重试 ≤3 次；G7 基准与 `mod77` 各重试 1 次（共享 runner 噪声/计时敏感）；`typed-unload` 首次被拒时最多重试 3 次（模块 goroutine 退出与参考扫描的瞬态窗口）。
+- **CI 结果**：go1.26.0 commit `307a09b2094c28b14a14c4f5f58aadc3db27b625`：Linux [51967723548](https://github.com/GodGavin/myos/actions/runs/51967723548)、Windows [51967723540](https://github.com/GodGavin/myos/actions/runs/51967723540)、macOS [51967723528](https://github.com/GodGavin/myos/actions/runs/51967723528) 全绿（含 Go 自带测试）。
+- **边界**：模块代码把宿主进程中自身打开的 `*os.File` 作为 `os/exec` 子进程 stdio 或对 `Fd()` 做裸 `syscall.Write` 时看到重叠句柄（宿主与 Go 自带测试不受影响）。
+
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码

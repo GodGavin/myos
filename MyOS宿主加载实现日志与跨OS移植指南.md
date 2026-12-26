@@ -2053,6 +2053,14 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 5. **验证**：GitHub `darwin-native`（`macos-15-intel`）run [51833942697](https://github.com/GodGavin/myos/actions/runs/51833942697) 全绿：`meta-image-darwin-ok` ×64、`module-hot-update-ok`、`module-route-table-ok`、`module-physical-unload-ok`、`module-unload-refused-ok`、`module-typed-unload-ok` ×5、`cross-gen-type-itab-ok`、`module-ctl-demo-ok`、`live-demo-ok`、`all darwin-native tests passed`；同 commit `e9651755` 的 Linux [51833942666](https://github.com/GodGavin/myos/actions/runs/51833942666)、Windows [51833942654](https://github.com/GodGavin/myos/actions/runs/51833942654) 也全绿；`research/verify/bin/myosmetadarwin` + `.myosmanifest` 已提交（本地 `-trimpath` 构建，0 处用户名/本地路径）。
 6. **边界**：macOS 无 io_uring；OS-targeted `windows/amd64`、`linux/amd64` 镜像在 macOS 上按设计 `target mismatch`；Apple Silicon 需 Rosetta 2 运行 darwin/amd64 宿主。
 
+
+### 2.110 Go 自带测试套件接入 CI 与 `MyOSAsyncFiles` 开关（go1.26.0 分支）
+
+1. **接入方式**：`research/verify/run-go-tests.sh` 运行 `go tool dist test`（std + runtime + cmd + 特殊测试），三端 workflow 在 `.myx` 测试后执行（`timeout-minutes: 240`）；默认 `-run '!^(cmd/api|cmd/relnote):check$'`（只排除两项 API 冻结检查；测试名为 `cmd/api:check`/`cmd/relnote:check`）。脚本强制 `GO111MODULE=on`、`CGO_ENABLED=0`，临时目录 `$RUNNER_TEMP`（仓库外；Windows 反斜杠路径）。
+2. **修复的 fork 问题**：版权头（新增 fork 文件 + `gen-stdlib-imports.sh` 生成文件）；`go/build` 依赖（`internal/strconv`、`os` 去掉 `strings`）；`runtime/debug` 崩溃输出（`stack_windows.go` 对普通文件同步重开）；**`MyOSAsyncFiles` 开关**（`internal/poll/myos_async.go`；`FD.Init` 与 `os/file_windows.go` 受其门控，三端 loader 启动时置 true；Go 工具/测试保持上游同步语义）；`encoding/json` 缓存清理按 `goexperiment.jsonv2` 拆分（`myos_cache.go`/`myos_cache_v2.go`）；`net/smtp` 测试证书过期（2026-03-18）→ 重新生成（2020–2042）。
+3. **CI 编排与稳定性**：`EXIT` trap 清理改 best-effort（FIPS 模块缓存只读文件）；`TestEntropySamples` 仅在唯一失败时重试 ≤3 次；G7 基准与 `mod77` 各重试 1 次；`typed-unload` ≤3 次。
+4. **CI 结果**：go1.26.0 commit `307a09b2094c28b14a14c4f5f58aadc3db27b625`：Linux [51967723548](https://github.com/GodGavin/myos/actions/runs/51967723548)、Windows [51967723540](https://github.com/GodGavin/myos/actions/runs/51967723540)、macOS [51967723528](https://github.com/GodGavin/myos/actions/runs/51967723528) 全绿。
+
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。

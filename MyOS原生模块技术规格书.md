@@ -674,6 +674,9 @@ UnloadModule(handle) -> status
 
 175. **G9 Go 1.27.5 升级（进行中，未完成）**：已下载 Go 1.27.5 源码并应用 fork；`runtime/myos_register.go` 已适配 Go 1.27 的 `moduledata`（`typelinks` 移除→`moduleTypelinks`；`itablinks`→`itaboffset/itabsize`+`addModuleItabs`；`typemap` 改为 `map[*_type]*_type`；`MyOSLookupTypeMap`/`MyOSHostTypes` 同步）。剩余阻塞：`internal/poll/fd_windows.go`/`os/file_windows.go`/`fd_mutex.go` 的 1.26→1.27 版本适配（`operation.setOffset`、`rwlock(read,wait)`、`KeepFileCompletionModes` 等）；linker `ctxt` 字段变化；Go 1.27 类型描述符 `STYPE` 连续布局（`typedesclen`/`itaboffset`/`itabsize`，由 `moduleTypelinks` 扫描）需要在 loader/镜像层重设计（当前 loader 依赖 1.26 的 `typelinks` 偏移表）。Go 1.26 主线保持全绿；1.27 未验证、不宣称可用。
 
+
+176. **Go 自带测试套件接入 CI（go1.26.0 分支）**：`run-go-tests.sh` 运行 `go tool dist test`（std + runtime + cmd + 特殊测试），三端 CI 在 `.myx` 测试后执行，默认仅排除 `cmd/api:check`、`cmd/relnote:check`。修复：版权头；`go/build` 依赖；Windows `debug.SetCrashOutput`；**`MyOSAsyncFiles` 开关**（io_uring/`FILE_FLAG_OVERLAPPED` 仅宿主 loader 启用）；`encoding/json` 按 `goexperiment.jsonv2` 拆分缓存清理；刷新 `net/smtp` 过期测试证书（2020–2042）。窄范围重试：`TestEntropySamples` ≤3 次、G7 基准与 `mod77` 各 1 次、`typed-unload` ≤3 次。CI go1.26.0 commit `307a09b2094c28b14a14c4f5f58aadc3db27b625`：Linux [51967723548](https://github.com/GodGavin/myos/actions/runs/51967723548)、Windows [51967723540](https://github.com/GodGavin/myos/actions/runs/51967723540)、macOS [51967723528](https://github.com/GodGavin/myos/actions/runs/51967723528) 全绿。
+
 ### 7.2 尚未验证/下一步门禁
 
 - Portable 模块规范 ABI 的完整运行时集成：G/栈保护、规范 thunk、类型/GC/栈图、异步抢占。
