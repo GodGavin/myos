@@ -2,14 +2,14 @@ name: darwin-native
 
 on:
   push:
-    branches: [main]
+    branches: [main, go1.26.0]
   pull_request:
   workflow_dispatch:
 
 jobs:
   darwin-native:
     runs-on: macos-15-intel
-    timeout-minutes: 90
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
 
@@ -22,8 +22,8 @@ jobs:
         run: |
           set -eux
           cd "$RUNNER_TEMP"
-          curl -fsSLO https://go.dev/dl/go1.27.5.src.tar.gz
-          tar -xzf go1.27.5.src.tar.gz
+          curl -fsSLO https://go.dev/dl/go1.26.0.src.tar.gz
+          tar -xzf go1.26.0.src.tar.gz
           bash "$GITHUB_WORKSPACE/research/toolchain/apply-fork.sh" "$RUNNER_TEMP/go" darwin
 
       - name: Build patched Go toolchain
@@ -48,9 +48,11 @@ jobs:
             -ldflags="-myoskeepall -myosmanifest=$ROOT/research/verify/bin/myosmetadarwin.myosmanifest" \
             -o "$ROOT/research/verify/bin/myosmetadarwin" cmd/myosmetadarwin
 
-
       - name: Verify portable image hashes
         run: bash research/verify/check-image-hashes.sh
 
       - name: Run .myx tests natively on macOS
         run: bash research/verify/run-darwin-native.sh
+
+      - name: Run Go self-tests (std + runtime + toolchain)
+        run: bash research/verify/run-go-tests.sh
