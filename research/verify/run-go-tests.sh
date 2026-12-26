@@ -14,11 +14,20 @@
 #   those checks would report as added API against api/go1.*.txt.
 #
 # Environment:
-#   GOROOT   fork toolchain root (default: <repo>/research/toolchain/go)
+#   GOROOT   fork toolchain root. If unset, tries <repo>/research/toolchain/go,
+#            $RUNNER_TEMP/go (CI) and /tmp/go (CI).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-GOROOT="${GOROOT:-$ROOT/research/toolchain/go}"
+if [ -z "${GOROOT:-}" ]; then
+  for cand in "$ROOT/research/toolchain/go" "${RUNNER_TEMP:-}/go" "/tmp/go"; do
+    if [ -x "$cand/bin/go" ] || [ -x "$cand/bin/go.exe" ]; then
+      GOROOT="$cand"
+      break
+    fi
+  done
+  GOROOT="${GOROOT:-$ROOT/research/toolchain/go}"
+fi
 export GOROOT
 export GOTOOLCHAIN=local
 # Go's own tests must run in module mode. In GOPATH mode (GO111MODULE=off) the
