@@ -1,7 +1,7 @@
 # MyOS 原生模块技术规格书
 
 **版本：v1.1（按用户澄清修正）**
-**目标平台：Linux/amd64、Windows/amd64；Go 1.26.0 fork**
+**目标平台：Linux/amd64、Windows/amd64、macOS(amd64)；Go 1.27.5 fork（G9）**
 **需求基线：[MyOS原始要求.md](<MyOS原始要求.md>)（冻结）**
 
 > 用户已明确：**用户写了 OS 专用代码，就表示他只想在该 OS 上运行。** 因此不再存在“单份业务机器码必须同时承载 Linux/Windows 编译期 OS 语义”的冲突。跨 OS 保证适用于 **Portable 模块**；包含 OS 专用源码的业务按 **OS-targeted 模块** 构建，只在目标 OS 运行。一个模块只有一个原生镜像，不再有“共享区域 + OS 特化区域”。
@@ -672,7 +672,15 @@ UnloadModule(handle) -> status
 
 174. **macOS 宿主（G8）验证**：`cmd/myosmetadarwin`（darwin/amd64）解析自身 Mach-O 符号表（`main.hostAnchor` 计算 slide），hint-only `mmap`（不带 `MAP_FIXED`，只接受距 anchor ±1.75GB 的结果），`munmap` 卸载，无 io_uring（`UringStats` 返回 false），成功标记 `meta-image-darwin-ok`；`apply-fork.sh` 支持 `darwin` 并用可移植 `awk` 代替 `sed -i`（macOS BSD sed 兼容）；`check-image-hashes.sh` 回退 `shasum`。`darwin-native` CI（`macos-15-intel`）run [51833942697](https://github.com/GodGavin/myos/actions/runs/51833942697) 全绿：60 可移植镜像、dynamic-load、unload-refuse、typed-unload ×5、target mismatch、负向 manifest/ABI、hot-update + route table、cross-gen-type-itab、`module-ctl-demo`（5 次）、`live-demo`；同 commit Linux/Windows 也全绿；`research/verify/bin/myosmetadarwin` + manifest 已提交。边界：macOS 无 io_uring；Apple Silicon 需 Rosetta 2；targeted 镜像按设计被拒。
 
-175. **G9 Go 1.27.5 升级（进行中，未完成）**：已下载 Go 1.27.5 源码并应用 fork；`runtime/myos_register.go` 已适配 Go 1.27 的 `moduledata`（`typelinks` 移除→`moduleTypelinks`；`itablinks`→`itaboffset/itabsize`+`addModuleItabs`；`typemap` 改为 `map[*_type]*_type`；`MyOSLookupTypeMap`/`MyOSHostTypes` 同步）。剩余阻塞：`internal/poll/fd_windows.go`/`os/file_windows.go`/`fd_mutex.go` 的 1.26→1.27 版本适配（`operation.setOffset`、`rwlock(read,wait)`、`KeepFileCompletionModes` 等）；linker `ctxt` 字段变化；Go 1.27 类型描述符 `STYPE` 连续布局（`typedesclen`/`itaboffset`/`itabsize`，由 `moduleTypelinks` 扫描）需要在 loader/镜像层重设计（当前 loader 依赖 1.26 的 `typelinks` 偏移表）。Go 1.26 主线保持全绿；1.27 未验证、不宣称可用。
+175. **G9 Go 1.27.5 升级（中间阶段；最终完成见 item 176）**：已下载 Go 1.27.5 源码并应用 fork；`runtime/myos_register.go` 已适配 Go 1.27 的 `moduledata`（`typelinks` 移除→`moduleTypelinks`；`itablinks`→`itaboffset/itabsize`+`addModuleItabs`；`typemap` 改为 `map[*_type]*_type`；`MyOSLookupTypeMap`/`MyOSHostTypes` 同步）。剩余阻塞：`internal/poll/fd_windows.go`/`os/file_windows.go`/`fd_mutex.go` 的 1.26→1.27 版本适配（`operation.setOffset`、`rwlock(read,wait)`、`KeepFileCompletionModes` 等）；linker `ctxt` 字段变化；Go 1.27 类型描述符 `STYPE` 连续布局（`typedesclen`/`itaboffset`/`itabsize`，由 `moduleTypelinks` 扫描）需要在 loader/镜像层重设计（当前 loader 依赖 1.26 的 `typelinks` 偏移表）。Go 1.26 主线保持全绿；1.27 未验证、不宣称可用。
+
+
+176. **G9 Go 1.27.5 升级完成**：fork 与 `research/toolchain/go` 均为 Go 1.27.5（`VERSION=go1.27.5`）；三端 CI 下载 `go1.27.5.src.tar.gz` 并构建宿主/镜像。关键改动：
+   - **镜像连续类型区域**：Go 1.27 `moduleTypelinks` 从 `md.types+PtrSize` 到 `md.types+typedesclen` 按 `DescriptorSize` 扫描，`addModuleItabs` 扫描 `md.types+itaboffset..+itabsize`。`myosimage`/`myosimg` 将数据段布局改为：偏移 0 为 8 字节 types 头（合成 SRODATA 符号 `myos/types.head`，使 loader 的 SRODATA 最小值 `typeMin=0`）→ typelinks（`type:` 非 `type:.`，按 `decodetypeStr` 解码的 Go 类型字符串排序）→ itabs（`go:itab.`，连续）→ 其余数据；并在 `.myx` 新增 record 11：`typedesclen/itaboffset/itabsize`（u64×3）。
+   - **loader/runtime 1.27 布局**：`cmd/myoscore` 的 `ModuleData` 与 `BuildModuleData` 对齐 1.27（`Types/Typedesclen/Etypes`、`Itaboffset/Itabsize`，`Typemap map[*Type]*Type`；`CanonicalOffs` 偏移 → 本地 `*_type` 键）；runtime `myos_register.go` 用 `moduleTypelinks`/`addModuleItabs`；`InitTaskOrder` 同时识别 1.26 的 reloc 99 与 1.27 的 102（`R_INITORDER`），`Relocate` 跳过 102；`MyOSLookupTypeMap` 以 `md.types+off` 取键。
+   - **卸载缓存清理**：`MyOSPrepareModuleUnload`/`MyOSUnregisterModule` 清理 `moduleToTypelinks[md]`（置空切片槽并删除，恢复时由 `myosTypelinksInitModule` 懒重建）；`myosTypelinksInitModule` 结束时清空 typehash 临时切片槽，避免宿主堆残留指向旧模块类型的指针；新增 `encoding/json/v2` 的 `MyOSPurgeModuleCaches`（清 `lookupArshalerCache`），loader 卸载时同时清 `encoding/json`、`encoding/json/v2`、`reflect`。
+   - **1.27 stdlib 适配**：`os/file_windows.go` 移植 `shouldUseOverlapped`；`internal/poll/fd_windows.go`、`fd_mutex.go` 用 1.27 原版（1.27 已含 `readWriteLock` 修复）；`deadcode.go` 用 1.27 原版 + `-myoskeepall` 块；`encoding/json` 缓存清理按 `goexperiment.jsonv2` 提供 v1/v2 两个实现；`apply-fork.sh` 精简为 1.27.5 fork 文件集（不再覆盖 1.27 的 poll/os 版本）。
+   - **验证**：Windows 本机 1.27.5 全套（hot-update、route table、typed-unload mod8/53/60/84/90、unload-refuse、cross-gen-type-itab、dynamic-load、targeted/mismatch、负向 manifest/ABI、ctl demo、live demo）全过；稳定性循环 ctl-demo 20/20、typed-unload 75/75、hot-update 10/10；官方 `rebuild-portable-images.py` 重建 66 个镜像与哈希；三端 CI 全绿（run 编号见 README）。
 
 ### 7.2 尚未验证/下一步门禁
 

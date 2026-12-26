@@ -36,7 +36,8 @@ func InitTaskOrder(syms []InitSymbol, relocs []InitReloc) []int {
 	}
 	deps := map[int][]int{}
 	for _, r := range relocs {
-		if r.Typ&0x7fff != 99 || r.SymIndex == 0xffffffff || int(r.SymIndex) >= len(syms) || r.Section != 1 {
+		// R_INITORDER is reloc type 99 in Go 1.26 and 102 in Go 1.27.
+		if typ := r.Typ & 0x7fff; (typ != 99 && typ != 102) || r.SymIndex == 0xffffffff || int(r.SymIndex) >= len(syms) || r.Section != 1 {
 			continue
 		}
 		for _, ti := range taskSyms {

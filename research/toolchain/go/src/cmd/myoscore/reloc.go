@@ -104,7 +104,7 @@ func Relocate(s *RelocState) {
 		var target uintptr
 		var hostTypeAddr uintptr
 		typ := r.Typ & 0x7fff
-		if typ == 23 || typ == 24 || typ == 10 || typ == 99 || typ == 25 {
+		if typ == 23 || typ == 24 || typ == 10 || typ == 99 || typ == 25 || typ == 102 {
 			continue
 		}
 		if r.SymIndex != 0xffffffff && int(r.SymIndex) < len(s.SymAddr) {

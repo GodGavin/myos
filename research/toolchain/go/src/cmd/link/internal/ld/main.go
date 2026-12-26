@@ -55,9 +55,11 @@ var (
 )
 
 func init() {
-	flag.Var(&rpath, "r", "set the ELF dynamic linker search `path` to dir1:dir2:...")
 	flag.Var(&flagExtld, "extld", "use `linker` when linking in external mode")
 	flag.Var(&flagExtldflags, "extldflags", "pass `flags` to external linker")
+	flag.Var(&macOS, "macos", "mac OS version to write in build info (only used in internal linking)")
+	flag.Var(&macSDK, "macsdk", "mac SDK version to write in build info (only used in internal linking)")
+	flag.Var(&rpath, "r", "set the ELF dynamic linker search `path` to dir1:dir2:...")
 	flag.Var(&flagW, "w", "disable DWARF generation")
 }
 
@@ -109,8 +111,8 @@ var (
 	FlagFuncAlign     = flag.Int("funcalign", 0, "set function align to `N` bytes")
 	flagEntrySymbol   = flag.String("E", "", "set `entry` symbol name")
 	flagPruneWeakMap  = flag.Bool("pruneweakmap", true, "prune weak mapinit refs")
-	flagMyOSKeepAll   = flag.Bool("myoskeepall", false, "keep all defined symbols for MyOS host export")
-	flagMyOSManifest  = flag.String("myosmanifest", "", "write MyOS host export manifest to `file`")
+    flagMyOSKeepAll = flag.Bool("myoskeepall", false, "keep all defined symbols for MyOS host export")
+    flagMyOSManifest = flag.String("myosmanifest", "", "write MyOS host export manifest to `file`")
 	flagRandLayout    = flag.Int64("randlayout", 0, "randomize function layout")
 	flagAllErrors     = flag.Bool("e", false, "no limit on number of errors reported")
 	cpuprofile        = flag.String("cpuprofile", "", "write cpu profile to `file`")
@@ -424,8 +426,6 @@ func Main(arch *sys.Arch, theArch Arch) {
 
 	bench.Start("textaddress")
 	ctxt.textaddress()
-	bench.Start("typelink")
-	ctxt.typelink()
 	bench.Start("buildinfo")
 	ctxt.buildinfo()
 	bench.Start("pclntab")
@@ -479,8 +479,8 @@ func Main(arch *sys.Arch, theArch Arch) {
 
 	bench.Start("Munmap")
 	ctxt.Out.Close() // Close handles Munmapping if necessary.
-	myosWriteManifest(ctxt)
-	myosWriteImage(ctxt)
+    myosWriteManifest(ctxt)
+    myosWriteImage(ctxt)
 
 	bench.Start("hostlink")
 	ctxt.hostlink()

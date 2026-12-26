@@ -149,9 +149,9 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 		objIdx    int
 		origIndex int
 		relocs    []goobj.Reloc
+		raw       []byte
 	}
 	var syms []symInfo
-	var text, data []byte
 	for oi, oc := range objs {
 		r := oc.r
 		oc.imgMap = make(map[int]int)
@@ -169,37 +169,142 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 			if name == "" {
 				continue
 			}
-			var sec int
-			var off int
+			sec := 1
 			if isText {
-				text = append(text, make([]byte, myosImgAlignUp(len(text), 16)-len(text))...)
-				off = len(text)
-				text = append(text, r.Data(uint32(i))...)
 				sec = 0
-			} else {
-				data = append(data, make([]byte, myosImgAlignUp(len(data), 8)-len(data))...)
-				off = len(data)
-				d := r.Data(uint32(i))
-				if strings.HasPrefix(name, "type:.namedata") {
-					data = append(data, make([]byte, 8)...)
-				}
-				data = append(data, d...)
-				if len(d) < int(s.Siz()) {
-					data = append(data, make([]byte, int(s.Siz())-len(d))...)
-				}
-				sec = 1
 			}
 			si := len(syms)
 			oc.imgMap[i] = si
 			relocs := make([]goobj.Reloc, r.NReloc(uint32(i)))
 			copy(relocs, r.Relocs(uint32(i)))
 			size := int(s.Siz())
+			raw := append([]byte(nil), r.Data(uint32(i))...)
 			if !isText && strings.HasPrefix(name, "type:.namedata") {
 				size += 8
 			}
-			syms = append(syms, symInfo{name: name, section: sec, offset: off, size: size,
-				kind: int(kind), abi: int(s.ABI()), objIdx: oi, origIndex: i, relocs: relocs})
+			syms = append(syms, symInfo{name: name, section: sec, size: size,
+				kind: int(kind), abi: int(s.ABI()), objIdx: oi, origIndex: i, relocs: relocs, raw: raw})
 		}
+	}
+	// Text section: collection order, 16-byte aligned.
+	var text, data []byte
+	for i := range syms {
+		if syms[i].section != 0 {
+			continue
+		}
+		text = append(text, make([]byte, myosImgAlignUp(len(text), 16)-len(text))...)
+		syms[i].offset = len(text)
+		text = append(text, syms[i].raw...)
+	}
+	// Data section uses the Go 1.27 contiguous types layout so the 1.27
+	// runtime can scan it directly:
+	//   offset 0: 8-byte types header (a synthetic SRODATA symbol so the
+	//             symbol-derived types base equals the data base)
+	//   then:     typelink descriptors, sorted by type string
+	//   then:     itab symbols, contiguous (walked by itab.Size())
+	//   then:     every remaining data symbol in collection order.
+	// Go 1.27 moduleTypelinks scans md.types+PtrSize..md.types+typedesclen by
+	// DescriptorSize, addModuleItabs scans md.types+itaboffset..+itabsize, and
+	// resolveNameOff/resolveTypeOff require descriptors inside md.types..md.etypes.
+	// Go 1.26 loaders derive typeMin/typelinks from the symbol table, which this
+	// layout also satisfies (the header makes typeMin zero).
+	typeKey := func(si int) string {
+		s := &syms[si]
+		if len(s.raw) < 48 {
+			return s.name
+		}
+		oc := objs[s.objIdx]
+		var target string
+		for _, rel := range s.relocs {
+			if rel.Off() == 40 { // abi.Type.Str (nameOff)
+				target = myosImgRefNameWithRefs(oc.r, rel.Sym(), oc.refs)
+				break
+			}
+		}
+		name := ""
+		if target != "" {
+			for j := range syms {
+				if syms[j].name == target {
+					nb := syms[j].raw
+					if len(nb) >= 2 {
+						x, n := binary.Uvarint(nb[1:])
+						if n > 0 && 1+n+int(x) <= len(nb) {
+							name = string(nb[1+n : 1+n+int(x)])
+						}
+					}
+					break
+				}
+			}
+		}
+		if name == "" {
+			return s.name
+		}
+		if s.raw[20]&2 != 0 && len(name) > 0 { // TFlagExtraStar
+			name = name[1:]
+		}
+		return name
+	}
+	var typeLinks, itabs, rest []int
+	for i := range syms {
+		if syms[i].section != 1 {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(syms[i].name, "go:itab."):
+			itabs = append(itabs, i)
+		case strings.HasPrefix(syms[i].name, "type:") && !strings.HasPrefix(syms[i].name, "type:.") &&
+			syms[i].kind == int(objabi.SRODATA) && syms[i].size > 0:
+			typeLinks = append(typeLinks, i)
+		default:
+			rest = append(rest, i)
+		}
+	}
+	// Sort typelinks by decoded type string (the linker's decodetypeStr key);
+	// insertion sort keeps ties in collection order.
+	keys := make([]string, len(typeLinks))
+	for i, idx := range typeLinks {
+		keys[i] = typeKey(idx)
+	}
+	for i := 1; i < len(typeLinks); i++ {
+		ci, ck := typeLinks[i], keys[i]
+		j := i - 1
+		for ; j >= 0 && keys[j] > ck; j-- {
+			typeLinks[j+1], keys[j+1] = typeLinks[j], keys[j]
+		}
+		typeLinks[j+1], keys[j+1] = ci, ck
+	}
+	headIdx := len(syms)
+	syms = append(syms, symInfo{name: "myos/types.head", section: 1, size: 8,
+		kind: int(objabi.SRODATA), raw: make([]byte, 8)})
+	writeData := func(idx int) {
+		data = append(data, make([]byte, myosImgAlignUp(len(data), 8)-len(data))...)
+		syms[idx].offset = len(data)
+		if strings.HasPrefix(syms[idx].name, "type:.namedata") {
+			data = append(data, make([]byte, 8)...)
+		}
+		data = append(data, syms[idx].raw...)
+		if n := syms[idx].size - len(syms[idx].raw); n > 0 {
+			data = append(data, make([]byte, n)...)
+		}
+	}
+	writeData(headIdx)
+	for _, idx := range typeLinks {
+		writeData(idx)
+	}
+	typeDescLen := len(data)
+	itabOffset := 0
+	for _, idx := range itabs {
+		if itabOffset == 0 {
+			itabOffset = myosImgAlignUp(len(data), 8)
+		}
+		writeData(idx)
+	}
+	itabSize := 0
+	if itabOffset != 0 {
+		itabSize = len(data) - itabOffset
+	}
+	for _, idx := range rest {
+		writeData(idx)
 	}
 	byName := make(map[string]int, len(syms))
 	for i := range syms {
@@ -326,6 +431,13 @@ func myosBuildImage(opts myosImgOptions) (res myosImgResult, err error) {
 		_ = binary.Write(&p, binary.LittleEndian, uint32(rel.importIdx))
 		_ = binary.Write(&p, binary.LittleEndian, int64(rel.addend))
 		myosImgPutRecord(&recs, 4, p.Bytes())
+	}
+	{
+		var p bytes.Buffer
+		_ = binary.Write(&p, binary.LittleEndian, uint64(typeDescLen))
+		_ = binary.Write(&p, binary.LittleEndian, uint64(itabOffset))
+		_ = binary.Write(&p, binary.LittleEndian, uint64(itabSize))
+		myosImgPutRecord(&recs, 11, p.Bytes())
 	}
 	var tbuf bytes.Buffer
 	myosImgPutString(&tbuf, target)

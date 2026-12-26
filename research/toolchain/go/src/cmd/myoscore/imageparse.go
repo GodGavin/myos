@@ -21,6 +21,12 @@ type ImageBuilder interface {
 	SetEntry(entry int)
 }
 
+// TypesInfoBuilder is implemented by loaders that consume the Go 1.27
+// contiguous types region metadata (image record 11).
+type TypesInfoBuilder interface {
+	SetTypesInfo(typeDescLen, itabOffset, itabSize uint64)
+}
+
 // ParseImage parses a MYXP v1 container and feeds its records to bld. It
 // validates record counts, the image target (portable or hostTarget) and the
 // presence of pclntab metadata.
@@ -132,6 +138,16 @@ func ParseImage(b []byte, hostTarget string, bld ImageBuilder) error {
 				name := ReadString(p, &po)
 				sig := ReadString(p, &po)
 				bld.AddImportSig(name, sig)
+			}
+		case 11:
+			// Go 1.27 contiguous types region: typedesclen, itaboffset,
+			// itabsize (all uint64).
+			if len(p) < 24 {
+				return fmt.Errorf("bad types info record")
+			}
+			if xb, ok := bld.(TypesInfoBuilder); ok {
+				xb.SetTypesInfo(binary.LittleEndian.Uint64(p[0:]),
+					binary.LittleEndian.Uint64(p[8:]), binary.LittleEndian.Uint64(p[16:]))
 			}
 		}
 	}

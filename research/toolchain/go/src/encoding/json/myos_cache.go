@@ -1,3 +1,5 @@
+//go:build !goexperiment.jsonv2
+
 package json
 
 // MyOSPurgeModuleCaches invalidates the package-level reflection caches. Their

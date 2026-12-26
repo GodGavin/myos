@@ -22,8 +22,8 @@ jobs:
         run: |
           set -eux
           cd /tmp
-          curl -fsSLO https://go.dev/dl/go1.26.0.src.tar.gz
-          tar -xzf go1.26.0.src.tar.gz
+          curl -fsSLO https://go.dev/dl/go1.27.5.src.tar.gz
+          tar -xzf go1.27.5.src.tar.gz
           bash "$GITHUB_WORKSPACE/research/toolchain/apply-fork.sh" /tmp/go linux
 
       - name: Build patched Go toolchain

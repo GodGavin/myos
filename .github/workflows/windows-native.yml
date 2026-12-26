@@ -23,8 +23,8 @@ jobs:
         run: |
           set -eux
           cd "$RUNNER_TEMP"
-          curl -fsSLO https://go.dev/dl/go1.26.0.src.tar.gz
-          tar -xzf go1.26.0.src.tar.gz
+          curl -fsSLO https://go.dev/dl/go1.27.5.src.tar.gz
+          tar -xzf go1.27.5.src.tar.gz
           bash "$GITHUB_WORKSPACE/research/toolchain/apply-fork.sh" "$RUNNER_TEMP/go" windows
 
       - name: Build patched Go toolchain

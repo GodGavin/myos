@@ -1,7 +1,7 @@
 # MyOS 原生模块原型验证报告
 
 **日期：2026-12-16**
-**环境：Windows/amd64，工作区 Go 1.26.0 工具链**
+**环境：Windows/amd64，工作区 Go 1.27.5 工具链（G9 升级后；历史条目中的 1.26 为当时版本）**
 **当前规格：[MyOS原生模块技术规格书.md](<MyOS原生模块技术规格书.md>)**
 **宿主加载与运行时复用专项方案：[MyOS宿主加载与运行时复用专项技术方案.md](<MyOS宿主加载与运行时复用专项技术方案.md>)**
 **宿主加载实现日志与跨 OS 移植指南：[MyOS宿主加载实现日志与跨OS移植指南.md](<MyOS宿主加载实现日志与跨OS移植指南.md>)**
@@ -2683,7 +2683,7 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - 验证：`darwin-native`（`macos-15-intel`）run [51833942697](https://github.com/GodGavin/myos/actions/runs/51833942697) 全绿：60 可移植镜像 `meta-image-darwin-ok`、dynamic-load、unload-refuse、typed-unload ×5、target mismatch（windows/linux）、负向 manifest/ABI、hot-update + route table、cross-gen-type-itab、`module-ctl-demo`（5 次）、`live-demo`；同 commit `e9651755` Linux [51833942666](https://github.com/GodGavin/myos/actions/runs/51833942666)、Windows [51833942654](https://github.com/GodGavin/myos/actions/runs/51833942654) 全绿；`research/verify/bin/myosmetadarwin` + manifest 已提交。
 - 边界：macOS 无 io_uring；Apple Silicon 需 Rosetta 2；targeted 镜像按设计被拒。
 
-### 1.165 G9 Go 1.27.5 升级进展（未完成）
+### 1.165 G9 Go 1.27.5 升级进展（中间阶段；完成见 1.166）
 
 - 已下载 Go 1.27.5 源码并应用 fork（`apply-fork.sh` 的 `awk` 插入、`compile_gotype.patch` 均成功）。
 - 已适配 `runtime/myos_register.go`：`moduledata.typelinks` 移除→`moduleTypelinks(md)`；`itablinks` 移除→`itaboffset/itabsize` + `addModuleItabs(md)`；`typemap` 改为 `map[*_type]*_type`；`MyOSLookupTypeMap`/`MyOSHostTypes` 同步。
@@ -2692,6 +2692,14 @@ G7 目标 0.97/0.90 是模块性能/原生性能的吞吐比例。原 `bench.go`
 - 当前剩余阻塞：loader 的 `ModuleData` 镜像仍是 1.26 布局（1.27 `moduledata` 新增 `typedesclen`/`itaboffset`/`itabsize` 并改变字段偏移；宿主加载 1.27 镜像在 `modulesinit` 崩溃）；需按 1.27 `STYPE` 连续布局重建模块 types 区域并适配 `Relocate`/`typecanon`/`PatchCanonical*`。
 - 结论：Go 1.26 主线保持全绿；Go 1.27.5 升级未完成，不宣称可用。
 
+
+### 1.166 G9 Go 1.27.5 升级完成
+
+- **工具链/CI**：`research/toolchain/go` 为 Go 1.27.5 fork（`VERSION=go1.27.5`）；三端 workflow 下载 `go1.27.5.src.tar.gz`；`apply-fork.sh` 精简为 1.27.5 fork 文件集（`runtime/myos_register.go`、`runtime/iface.go`（含 itab 调试钩子）、`os/file_windows.go`（`shouldUseOverlapped`）、1.27 原版 `internal/poll/fd_windows.go`/`fd_mutex.go`、`fd_unix.go`+`uring_linux.go`/`uring_stub.go`、1.27 `deadcode.go`+`-myoskeepall`、`myosmanifest.go`、`myosimage.go`、`encoding/json`+`encoding/json/v2`+`reflect` 缓存清理，及 cmd 目录）。
+- **连续 types 区域**：`myosimage.go`/`cmd/internal/myosimg/image.go` 将数据段改为 `myos/types.head`(8B) → 按类型字符串排序的 typelinks → 连续 itabs → 其余符号，新增 `.myx` record 11（`typedesclen,itaboffset,itabsize`）；`cmd/myoscore/imageparse.go` 解析 record 11；`layout.go`/`moduledata.go` 镜像 1.27 `moduledata`（`Types/Typedesclen/Etypes`、`Itaboffset/Itabsize`、`Typemap map[*Type]*Type`）；`myosmeta`/`myosmetalinux`/`myosmetadarwin` 传入三字段。
+- **runtime 适配**：`myos_register.go` 使用 `moduleTypelinks`/`addModuleItabs`；`myosTypelinksInitModule` 的 typemap 以 `*_type` 为键；`MyOSLookupTypeMap`/`MyOSHostTypes` 同步；`InitTaskOrder` 接受 1.26/1.27 的 `R_INITORDER`（99/102），`Relocate` 跳过 102；`packages` 缓存（`encoding/json/v2`）清理与卸载时 `moduleToTypelinks[md]` / typehash 临时切片清理。
+- **验证**：Windows 本机全套通过（hot-update、route table、typed-unload mod8/53/60/84/90、unload-refuse、cross-gen-type-itab、dynamic-load、targeted/mismatch、负向 manifest/ABI、ctl demo、live demo）；稳定性 ctl-demo 20/20、typed-unload 75/75、hot-update 10/10；`rebuild-portable-images.py` 以 1.27.5 重建 66 镜像、62 可移植哈希清单更新；三端 CI 全绿（Linux/Windows/macOS，run 编号见 README）。
+- **真实 macOS 场景**：`darwin-native`（macos-15-intel）在 1.27.5 下构建宿主并跑全套通过（含 60 镜像、typed-unload ×5、targeted mismatch、ctl/live demo）。
 ## 2. 跨 OS 与宿主机制验证
 
 ### 2.1 同一纯函数机器码

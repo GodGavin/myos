@@ -39,7 +39,7 @@ Demo 覆盖：
 - 仓库：`GodGavin/myos`（本地示例路径 `<repo-root>`，如 `C:\work\myos` 或 `/home/user/myos`）。
 - 工具：
   - `bash`、`curl`、`tar`（Windows 可用 Git Bash 执行 `apply-fork.sh`；macOS 自带 BSD sed/awk，`apply-fork.sh` 已做兼容）；
-  - 一个 bootstrap Go（CI 用 `actions/setup-go` 的 `stable`，当前为 go1.27.5），用于从源码构建 Go 1.26.0 fork；
+  - 一个 bootstrap Go（CI 用 `actions/setup-go` 的 `stable`，当前为 go1.27.5），用于从源码构建 Go 1.27.5 fork；
   - 已构建的 fork 工具链（仓库本地 `research/toolchain/go`），或按第 3.1 节从源码构建。
 - 仓库自带、可直接使用（已提交到 `research/verify/bin/`）：
   - 宿主：Windows `research/verify/bin/myosmeta.exe` + `myosmeta.exe.myosmanifest`；Linux `research/verify/bin/myosmetalinux` + `myosmetalinux.myosmanifest`；macOS `research/verify/bin/myosmetadarwin` + `myosmetadarwin.myosmanifest`；
@@ -57,21 +57,21 @@ Demo 覆盖：
 
 ### 3.1 构建 fork 工具链
 
-1. 下载 Go 1.26.0 源码并解压：
+1. 下载 Go 1.27.5 源码并解压：
 
    ```bash
    # Linux
    cd /tmp
-   curl -fsSLO https://go.dev/dl/go1.26.0.src.tar.gz
-   tar -xzf go1.26.0.src.tar.gz
+   curl -fsSLO https://go.dev/dl/go1.27.5.src.tar.gz
+   tar -xzf go1.27.5.src.tar.gz
    # 得到 /tmp/go
    ```
 
    ```bat
    rem Windows（Git Bash 或 cmd 均可下载解压）
    cd /d %RUNNER_TEMP%
-   curl -fsSLO https://go.dev/dl/go1.26.0.src.tar.gz
-   tar -xzf go1.26.0.src.tar.gz
+   curl -fsSLO https://go.dev/dl/go1.27.5.src.tar.gz
+   tar -xzf go1.27.5.src.tar.gz
    rem 得到 %RUNNER_TEMP%\go
    ```
 
@@ -619,7 +619,7 @@ research\verify\bin\myosmeta.exe ctl my-script.txt
 - **Windows 本地普通文件 pending 取消**：`CancelIoEx` 无法在 pending 期取消本地 NTFS 读（文档已记录）；确定性取消由命名管道 IOCP 测试覆盖，普通文件 close/error/短读由 mod84/mod87 覆盖。
 - **G7 比例**：`native ns/op ÷ module ns/op`（module/native 吞吐比），7 轮交替、每轮比值取中位数；计算类目标 0.97、I/O 类 0.90。
 - **macOS 宿主（G8）**：`research/verify/bin/myosmetadarwin`（darwin/amd64）已在真实 macOS CI（`macos-15-intel`）验证：60 个可移植镜像 `meta-image-darwin-ok`、dynamic-load、unload-refuse、typed-unload ×5、target mismatch、负向 manifest/ABI、hot-update + route table、cross-gen-type-itab、`module-ctl-demo`（5 次）、`live-demo`；无 io_uring，文件 I/O 走 darwin 原生系统调用；`windows/amd64`/`linux/amd64` targeted 镜像在 macOS 上按设计 `target mismatch`。
-- **未完成**：G9 Go 版本升级（最后处理）。
+- **G9 已完成**：fork 升级到 Go 1.27.5；宿主/镜像/三端 CI 均基于 1.27.5；`moduledata` 连续类型布局（record 11）与运行时缓存清理已适配，详见 README 与验证报告。
 
 ---
 

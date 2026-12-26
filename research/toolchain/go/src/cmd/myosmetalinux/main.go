@@ -10,6 +10,7 @@ import (
 	"debug/elf"
 	"encoding/binary"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"internal/abi"
 	"internal/poll"
@@ -336,6 +337,10 @@ type myImage struct {
 	pclntab     []byte
 	gofuncOffset int
 	entry       int
+	// Go 1.27 contiguous types region metadata (image record 11).
+	typeDescLen uint64
+	itabOffset  uint64
+	itabSize    uint64
 }
 
 func buildDataGCMask(img myImage, dataLen int) bitvector {
@@ -382,6 +387,11 @@ func (b *imageBuilder) SetABI(abi string) { b.img.abi = abi }
 func (b *imageBuilder) SetPclntab(data []byte)  { b.img.pclntab = data }
 func (b *imageBuilder) SetGofuncOffset(off int) { b.img.gofuncOffset = off }
 func (b *imageBuilder) SetEntry(entry int)      { b.img.entry = entry }
+func (b *imageBuilder) SetTypesInfo(typeDescLen, itabOffset, itabSize uint64) {
+	b.img.typeDescLen = typeDescLen
+	b.img.itabOffset = itabOffset
+	b.img.itabSize = itabSize
+}
 
 func loadImage(path string) myImage {
 	b, err := os.ReadFile(path)
@@ -1041,6 +1051,7 @@ func loadModule(path string, exports map[string]hostExport) *loadedModule {
 		Base: base, DataBase: dataBase, TextSize: uintptr(textSize), DataSize: uintptr(len(data)),
 		Minpc: base + uintptr(funcs[0].offset), Maxpc: base + uintptr(maxEnd),
 		TypesBase: typesBase, TypesEnd: typesLimit, Typelinks: typelinks,
+		TypeDescLen: uintptr(img.typeDescLen), ItabOffset: uintptr(img.itabOffset), ItabSize: uintptr(img.itabSize),
 		CanonicalOffs: canonicalOffs, GcDataMask: buildDataGCMask(img, len(data)),
 		ItabLinks: moduleItabLinks, PluginPath: pluginPath, ModuleName: modName,
 	})
@@ -1173,6 +1184,7 @@ func unloadModule(lm *loadedModule) error {
 	}
 	md := lm.md
 	json.MyOSPurgeModuleCaches(md.Types, md.Etypes)
+	jsonv2.MyOSPurgeModuleCaches(md.Types, md.Etypes)
 	reflect.MyOSPurgeModuleCaches(md.Types, md.Etypes)
 	base := lm.base
 	size := lm.mapSize
@@ -1180,9 +1192,8 @@ func unloadModule(lm *loadedModule) error {
 	path := lm.path
 	tok := runtime.MyOSPrepareModuleUnload(unsafe.Pointer(md))
 	skips := append([]uintptr(nil), lm.scanSkips...)
-	if len(lm.md.Itablinks) > 0 {
-		lo := uintptr(unsafe.Pointer(&lm.md.Itablinks[0]))
-		skips = append(skips, lo, lo+uintptr(cap(lm.md.Itablinks))*unsafe.Sizeof(lm.md.Itablinks[0]))
+	if lo, hi := myoscore.ModuleItabLinkRange(lm.md); hi > lo {
+		skips = append(skips, lo, hi)
 	}
 	addSkipBytes := func(b []byte) {
 		if len(b) > 0 {

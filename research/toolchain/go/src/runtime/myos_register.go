@@ -72,9 +72,7 @@ func MyOSRegisterModule(p unsafe.Pointer) {
 	pluginftabverify(md)
 	moduledataverify1(md)
 	lock(&itabLock)
-	for _, i := range md.itablinks {
-		itabAdd(i)
-	}
+	addModuleItabs(md)
 	unlock(&itabLock)
 	startTheWorld(w)
 }
@@ -325,6 +323,21 @@ func MyOSModuleInUse(p unsafe.Pointer, base, size uintptr, skips []uintptr) bool
 	return inUse
 }
 
+// myosDropModuleTypelinks removes the runtime's per-module typelink cache entry
+// for md and clears its pointer slots so the module's type descriptors are not
+// retained by runtime caches during a restricted unload. The cache is rebuilt
+// lazily (and by MyOSRestoreModuleUnload on refusal).
+func myosDropModuleTypelinks(md *moduledata) {
+	lock(&moduleToTypelinksLock)
+	if sl, ok := moduleToTypelinks[md]; ok {
+		for i := range sl {
+			sl[i] = nil
+		}
+		delete(moduleToTypelinks, md)
+	}
+	unlock(&moduleToTypelinksLock)
+}
+
 func myosDropTypemap(md *moduledata) {
 	if md.typemap == nil {
 		return
@@ -437,6 +450,7 @@ func MyOSPrepareModuleUnload(p unsafe.Pointer) unsafe.Pointer {
 	removed := myosRemoveModuleItabs(md)
 	had := md.typemap != nil
 	myosDropTypemap(md)
+	myosDropModuleTypelinks(md)
 	tok := (*myosPreparedUnload)(persistentalloc(unsafe.Sizeof(myosPreparedUnload{}), unsafe.Sizeof(uintptr(0)), &memstats.other_sys))
 	tok.md = md
 	tok.prev, tok.next = myosUnlinkModuleLocked(md)
@@ -535,6 +549,7 @@ func MyOSUnregisterModule(p unsafe.Pointer) {
 	w := stopTheWorld(stwUnknown)
 	md := (*moduledata)(p)
 	myosDropTypemap(md)
+	myosDropModuleTypelinks(md)
 	myosUnlinkModuleLocked(md)
 	myosUnpinModule(md)
 	startTheWorld(w)
@@ -570,15 +585,11 @@ func myosTypelinksInitModule(md *moduledata) {
 		if prev == md {
 			break
 		}
-		for _, tl := range prev.typelinks {
-			var t *_type
-			if prev.typemap == nil {
-				t = (*_type)(unsafe.Pointer(prev.types + uintptr(tl)))
-			} else {
-				t = prev.typemap[typeOff(tl)]
-			}
-			if t == nil {
-				continue
+		for _, t := range moduleTypelinks(prev) {
+			if prev.typemap != nil {
+				if ct := prev.typemap[t]; ct != nil {
+					t = ct
+				}
 			}
 			found := false
 			for _, tcur := range typehash[t.Hash] {
@@ -592,22 +603,31 @@ func myosTypelinksInitModule(md *moduledata) {
 			}
 		}
 	}
+	mdTypelinks := moduleTypelinks(md)
 	if md.typemap == nil {
-		tm := make(map[typeOff]*_type, len(md.typelinks))
+		tm := make(map[*_type]*_type, len(mdTypelinks))
 		pinnedTypemaps = append(pinnedTypemaps, tm)
 		pinnedTypemapOwners = append(pinnedTypemapOwners, md)
 		md.typemap = tm
 	}
-	for _, tl := range md.typelinks {
-		t := (*_type)(unsafe.Pointer(md.types + uintptr(tl)))
+	for _, t := range mdTypelinks {
+		set := t
 		for _, candidate := range typehash[t.Hash] {
 			seen := map[_typePair]struct{}{}
 			if typesEqual(t, candidate, seen) {
-				t = candidate
+				set = candidate
 				break
 			}
 		}
-		md.typemap[typeOff(tl)] = t
+		md.typemap[t] = set
+	}
+	// The hash buckets are scratch state. Clear their pointer slots so the
+	// garbage arrays left on the host heap do not keep pointers into prior
+	// modules that may be physically unloaded later.
+	for _, sl := range typehash {
+		for i := range sl {
+			sl[i] = nil
+		}
 	}
 }
 
@@ -625,7 +645,8 @@ func MyOSLookupTypeMap(p unsafe.Pointer, off int32) unsafe.Pointer {
 	if md.typemap == nil {
 		return nil
 	}
-	return unsafe.Pointer(md.typemap[typeOff(off)])
+	t := (*_type)(unsafe.Pointer(md.types + uintptr(off)))
+	return unsafe.Pointer(md.typemap[t])
 }
 
 // MyOSHostTypes returns the unique type descriptors registered in the host
@@ -636,12 +657,11 @@ func MyOSHostTypes() []unsafe.Pointer {
 	var out []unsafe.Pointer
 	seen := make(map[*_type]bool)
 	for _, md := range activeModules() {
-		for _, tl := range md.typelinks {
-			var t *_type
-			if md.typemap == nil {
-				t = (*_type)(unsafe.Pointer(md.types + uintptr(tl)))
-			} else {
-				t = md.typemap[typeOff(tl)]
+		for _, t := range moduleTypelinks(md) {
+			if md.typemap != nil {
+				if ct := md.typemap[t]; ct != nil {
+					t = ct
+				}
 			}
 			if t == nil || seen[t] {
 				continue

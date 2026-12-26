@@ -288,7 +288,7 @@ $abiOut = & $loader (Join-Path $root 'research/proto/build/mod14-abi-bad.myx') 2
 $abiRc = $LASTEXITCODE
 $abiText = ($abiOut | Out-String)
 Write-Host ($abiText.Trim())
-if ($abiRc -eq 0 -or $abiText -notmatch 'ABI mismatch: image go1\.25\.0/amd64 host go1\.26\.0/amd64') {
+if ($abiRc -eq 0 -or $abiText -notmatch 'ABI mismatch: image go1\.25\.0/amd64 host go1\.27\.5/amd64') {
   Write-Host 'FAIL abi-mismatch'
   exit 1
 }

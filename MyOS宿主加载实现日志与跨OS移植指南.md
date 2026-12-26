@@ -1891,7 +1891,7 @@ CI：Linux [51720996981](https://github.com/GodGavin/myos/actions/runs/517209969
 
 CI：Linux [51729081415](https://github.com/GodGavin/myos/actions/runs/51729081415)、Windows [51729681552](https://github.com/GodGavin/myos/actions/runs/51729681552) 通过（60 镜像 + 5 个 typed 卸载）。
 
-### 2.104 G9 Go 1.27.5 升级尝试（未完成）
+### 2.104 G9 Go 1.27.5 升级尝试（早期尝试；完成见 2.115）
 
 下载 Go 1.27.5 源码并成功运行 `apply-fork.sh`，但 bootstrap 构建在
 `cmd/link/internal/ld/main.go:428: ctxt.typelink undefined` 处失败。Go 1.27 移除了 `typelink()` 并将 typelinks 改为 moduledata 内连续类型段（`types/typedesclen/etypes`），同时 fork 的旧 `main.go` 覆盖了上游 flag 变化。G9 需要：
@@ -2053,6 +2053,22 @@ G7 目标是“模块性能达到原生 Go 对照的比例”：计算类 0.97�
 5. **验证**：GitHub `darwin-native`（`macos-15-intel`）run [51833942697](https://github.com/GodGavin/myos/actions/runs/51833942697) 全绿：`meta-image-darwin-ok` ×64、`module-hot-update-ok`、`module-route-table-ok`、`module-physical-unload-ok`、`module-unload-refused-ok`、`module-typed-unload-ok` ×5、`cross-gen-type-itab-ok`、`module-ctl-demo-ok`、`live-demo-ok`、`all darwin-native tests passed`；同 commit `e9651755` 的 Linux [51833942666](https://github.com/GodGavin/myos/actions/runs/51833942666)、Windows [51833942654](https://github.com/GodGavin/myos/actions/runs/51833942654) 也全绿；`research/verify/bin/myosmetadarwin` + `.myosmanifest` 已提交（本地 `-trimpath` 构建，0 处用户名/本地路径）。
 6. **边界**：macOS 无 io_uring；OS-targeted `windows/amd64`、`linux/amd64` 镜像在 macOS 上按设计 `target mismatch`；Apple Silicon 需 Rosetta 2 运行 darwin/amd64 宿主。
 
+
+### 2.115 G9 Go 1.27.5 升级完成：连续类型区域、运行时缓存清理与工程落地
+
+1. **镜像连续类型区域**：Go 1.27 的 `moduledata` 用 `types/typedesclen/etypes` 与 `itaboffset/itabsize` 取代 `typelinks`/`itablinks`；`moduleTypelinks` 从 `md.types+PtrSize` 开始按 `DescriptorSize` 连续扫描，`addModuleItabs` 按 `itab.Size()` 连续扫描 itabs。`myosimage.go`（linker 内联）与 `cmd/internal/myosimg/image.go` 因此把数据段重组为：
+   - 偏移 0：合成 SRODATA 符号 `myos/types.head`（8 字节），使 loader 由符号推导的 `typeMin=0`、`typesBase=dataBase`；
+   - typelinks：`type:` 非 `type:.` 符号，按 `decodetypeStr` 的 Go 类型字符串排序（`Str` reloc 在描述符偏移 40，`TFlagExtraStar` 去前导 `*`；namedata 按 flags+uvarint 解码）；插入排序，稳定；
+   - itabs：`go:itab.` 符号连续放置（8 字节对齐，`itab.Size()` 步进）；
+   - 其余数据按对象顺序；
+   - `.myx` 新增 record 11：`typedesclen`（data 基址到 typelinks 末端）、`itaboffset`（首个 itab 偏移）、`itabsize`。
+2. **loader 1.27**：`cmd/myoscore/layout.go` 的 `ModuleData` 与 1.27 `runtime.moduledata` 字段顺序一致（`Types, Typedesclen, Etypes`；`Itaboffset, Itabsize`；`Typemap map[*Type]*Type`；`Inittasks` 位置按 1.27）。`BuildModuleData` 写三字段，`CanonicalOffs`（offset→host type）转换为 `md.Typemap[local *Type] = host *Type`。`imageparse.go` 通过可选接口 `TypesInfoBuilder` 解析 record 11；三端 loader 增加 `typeDescLen/itabOffset/itabSize` 字段并传入。`Relocate` 跳过 `R_INITORDER`(102)；`InitTaskOrder` 接受 99/102；`ModuleItabLinkRange` 在 1.27 返回空（itabs 在模块映射内，load 时 backing slice 已进入 `scanSkips`）。
+3. **卸载缓存清理（1.27 关键）**：`myosTypelinksInitModule` 调用的 `moduleTypelinks(md)` 会把 `[]*_type` 缓存进 runtime 全局 `moduleToTypelinks[md]`；`typehash` 的临时切片、`encoding/json/v2` 的 `lookupArshalerCache` 也会把模块类型/itab 指针留在宿主堆。修复：
+   - `MyOSPrepareModuleUnload`/`MyOSUnregisterModule` 调用 `myosDropModuleTypelinks`：将该模块缓存切片的指针槽清 nil 并 `delete(moduleToTypelinks, md)`；拒绝卸载恢复时 `myosTypelinksInitModule` 懒重建；
+   - `myosTypelinksInitModule` 结束时清空 `typehash` 各切片槽（这些是临时 bucket，不共享 prev 的缓存切片）；
+   - 新增 `encoding/json/v2/myos_cache.go`：`MyOSPurgeModuleCaches` 清 `lookupArshalerCache`（1.27 默认启用 `goexperiment.jsonv2`）；三端 loader 卸载时同时清理 `encoding/json`、`encoding/json/v2`、`reflect` 缓存。
+4. **1.27 stdlib 差异**：`os/file_windows.go` 以 1.27 为底移植 `shouldUseOverlapped`；`internal/poll/fd_windows.go` 与 `fd_mutex.go` 用 1.27 原版（1.27 的 `readWriteLock` 已含读锁释放修复，1.26 fork 版本 `rwlock(read,wait)` API 不同，不可覆盖）；`deadcode.go` 用 1.27 原版仅加 `-myoskeepall`（1.26 的 deadcode 与 1.27 方法重定位解码不兼容）；`encoding/json` 缓存清理按 `goexperiment.jsonv2` 提供两个文件；`apply-fork.sh` 通过可移植 `awk` 插入 link 旗标（macOS BSD sed 兼容），并复制上述 1.27 fork 文件。
+5. **验证**：Windows 1.27.5 全套（bash 复现 `run-windows-native.ps1`：hot-update、route table、typed-unload mod8/53/60/84/90、unload-refuse、cross-gen-type-itab、dynamic-load、targeted/mismatch、负向 manifest/ABI、ctl demo、live demo）通过；稳定性循环 ctl-demo 20/20、typed-unload 75/75、hot-update 10/10；`rebuild-portable-images.py` 以 1.27.5 重建 66 镜像并更新 62 项哈希；三端 CI（`go1.27.5.src.tar.gz`）全绿。
 ## 3. 关键设计判断（给未来 OS 移植）
 
 1. **模块格式与宿主格式分离。** `.myx` 是 OS 无关的；PE/ELF 是宿主自己的可执行格式；hostloader 用宿主符号表找宿主符号并构建 hostExports。新 OS 不要改模块格式，只实现宿主符号/映射/展开/安全/异步 I/O 后端。

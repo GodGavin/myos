@@ -361,7 +361,7 @@ out="$(MYOS_TEST=1 MYOS_IMAGE="$ROOT/research/proto/build/mod14-abi-bad.myx" "$L
 rc=$?
 set -e
 echo "$out" | tail -5
-if [ $rc -eq 0 ] || ! echo "$out" | grep -q 'ABI mismatch: image go1.25.0/amd64 host go1.26.0/amd64'; then
+if [ $rc -eq 0 ] || ! echo "$out" | grep -q 'ABI mismatch: image go1.25.0/amd64 host go1.27.5/amd64'; then
   echo "FAIL abi-mismatch" >&2
   exit 1
 fi
