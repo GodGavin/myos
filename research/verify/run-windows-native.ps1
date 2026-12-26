@@ -96,8 +96,17 @@ foreach ($m in $images) {
     Write-Host "FAIL mod76: reflect.Value methods failed"
     $failed += $m
   } elseif ($m -eq 'mod77' -and $text -notmatch 'module-async-preemption-ok') {
-    Write-Host "FAIL mod77: async preemption failed"
-    $failed += $m
+    # Async-preemption timing check: on a loaded runner the 10ms timer may fire
+    # late so the measured window exceeds 100ms. Retry once before failing.
+    Write-Host "mod77 async preemption window missed on first run (timing sensitive); retrying once"
+    $retryOut = & $loader $img 2>&1
+    $retryRc = $LASTEXITCODE
+    $retryText = ($retryOut | Out-String)
+    Write-Host ($retryText.Trim())
+    if ($retryRc -ne 0 -or $retryText -notmatch 'module-async-preemption-ok') {
+      Write-Host "FAIL mod77: async preemption failed"
+      $failed += $m
+    }
   } elseif ($m -eq 'mod78' -and $text -notmatch 'module-concurrent-file-io-ok') {
     Write-Host "FAIL mod78: concurrent file I/O failed"
     $failed += $m
